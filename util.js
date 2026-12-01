@@ -249,15 +249,19 @@ export function closeOnBackdropClick(overlay, close) {
 // turns red if assignments push the task past its budget.
 // Three layers: invoiced (darkest), logged/spent, and assigned-but-not-yet-
 // logged (lightest), each as a share of the budget.
-export function budgetBarHtml(spent, committed, budget, large = false, invoiced = 0) {
+// overAssigned: the part of spent logged past people's assigned hours, drawn
+// as the end of the logged part in its own color.
+export function budgetBarHtml(spent, committed, budget, large = false, invoiced = 0, overAssigned = 0) {
   const pct = (v) => (budget > 0 ? Math.min(100, (v / budget) * 100) : (v > 0 ? 100 : 0));
   const spentOver = spent - budget > 0.005;
   const committedOver = committed - budget > 0.005;
-  const title = `Invoiced ${formatCurrency(invoiced)} · Logged ${formatCurrency(spent)} · Logged + assigned ${formatCurrency(committed)} · Budget ${formatCurrency(budget)}`;
+  const over = Math.min(Math.max(0, overAssigned), spent);
+  const title = `Invoiced ${formatCurrency(invoiced)} · Logged ${formatCurrency(spent)}${over > 0.005 ? ` (${formatCurrency(over)} over assigned hours)` : ""} · Logged + assigned ${formatCurrency(committed)} · Budget ${formatCurrency(budget)}`;
   return `<div class="progress-bar budget-progress ${large ? "large" : ""}" title="${title}">
     <div class="fill assigned ${committedOver ? "over" : ""}" style="width:${pct(committed)}%"></div>
     <div class="fill spent ${spentOver ? "over" : ""}" style="width:${pct(spent)}%"></div>
     ${invoiced > 0.005 ? `<div class="fill invoiced" style="width:${pct(invoiced)}%"></div>` : ""}
+    ${over > 0.005 ? `<div class="fill over-assigned" style="left:${pct(spent - over)}%;width:${pct(spent) - pct(spent - over)}%"></div>` : ""}
   </div>`;
 }
 

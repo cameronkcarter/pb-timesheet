@@ -356,11 +356,11 @@ const spentAmount = (n) => (Math.abs(n) < 0.5 ? '<span class="zero">—</span>' 
 // A row's money cells: Budget, Spent split into Invoiced and Logged, the
 // bar, Remaining. "Logged" is what's logged but not invoiced yet, so
 // Invoiced + Logged is everything spent (the bar's two darker parts).
-function moneyCells({ budget, spent, committed = spent, invoiced = 0 }, extra = "") {
+function moneyCells({ budget, spent, committed = spent, invoiced = 0, overAssigned = 0 }, extra = "") {
   const remaining = budget - spent;
   return `<td class="c-sep num">${dollars(budget)}</td>
     <td class="c-sep g-spent num">${spentAmount(invoiced)}</td><td class="g-spent num">${spentAmount(spent - invoiced)}</td>
-    <td class="c-sep progressCell">${budgetBarHtml(spent, committed, budget, false, invoiced)}</td>
+    <td class="c-sep progressCell">${budgetBarHtml(spent, committed, budget, false, invoiced, overAssigned)}</td>
     <td class="c-sep num ${remaining < 0 ? "hours-over-strong" : ""}">${dollars(remaining)}</td>${extra}`;
 }
 
@@ -441,7 +441,7 @@ function renderBudget() {
   // No tasks yet: say so, but still show the expense rows below.
   budgetEmpty.style.display = projectTasks.length ? "none" : "block";
 
-  const totals = { budget: 0, spent: 0, committed: 0, invoiced: 0, unassigned: 0 };
+  const totals = { budget: 0, spent: 0, committed: 0, invoiced: 0, unassigned: 0, overAssigned: 0 };
   const rows = projectTasks.map((t, i) => {
     const expanded = t.id === expandedTaskId;
     let cells;
@@ -456,7 +456,8 @@ function renderBudget() {
       totals.committed += use.committed;
       totals.invoiced += invoiced;
       totals.unassigned += use.unassigned;
-      cells = moneyCells({ budget: use.budget, spent: use.spent, committed: use.committed, invoiced });
+      totals.overAssigned += use.overAssigned;
+      cells = moneyCells({ budget: use.budget, spent: use.spent, committed: use.committed, invoiced, overAssigned: use.overAssigned });
     }
     const open = dueDates.filter((d) => d.taskId === t.id && isSubtask(d) && !d.completed);
     const overdue = open.some((d) => d.dueDate < todayISO());
@@ -518,6 +519,7 @@ function expenseRowsHtml(project, taskTotals, cols) {
       spent: taskTotals.spent + exp.spent,
       committed: taskTotals.committed + exp.spent,
       invoiced: taskTotals.invoiced + exp.invoiced,
+      overAssigned: taskTotals.overAssigned,
     })}</tr>`;
 }
 
@@ -706,7 +708,7 @@ function liveUpdateTask(detailRow) {
   const mainRow = budgetTbody.querySelector(`tr.task-row[data-task-row="${task.id}"]`);
   if (!mainRow) return;
   const progressCell = mainRow.querySelector(".progressCell");
-  if (progressCell) progressCell.innerHTML = budgetBarHtml(use.spent, use.committed, use.budget, false, invoicedOnTask(task.id));
+  if (progressCell) progressCell.innerHTML = budgetBarHtml(use.spent, use.committed, use.budget, false, invoicedOnTask(task.id), use.overAssigned);
 }
 
 function scheduleSave(input) {

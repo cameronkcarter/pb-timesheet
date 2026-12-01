@@ -4417,6 +4417,13 @@ table.appr-table.appr-no-money { min-width: 700px; }
 }
 .budget-progress .fill.assigned.over { background: repeating-linear-gradient(-45deg, #e6a39b 0 2px, #f8e1de 2px 5px); }
 
+/* Projects tab: hours logged past someone's assigned hours. Allowed, so not
+   red (red means over budget); purple stands apart from logged (orange). */
+.budget-progress .fill.over-assigned,
+.bar-legend i.over-assigned,
+.tp-hours .hb-over { background: var(--civic-purple); }
+.tp-hours .hb-over-txt { color: var(--civic-purple); }
+
 /* Timesheet: the shared project picker, inside the Log Hours section. */
 .ts-picker.project-picker { padding: 8px 0 0; }
 .ts-picker[hidden] { display: none; }
