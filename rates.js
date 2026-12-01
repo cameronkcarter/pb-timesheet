@@ -106,6 +106,9 @@ export function paidAmount(entries, ctx) {
 //                their rate). Logging past an assignment just adds to spent,
 //                so a task can never look over budget and have budget left.
 //   unassigned — budget not yet spent or handed out (negative = over)
+//   overHours, overAssigned — hours logged past each person's assignment (all
+//                of a person's hours if they have none), and what they bill.
+//                That's allowed; it's part of spent, shown in its own color.
 // hoursOverride ({ assignmentId: hours }) lets callers preview unsaved edits.
 export function taskBudgetUse(task, { projects, people, assignments, timeEntries }, hoursOverride = {}) {
   const project = findProject(task.projectId, projects);
@@ -118,6 +121,21 @@ export function taskBudgetUse(task, { projects, people, assignments, timeEntries
     const logged = entries.filter((e) => e.personId === a.personId).reduce((s, e) => s + Number(e.hours || 0), 0);
     outstanding += Math.max(0, hours - logged) * assignmentRate(project, findPerson(a.personId, people));
   });
+  const assignedTo = {};
+  assignments.filter((a) => a.taskId === task.id).forEach((a) => {
+    const hours = a.id in hoursOverride ? hoursOverride[a.id] : assignedHours(a, ctx);
+    assignedTo[a.personId] = (assignedTo[a.personId] || 0) + hours;
+  });
+  let overHours = 0;
+  let overAssigned = 0;
+  [...new Set(entries.map((e) => e.personId))].forEach((pid) => {
+    const mine = entries.filter((e) => e.personId === pid);
+    const logged = mine.reduce((s, e) => s + Number(e.hours || 0), 0);
+    const over = logged - (assignedTo[pid] || 0);
+    if (over < 0.005 || logged <= 0) return;
+    overHours += over;
+    overAssigned += billedAmount(mine, ctx) * (over / logged); // at their own rates
+  });
   const budget = Number(task.budget || 0);
-  return { budget, spent, committed: spent + outstanding, unassigned: budget - spent - outstanding };
+  return { budget, spent, committed: spent + outstanding, unassigned: budget - spent - outstanding, overHours, overAssigned };
 }
