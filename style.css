@@ -2300,8 +2300,26 @@ button.google-btn:disabled {
   color: var(--text);
 }
 
-.inv-fields label:first-child input {
+.inv-fields label:first-child input,
+.inv-fields input[type="date"] {
   width: 150px;
+}
+
+/* Under the billing period's dates: which hours and expenses it takes in. */
+.inv-period-note {
+  margin: -2px 0 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.inv-period-note strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.inv-period-error {
+  color: var(--red);
+  font-weight: 600;
 }
 
 table.inv-people {

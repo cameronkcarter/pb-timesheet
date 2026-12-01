@@ -128,28 +128,59 @@ const sumHours = (entries) => entries.reduce((s, e) => s + Number(e.hours || 0),
 const shortDate = (iso) => new Date(String(iso).slice(0, 10) + "T00:00:00")
   .toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
-// Next invoice per project: its approved, uninvoiced hours. Approved hours
-// marked "No charge" (unbilled) aren't charged, but are closed out with the
-// invoice (billed at $0) so they're paid along with everyone else's.
+// Next invoice per project: its approved, uninvoiced hours and expenses
+// dated within the billing period (start and end date, both included).
+// Approved hours marked "No charge" (unbilled) aren't charged, but are
+// closed out with the invoice (billed at $0) so they're paid along with
+// everyone else's. Anything dated outside the period waits for a later
+// invoice.
+const dayOf = (e) => String(e.date || "").slice(0, 10);
+
+// Default billing period: from the earliest uninvoiced hour or expense to the
+// last day of last month. When everything open is newer than that, the
+// period runs to the end of the month of the newest item instead.
+function defaultPeriod(dates) {
+  const from = dates[0];
+  const today = new Date();
+  const lastMonthEnd = toISODate(new Date(today.getFullYear(), today.getMonth(), 0));
+  const newest = new Date(dates[dates.length - 1] + "T00:00:00");
+  return { from, to: from <= lastMonthEnd ? lastMonthEnd : toISODate(lastDayOfMonth(newest)) };
+}
+
 function nextRows() {
   return billableProjects().map((project) => {
     const open = timeEntries.filter((e) => e.projectId === project.id && !e.invoiced && !e.declined);
-    const entries = open.filter((e) => e.approved && isBillable(e));
-    const unbilled = open.filter((e) => e.approved && !isBillable(e));
-    const pending = open.filter((e) => !e.approved);
+    const allEntries = open.filter((e) => e.approved && isBillable(e));
+    const allUnbilled = open.filter((e) => e.approved && !isBillable(e));
+    const allPending = open.filter((e) => !e.approved);
     const openExp = expenses.filter((e) => e.projectId === project.id && !e.invoiced && !e.declined);
-    const exps = openExp.filter((e) => e.approved);
-    const pendingExps = openExp.filter((e) => !e.approved);
+    const allExps = openExp.filter((e) => e.approved);
+    const allPendingExps = openExp.filter((e) => !e.approved);
     // Unbilled hours alone wait for the project's next real invoice.
-    if (!entries.length && !pending.length && !openExp.length) return null;
-    const ready = [...entries, ...exps];
-    const dates = (ready.length ? ready : [...pending, ...pendingExps]).map((e) => e.date).sort();
+    if (!allEntries.length && !allPending.length && !openExp.length) return null;
+    const dates = [...allEntries, ...allUnbilled, ...allPending, ...openExp].map(dayOf).filter(Boolean).sort();
+    const def = defaultPeriod(dates);
     const draft = drafts[project.id] || {};
+    const from = draft.from ?? def.from;
+    const to = draft.to ?? def.to;
+    const validPeriod = Boolean(from && to && from <= to);
+    const within = (list) => (validPeriod ? list.filter((e) => dayOf(e) >= from && dayOf(e) <= to) : []);
+    const entries = within(allEntries);
+    const exps = within(allExps);
+    // Approved hours and expenses outside the period, left for a later invoice.
+    const outside = (test) => ({
+      hours: sumHours(allEntries.filter((e) => test(dayOf(e)))),
+      amount: sumAmount(allExps.filter((e) => test(dayOf(e)))),
+    });
     return {
-      key: `next:${project.id}`, kind: "next", project, entries, unbilled, pending, exps, pendingExps,
-      from: dates[0], to: dates[dates.length - 1],
+      key: `next:${project.id}`, kind: "next", project, entries, exps,
+      unbilled: within(allUnbilled), pending: within(allPending), pendingExps: within(allPendingExps),
+      from, to, validPeriod,
+      before: validPeriod ? outside((d) => d < from) : null,
+      after: validPeriod ? outside((d) => d > to) : null,
       number: draft.number ?? nextInvoiceNumber(),
-      label: draft.label ?? periodLabelFor(dates[0], dates[dates.length - 1]),
+      autoLabel: draft.label == null,
+      label: draft.label ?? (validPeriod ? periodLabelFor(from, to) : ""),
       amount: groupByPerson(entries).reduce((s, r) => s + r.total, 0) + sumAmount(exps),
     };
   }).filter(Boolean);
@@ -291,9 +322,11 @@ function invoiceRows() {
 
 function statusHtml(row) {
   if (row.kind === "next") {
-    return row.entries.length || row.exps.length
-      ? '<span class="pay-status ready">Ready to invoice</span>'
-      : '<span class="pay-status pending">Waiting on approval</span>';
+    if (!row.validPeriod) return '<span class="pay-status pending">Check dates</span>';
+    if (row.entries.length || row.exps.length) return '<span class="pay-status ready">Ready to invoice</span>';
+    return row.pending.length || row.pendingExps.length
+      ? '<span class="pay-status pending">Waiting on approval</span>'
+      : '<span class="pay-status pending">Nothing in period</span>';
   }
   const inv = row.inv;
   if (inv.void) return '<span class="pay-status void">Void</span>';
@@ -383,11 +416,39 @@ function unbilledNoteHtml(unbilled, lead) {
     · ${formatCurrency(paidAmount(unbilled, { projects, people }))} pay, not charged to the client</div>`;
 }
 
+// The next invoice's # and billing period. The start and end dates pick
+// which hours and expenses go on it; the text is how the period reads on the
+// PDF ("November 2026"), filled in from the dates until it's typed over.
 function fieldsHtml(row) {
+  const id = row.project.id;
   return `<div class="inv-fields">
     <label>Invoice #<input type="text" data-field="number" value="${esc(row.number)}" /></label>
-    <label>Billing period<input type="text" data-field="label" value="${esc(row.label)}" /></label>
-  </div>`;
+    <label>Start date<input type="date" data-field="from" value="${esc(row.from || "")}" required aria-describedby="invPeriod-${esc(id)}" /></label>
+    <label>End date<input type="date" data-field="to" value="${esc(row.to || "")}" required aria-describedby="invPeriod-${esc(id)}" /></label>
+    <label>Billing period on PDF<input type="text" data-field="label" value="${esc(row.label)}" /></label>
+  </div>
+  <div class="inv-period-note" id="invPeriod-${esc(id)}" aria-live="polite">${periodNoteHtml(row)}</div>`;
+}
+
+const longDate = (iso) => new Date(iso + "T00:00:00")
+  .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+// "12 hrs and $80 in expenses"
+function amountText({ hours, amount }) {
+  return [hours ? `${fmtHrs(hours)} hrs` : "", amount ? `${formatCurrency(amount)} in expenses` : ""]
+    .filter(Boolean).join(" and ");
+}
+
+// Under the dates: what the period takes in, and what's left out of it.
+function periodNoteHtml(row) {
+  if (!row.from || !row.to) return '<span class="inv-period-error">Pick a start date and an end date.</span>';
+  if (!row.validPeriod) return '<span class="inv-period-error">The end date can\'t be before the start date.</span>';
+  const parts = [`Includes approved hours and expenses dated <strong>${esc(longDate(row.from))}</strong> through <strong>${esc(longDate(row.to))}</strong>.`];
+  const earlier = amountText(row.before);
+  const later = amountText(row.after);
+  if (earlier) parts.push(`${earlier} dated before ${esc(shortDate(row.from))} aren't on this invoice.`);
+  if (later) parts.push(`${later} dated after ${esc(shortDate(row.to))} wait for the next invoice.`);
+  return parts.join(" ");
 }
 
 // Subconsultants on the project with no sub expense added since its last
@@ -456,9 +517,9 @@ function detailHtml(row) {
     </div>`;
 }
 
-function render() {
+function render(force = false) {
   // Don't redraw under someone typing in an invoice # or billing period.
-  if (invoiceBody.contains(document.activeElement) && document.activeElement.matches("input")) {
+  if (!force && invoiceBody.contains(document.activeElement) && document.activeElement.matches("input")) {
     renderDeferred = true;
     return;
   }
@@ -491,7 +552,7 @@ function render() {
     return {
       cls: `inv-row next ${open ? "open" : ""}`, key: row.key, open, detail: open ? detailHtml(row) : "",
       cells: [blank(), blank(), projectCell(row),
-        num(fmtHrs(sumHours(waiting ? row.pending : row.entries))),
+        !row.entries.length && !row.pending.length ? blank("num") : num(fmtHrs(sumHours(waiting ? row.pending : row.entries))),
         waiting ? blank("num") : num(`<strong>${formatCurrency(row.amount)}</strong>`),
         waiting ? blank("num") : num(money(staffPayOf(row))),
         num(statusHtml(row)),
@@ -654,7 +715,17 @@ function currentRow() {
   return [...nextRows(), ...invoiceRows()].find((r) => r.key === openRow);
 }
 
-invoiceBody.addEventListener("focusout", () => {
+invoiceBody.addEventListener("focusout", (e) => {
+  // Tabbing from a date to another field redraws now, so the tables match the
+  // dates, and keeps focus on the field Tab moved to.
+  const nextField = e.relatedTarget?.dataset?.field;
+  if (e.target.type === "date" && nextField && invoiceBody.contains(e.relatedTarget)) {
+    setTimeout(() => {
+      render(true);
+      invoiceBody.querySelector(`input[data-field="${nextField}"]`)?.focus();
+    }, 0);
+    return;
+  }
   setTimeout(() => { if (renderDeferred && !invoiceBody.contains(document.activeElement)) render(); }, 0);
 });
 
@@ -664,9 +735,30 @@ invoiceBody.addEventListener("input", (e) => {
   const [kind, id] = openRow.split(":");
   if (kind !== "next") return;
   drafts[id] = { ...(drafts[id] || {}), [field]: e.target.value };
+  if (field !== "from" && field !== "to") return;
+  // While a date is being typed, show what the new period takes in and
+  // update the PDF text right away; the tables redraw when the field is left.
+  const row = currentRow();
+  if (!row) return;
+  const note = invoiceBody.querySelector(".inv-period-note");
+  if (note) note.innerHTML = periodNoteHtml(row);
+  const label = invoiceBody.querySelector('input[data-field="label"]');
+  if (label && row.autoLabel) label.value = row.label;
+});
+
+// A date picked from the calendar redraws the invoice at once. A date being
+// typed waits until the field is left (Enter, Tab or a click elsewhere), so
+// the redraw doesn't jump the cursor back to the month.
+let lastDateKey = 0;
+invoiceBody.addEventListener("change", (e) => {
+  const field = e.target.dataset.field;
+  if (e.target.type !== "date" || !field || Date.now() - lastDateKey < 1000) return;
+  render(true);
+  invoiceBody.querySelector(`input[data-field="${field}"]`)?.focus();
 });
 
 invoiceBody.addEventListener("keydown", (e) => {
+  if (e.target.type === "date") lastDateKey = Date.now();
   if (e.key === "Enter" && e.target.dataset.field) e.target.blur();
 });
 
