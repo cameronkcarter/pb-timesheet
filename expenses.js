@@ -1,5 +1,5 @@
 // Project expenses and subconsultant invoices: shared helpers and the
-// add/edit popup (used on the Dashboard and the Projects tab). Markup is
+// add/edit popup (used on the Dashboard, Timesheet and Projects tab). Markup is
 // created here so every page gets the same popup.
 import { Expenses, Settings } from "./db.js";
 import { showToast, closeOnBackdropClick, esc, formatCurrency, todayISO, confirmDialog, projectShortName } from "./util.js";
@@ -265,7 +265,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     cost.textContent = total ? `Cost ${formatCurrency(total)}` : "";
   }
 
-  // open(record) to edit; open(null, { kind, projectId, subId }) to add.
+  // open(record) to edit; open(null, { kind, projectId, subId, date }) to add.
   function open(record, preset = {}) {
     const { people } = getData();
     editing = record;
@@ -295,7 +295,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     description.value = record ? record.description || "" : "";
     fillCategories(record?.category);
     category.value = record?.category || expenseCategories()[0].name;
-    date.value = record ? record.date : todayISO();
+    date.value = record ? record.date : preset.date || todayISO();
     quantity.value = record?.quantity ?? "";
     rate.value = record?.rate ?? (rateFor(category.value) ?? "");
     amount.value = record && (kind === "sub" || record.quantity == null) ? record.amount : "";
