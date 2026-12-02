@@ -4820,11 +4820,13 @@ button.exp-cat.on svg { color: var(--navy); }
 button.exp-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 
 /* Amount: one big entry. Per-unit categories (Mileage): Miles | Rate | Amount. */
+/* Both kinds of amount row are the same height, so switching category
+   doesn't move anything below. */
 .exp-amount {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
-  padding-bottom: 4px;
+  height: 48px;
   border-bottom: 2px solid var(--border);
 }
 .exp-amount:focus-within { border-bottom-color: var(--navy); }
@@ -4843,11 +4845,12 @@ button.exp-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2
   -moz-appearance: textfield;
 }
 .exp-currency { font-size: 26px; font-weight: 700; color: var(--text-muted); }
-.exp-miles { display: grid; grid-template-columns: 120px auto 1fr; align-items: end; gap: 20px; }
+.exp-miles { display: grid; grid-template-columns: 120px auto 1fr; align-items: start; gap: 20px; }
 input.exp-qty {
   margin: 0;
   width: 100%;
-  padding: 6px 10px;
+  height: 48px;
+  padding: 0 10px;
   font-size: 22px;
   font-weight: 700;
   border: 1px solid var(--border);
@@ -4860,9 +4863,9 @@ input.exp-qty:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--nav
 .exp-amount input::-webkit-inner-spin-button,
 input.exp-qty::-webkit-outer-spin-button,
 input.exp-qty::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.exp-rate { padding: 8px 0; font-size: 15px; color: var(--text); white-space: nowrap; }
+.exp-rate { line-height: 48px; font-size: 15px; color: var(--text); white-space: nowrap; }
 .exp-total-cell { text-align: right; }
-.exp-total { padding: 2px 0; font-size: 28px; color: var(--navy); }
+.exp-total { display: block; line-height: 48px; font-size: 28px; color: var(--navy); }
 
 input.exp-what {
   margin: 0;
@@ -4925,6 +4928,8 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 }
 .exp-section + .field-error, .exp-fields + .field-error, .exp-receipt + .field-error { margin-top: -10px; }
 .exp-note { font-size: 13px; color: var(--text-muted); }
+/* Holds the space of the receipt warning even when there isn't one. */
+.exp-notices { display: flex; flex-direction: column; gap: 6px; min-height: 38px; }
 /* Receipt warning: the save waits until it's ticked. */
 .exp-receipt.entry-status.warn { display: flex; align-items: flex-start; gap: 10px; }
 .exp-receipt[hidden] { display: none !important; }
