@@ -4783,8 +4783,16 @@ button.unpaid-tag.tag-btn:hover::after { content: "Make payable"; }
 .compact-head > button { margin: 0; flex: 0 0 auto; }
 @media (max-width: 760px) { .compact-head { display: none !important; } }
 
-/* ---------- Expense popup: category chips, big amount, chips for the rest ---------- */
-.exp-sheet .sheet-body { display: flex; flex-direction: column; gap: 14px; padding-top: 18px; }
+/* ---------- Expense popup: labelled sections, category chips, big amount ---------- */
+.exp-sheet .sheet-body { display: flex; flex-direction: column; gap: 16px; padding-top: 18px; }
+.exp-section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.exp-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+}
 .exp-cats { display: flex; flex-wrap: wrap; gap: 8px; }
 button.exp-cat {
   margin: 0;
@@ -4811,11 +4819,12 @@ button.exp-cat.on {
 button.exp-cat.on svg { color: var(--navy); }
 button.exp-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 
+/* Amount: one big entry. Per-unit categories (Mileage): Miles | Rate | Amount. */
 .exp-amount {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  padding-bottom: 6px;
+  padding-bottom: 4px;
   border-bottom: 2px solid var(--border);
 }
 .exp-amount:focus-within { border-bottom-color: var(--navy); }
@@ -4826,51 +4835,34 @@ button.exp-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 36px;
+  font-size: 32px;
   font-weight: 700;
   color: var(--text);
   outline: none;
   box-shadow: none;
   -moz-appearance: textfield;
 }
-.exp-amount input::-webkit-outer-spin-button,
-.exp-amount input::-webkit-inner-spin-button,
-.exp-rate input::-webkit-outer-spin-button,
-.exp-rate input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.exp-currency { font-size: 28px; font-weight: 700; color: var(--text-muted); }
-.exp-unit { font-size: 18px; font-weight: 600; color: var(--text-muted); }
-
-.exp-rate-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: -6px;
-  font-size: 14px;
-  color: var(--text-muted);
-}
-.exp-rate {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--chip-radius);
-  background: var(--card);
-}
-.exp-rate:focus-within { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
-.exp-rate input {
-  width: 64px;
+.exp-currency { font-size: 26px; font-weight: 700; color: var(--text-muted); }
+.exp-miles { display: grid; grid-template-columns: 120px auto 1fr; align-items: end; gap: 20px; }
+input.exp-qty {
   margin: 0;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  font-size: 16px;
-  color: var(--text);
-  outline: none;
-  box-shadow: none;
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 22px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
   -moz-appearance: textfield;
 }
-.exp-total { margin-left: auto; font-size: 18px; color: var(--navy); }
+input.exp-qty:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); outline: none; }
+.exp-amount input::-webkit-outer-spin-button,
+.exp-amount input::-webkit-inner-spin-button,
+input.exp-qty::-webkit-outer-spin-button,
+input.exp-qty::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.exp-rate { padding: 8px 0; font-size: 15px; color: var(--text); white-space: nowrap; }
+.exp-total-cell { text-align: right; }
+.exp-total { padding: 2px 0; font-size: 28px; color: var(--navy); }
 
 input.exp-what {
   margin: 0;
@@ -4883,7 +4875,7 @@ input.exp-what {
 }
 input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); outline: none; }
 
-.exp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.exp-fields { display: flex; flex-wrap: wrap; gap: 16px 20px; }
 .exp-chip {
   position: relative;
   display: inline-flex;
@@ -4926,9 +4918,16 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 .exp-chip select:disabled { cursor: default; }
 
 .exp-sheet .field-error {
-  margin-top: -8px;
+  margin-top: -2px;
   font-size: 13px;
   font-weight: 600;
   color: var(--red);
 }
-.exp-sheet .expense-receipt { margin-top: 0; text-align: left; }
+.exp-section + .field-error, .exp-fields + .field-error, .exp-receipt + .field-error { margin-top: -10px; }
+.exp-note { font-size: 13px; color: var(--text-muted); }
+/* Receipt warning: the save waits until it's ticked. */
+.exp-receipt.entry-status.warn { display: flex; align-items: flex-start; gap: 10px; }
+.exp-receipt[hidden] { display: none !important; }
+.exp-receipt svg { flex: none; margin-top: 1px; }
+.exp-receipt label { display: flex; align-items: flex-start; gap: 8px; margin: 0; cursor: pointer; }
+.exp-receipt input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--navy); }
