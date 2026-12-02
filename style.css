@@ -2305,21 +2305,44 @@ button.google-btn:disabled {
   width: 150px;
 }
 
-/* Under the billing period's dates: which hours and expenses it takes in. */
-.inv-period-note {
-  margin: -2px 0 12px;
-  font-size: 13px;
+/* Under the invoice # and start date: a check when it's the default (next
+   number, earliest uninvoiced hours), or a button to go back to it. */
+.inv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inv-field-hint {
+  font-size: 12px;
   color: var(--text-muted);
 }
 
-.inv-period-note strong {
-  color: var(--text);
-  font-weight: 600;
+.inv-field-hint .link-btn {
+  min-height: 24px;
+  margin: 0;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.inv-hint-ok {
+  display: inline-block;
+  padding: 4px 0;
+}
+
+.inv-hint-ok {
+  color: var(--green);
 }
 
 .inv-period-error {
-  color: var(--red);
+  margin: -2px 0 12px;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--red);
+}
+
+.inv-period-error:empty {
+  display: none;
 }
 
 table.inv-people {

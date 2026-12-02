@@ -167,18 +167,12 @@ function nextRows() {
     const within = (list) => (validPeriod ? list.filter((e) => dayOf(e) >= from && dayOf(e) <= to) : []);
     const entries = within(allEntries);
     const exps = within(allExps);
-    // Approved hours and expenses outside the period, left for a later invoice.
-    const outside = (test) => ({
-      hours: sumHours(allEntries.filter((e) => test(dayOf(e)))),
-      amount: sumAmount(allExps.filter((e) => test(dayOf(e)))),
-    });
     return {
       key: `next:${project.id}`, kind: "next", project, entries, exps,
       unbilled: within(allUnbilled), pending: within(allPending), pendingExps: within(allPendingExps),
-      from, to, validPeriod,
-      before: validPeriod ? outside((d) => d < from) : null,
-      after: validPeriod ? outside((d) => d > to) : null,
+      from, to, validPeriod, earliest: def.from,
       number: draft.number ?? nextInvoiceNumber(),
+      defaultNumber: nextInvoiceNumber(),
       autoLabel: draft.label == null,
       label: draft.label ?? (validPeriod ? periodLabelFor(from, to) : ""),
       amount: groupByPerson(entries).reduce((s, r) => s + r.total, 0) + sumAmount(exps),
@@ -420,35 +414,44 @@ function unbilledNoteHtml(unbilled, lead) {
 // which hours and expenses go on it; the text is how the period reads on the
 // PDF ("November 2026"), filled in from the dates until it's typed over.
 function fieldsHtml(row) {
-  const id = row.project.id;
+  const id = esc(row.project.id);
   return `<div class="inv-fields">
-    <label>Invoice #<input type="text" data-field="number" value="${esc(row.number)}" /></label>
-    <label>Start date<input type="date" data-field="from" value="${esc(row.from || "")}" required aria-describedby="invPeriod-${esc(id)}" /></label>
-    <label>End date<input type="date" data-field="to" value="${esc(row.to || "")}" required aria-describedby="invPeriod-${esc(id)}" /></label>
+    <div class="inv-field">
+      <label>Invoice #<input type="text" data-field="number" value="${esc(row.number)}" aria-describedby="invNumHint-${id}" /></label>
+      <div class="inv-field-hint" id="invNumHint-${id}">${numberHintHtml(row)}</div>
+    </div>
+    <div class="inv-field">
+      <label>Start date<input type="date" data-field="from" value="${esc(row.from || "")}" required aria-describedby="invStartHint-${id} invPeriodErr-${id}" /></label>
+      <div class="inv-field-hint" id="invStartHint-${id}">${startHintHtml(row)}</div>
+    </div>
+    <label>End date<input type="date" data-field="to" value="${esc(row.to || "")}" required aria-describedby="invPeriodErr-${id}" /></label>
     <label>Billing period on PDF<input type="text" data-field="label" value="${esc(row.label)}" /></label>
   </div>
-  <div class="inv-period-note" id="invPeriod-${esc(id)}" aria-live="polite">${periodNoteHtml(row)}</div>`;
+  <div class="inv-period-error" id="invPeriodErr-${id}" role="alert">${periodErrorText(row)}</div>`;
 }
 
-const longDate = (iso) => new Date(iso + "T00:00:00")
-  .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-
-// "12 hrs and $80 in expenses"
-function amountText({ hours, amount }) {
-  return [hours ? `${fmtHrs(hours)} hrs` : "", amount ? `${formatCurrency(amount)} in expenses` : ""]
-    .filter(Boolean).join(" and ");
+// Under the invoice #: a check when it's the next number in order, or a
+// button to go back to it when it's been typed over.
+function numberHintHtml(row) {
+  if (row.number.trim() === row.defaultNumber) {
+    return '<span class="inv-hint-ok"><span aria-hidden="true">&#10003;</span> Next number in order</span>';
+  }
+  return `<button type="button" class="link-btn" data-action="number-default">Use next number (${esc(row.defaultNumber)})</button>`;
 }
 
-// Under the dates: what the period takes in, and what's left out of it.
-function periodNoteHtml(row) {
-  if (!row.from || !row.to) return '<span class="inv-period-error">Pick a start date and an end date.</span>';
-  if (!row.validPeriod) return '<span class="inv-period-error">The end date can\'t be before the start date.</span>';
-  const parts = [`Includes approved hours and expenses dated <strong>${esc(longDate(row.from))}</strong> through <strong>${esc(longDate(row.to))}</strong>.`];
-  const earlier = amountText(row.before);
-  const later = amountText(row.after);
-  if (earlier) parts.push(`${earlier} dated before ${esc(shortDate(row.from))} aren't on this invoice.`);
-  if (later) parts.push(`${later} dated after ${esc(shortDate(row.to))} wait for the next invoice.`);
-  return parts.join(" ");
+// Under the start date: a check when it takes in the project's earliest
+// uninvoiced hours or expenses, or a button to start from them when it doesn't.
+function startHintHtml(row) {
+  if (!row.from || row.from <= row.earliest) {
+    return '<span class="inv-hint-ok"><span aria-hidden="true">&#10003;</span> Includes earliest uninvoiced hours</span>';
+  }
+  return `<button type="button" class="link-btn" data-action="period-earliest">Start from earliest (${esc(shortDate(row.earliest))})</button>`;
+}
+
+function periodErrorText(row) {
+  if (!row.from || !row.to) return "Pick a start date and an end date.";
+  if (!row.validPeriod) return "The end date can't be before the start date.";
+  return "";
 }
 
 // Subconsultants on the project with no sub expense added since its last
@@ -735,13 +738,20 @@ invoiceBody.addEventListener("input", (e) => {
   const [kind, id] = openRow.split(":");
   if (kind !== "next") return;
   drafts[id] = { ...(drafts[id] || {}), [field]: e.target.value };
-  if (field !== "from" && field !== "to") return;
-  // While a date is being typed, show what the new period takes in and
-  // update the PDF text right away; the tables redraw when the field is left.
+  if (field === "label") return;
   const row = currentRow();
   if (!row) return;
-  const note = invoiceBody.querySelector(".inv-period-note");
-  if (note) note.innerHTML = periodNoteHtml(row);
+  if (field === "number") {
+    const numHint = invoiceBody.querySelector(`#invNumHint-${CSS.escape(id)}`);
+    if (numHint) numHint.innerHTML = numberHintHtml(row);
+    return;
+  }
+  // While a date is being typed, update the start date's hint, any date
+  // error and the PDF text right away; the tables redraw when the field is left.
+  const hint = invoiceBody.querySelector(`#invStartHint-${CSS.escape(id)}`);
+  if (hint) hint.innerHTML = startHintHtml(row);
+  const err = invoiceBody.querySelector(".inv-period-error");
+  if (err) err.textContent = periodErrorText(row);
   const label = invoiceBody.querySelector('input[data-field="label"]');
   if (label && row.autoLabel) label.value = row.label;
 });
@@ -789,6 +799,15 @@ invoiceBody.addEventListener("click", async (e) => {
   }
   if (!row) return;
   if (action === "preview" || action === "generate") return generate(row, action === "preview");
+  // Back to the default start date or invoice #; focus goes to that field.
+  if (action === "period-earliest" || action === "number-default") {
+    const field = action === "period-earliest" ? "from" : "number";
+    const { [field]: _typed, ...rest } = drafts[row.project.id] || {};
+    drafts[row.project.id] = rest;
+    render(true);
+    invoiceBody.querySelector(`input[data-field="${field}"]`)?.focus();
+    return;
+  }
   if (action === "record-sub") return subEditor.open(null, { kind: "sub", projectId: row.project.id, subId: btn.dataset.sub });
   if (action === "pdf") return viewPdf(row.inv);
   if (action === "mark-paid") return markPaid(row.inv);
