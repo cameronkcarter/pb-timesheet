@@ -24,7 +24,7 @@ export function createMessageBoard({ el, getData, sessionPersonId }) {
   let showAllNew = false;
   let showEarlier = false;
 
-  Messages.listen(sessionPersonId, (list) => {
+  const unsubscribe = Messages.listen(sessionPersonId, (list) => {
     messages = list;
     unavailable = false;
     render();
@@ -249,5 +249,12 @@ export function createMessageBoard({ el, getData, sessionPersonId }) {
   // Keep what's typed if the page redraws while choosing To / Project.
   el.addEventListener("change", (e) => { if (composing && e.target.closest(".mb-compose")) readComposer(); });
 
-  return { render };
+  // Turned off (Staff > Features): stop listening and clear the card.
+  function stop() {
+    unsubscribe?.();
+    el.innerHTML = "";
+    el.hidden = true;
+  }
+
+  return { render, stop };
 }

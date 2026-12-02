@@ -37,6 +37,8 @@ let editingId = null;         // entry open for editing in the list (one at a ti
 let formEditId = null;        // day entry loaded into the Log hours form by its Edit button
 try { if (localStorage.getItem("pb_timesheet_cal") === "month") calMode = "month"; } catch (_) { /* no storage */ }
 // timesheet.html?day=YYYY-MM-DD opens that day (e.g. "Fix" on a declined entry).
+// timesheet.html#log (Dashboard's "+ Log Hours") opens on today's Log hours form.
+let scrollToLog = location.hash === "#log";
 const linkedDay = new URLSearchParams(location.search).get("day");
 if (/^\d{4}-\d{2}-\d{2}$/.test(linkedDay || "")) {
   selectedDay = linkedDay;
@@ -540,6 +542,10 @@ function renderLogForm() {
   if (selectedTaskId && !options.some((c) => c.task.id === selectedTaskId)) selectedTaskId = null;
   renderTaskRows(options);
   renderExistingHint();
+  if (scrollToLog) {
+    scrollToLog = false;
+    dayCard.scrollIntoView({ block: "start" });
+  }
 }
 
 // Hours this person has logged on a task, optionally leaving out one entry

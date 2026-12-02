@@ -1,5 +1,6 @@
 // The Staff tab (admins): everyone's pay rate, default bill rate, email and
-// admin access, then the default expense rates. A project can bill someone
+// admin access, then the default expense rates and which optional features
+// are on. A project can bill someone
 // (or an expense) at its own rate, set in Setup.
 import { People, Assignments, TimeEntries, Staff, Settings, normEmail } from "./db.js";
 import { formatCurrency, showToast, closeOnBackdropClick, esc, confirmDialog } from "./util.js";
@@ -35,7 +36,7 @@ if (sessionPersonId) {
   Staff.listen((d) => { staff = d; staffLoaded = true; syncStaff(); });
   Assignments.listen((d) => { assignments = d; });
   TimeEntries.listen((d) => { timeEntries = d; });
-  Settings.listen((d) => { applyExpenseSettings(d); renderCategories(); });
+  Settings.listen((d) => { applyExpenseSettings(d); renderCategories(); renderFeatures(d); });
 }
 
 // ---------- People ----------
@@ -317,4 +318,30 @@ categoryRows.addEventListener("click", (e) => {
   row.remove();
   if (!name) { adding = false; renderCategories(); return; }
   saveCategories(readCategories(), `Removed "${name}". Past expenses keep it.`);
+});
+
+// ---------- Features ----------
+// Optional parts of the app an admin can turn on or off for everyone
+// (settings "app" → features). The Message Board is off unless turned on.
+const featMessageBoard = document.getElementById("featMessageBoard");
+let features = {};
+
+function renderFeatures(settings) {
+  features = settings.features || {};
+  featMessageBoard.checked = features.messageBoard === true;
+  featMessageBoard.disabled = false;
+}
+
+featMessageBoard.addEventListener("change", async () => {
+  const on = featMessageBoard.checked;
+  featMessageBoard.disabled = true;
+  try {
+    await Settings.set({ features: { ...features, messageBoard: on } });
+    showToast(`Message Board ${on ? "on" : "off"}.`);
+  } catch (err) {
+    featMessageBoard.checked = !on;
+    showToast("Couldn't save. Try again.");
+  } finally {
+    featMessageBoard.disabled = false;
+  }
 });
