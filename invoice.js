@@ -430,22 +430,21 @@ function fieldsHtml(row) {
   <div class="inv-period-error" id="invPeriodErr-${id}" role="alert">${periodErrorText(row)}</div>`;
 }
 
-// Under the invoice #: a check when it's the next number in order, or a
-// button to go back to it when it's been typed over.
+// Under the invoice # and start date, only when something's off: a number
+// already used on another invoice, or a start date that leaves out older
+// uninvoiced hours. Each has a button back to the default.
+const WARN = '<span class="inv-warn-icon" aria-hidden="true">&#9888;</span>';
 function numberHintHtml(row) {
-  if (row.number.trim() === row.defaultNumber) {
-    return '<span class="inv-hint-ok"><span aria-hidden="true">&#10003;</span> Next number in order</span>';
-  }
-  return `<button type="button" class="link-btn" data-action="number-default">Use next number (${esc(row.defaultNumber)})</button>`;
+  const num = row.number.trim();
+  if (!num || num === row.defaultNumber || !invoices.some((i) => i.invoiceNumber === num)) return "";
+  return `${WARN} Already used on another invoice.
+    <button type="button" class="link-btn" data-action="number-default">Use ${esc(row.defaultNumber)}</button>`;
 }
 
-// Under the start date: a check when it takes in the project's earliest
-// uninvoiced hours or expenses, or a button to start from them when it doesn't.
 function startHintHtml(row) {
-  if (!row.from || row.from <= row.earliest) {
-    return '<span class="inv-hint-ok"><span aria-hidden="true">&#10003;</span> Includes earliest uninvoiced hours</span>';
-  }
-  return `<button type="button" class="link-btn" data-action="period-earliest">Start from earliest (${esc(shortDate(row.earliest))})</button>`;
+  if (!row.from || row.from <= row.earliest) return "";
+  return `${WARN} Leaves out uninvoiced hours from ${esc(shortDate(row.earliest))}.
+    <button type="button" class="link-btn" data-action="period-earliest">Start ${esc(shortDate(row.earliest))}</button>`;
 }
 
 function periodErrorText(row) {
