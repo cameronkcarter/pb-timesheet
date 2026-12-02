@@ -1452,19 +1452,6 @@ button.link-btn.due-edit {
   }
 }
 
-/* Dashboard: one row of quick actions under Hours and Pay. */
-.card.qa-card { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 10px 20px; }
-.qa-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); }
-.quick-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.quick-actions a,
-.quick-actions button {
-  display: inline-flex; align-items: center; min-height: 34px; margin: 0; padding: 6px 14px;
-  font-size: 13px; font-weight: 600; border-radius: 6px; text-decoration: none;
-  background: transparent; color: var(--navy); border: 1px solid var(--border);
-}
-.quick-actions a:hover,
-.quick-actions button:hover { background: #eef0f3; }
-
 /* Staff > Features: one checkbox per optional feature. */
 .feature-row { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .feature-row input { width: 18px; height: 18px; margin: 0; }

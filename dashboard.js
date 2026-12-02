@@ -518,11 +518,6 @@ const expenseEditor = createExpenseEditor({
   canPickPayer: () => false,
 });
 
-// Quick actions (row under Hours and Pay): the same popups as each card's "+ Expense" and
-// "+ Subtask", with the project picked in the popup.
-document.getElementById("quickExpense").addEventListener("click", () => expenseEditor.open(null, { kind: "project" }));
-document.getElementById("quickSubtask").addEventListener("click", () => itemEditor.open(null, { mode: "subtask", personId: selectedPersonId }));
-
 projectSummaryCards.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-action]");
   if (!btn) return;
