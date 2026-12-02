@@ -4782,3 +4782,153 @@ button.unpaid-tag.tag-btn:hover::after { content: "Make payable"; }
 .compact-head-stats .pursuit-cost:not(.value):not(.budget) b { color: #2f5a3e; }
 .compact-head > button { margin: 0; flex: 0 0 auto; }
 @media (max-width: 760px) { .compact-head { display: none !important; } }
+
+/* ---------- Expense popup: category chips, big amount, chips for the rest ---------- */
+.exp-sheet .sheet-body { display: flex; flex-direction: column; gap: 14px; padding-top: 18px; }
+.exp-cats { display: flex; flex-wrap: wrap; gap: 8px; }
+button.exp-cat {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: var(--chip-radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+button.exp-cat svg { color: var(--text-muted); flex: none; }
+button.exp-cat:hover { background: color-mix(in srgb, var(--navy) 5%, var(--card)); }
+button.exp-cat.on {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 1px var(--navy);
+  background: color-mix(in srgb, var(--navy) 8%, var(--card));
+  color: var(--navy);
+}
+button.exp-cat.on svg { color: var(--navy); }
+button.exp-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+.exp-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--border);
+}
+.exp-amount:focus-within { border-bottom-color: var(--navy); }
+.exp-amount input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--text);
+  outline: none;
+  box-shadow: none;
+  -moz-appearance: textfield;
+}
+.exp-amount input::-webkit-outer-spin-button,
+.exp-amount input::-webkit-inner-spin-button,
+.exp-rate input::-webkit-outer-spin-button,
+.exp-rate input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.exp-currency { font-size: 28px; font-weight: 700; color: var(--text-muted); }
+.exp-unit { font-size: 18px; font-weight: 600; color: var(--text-muted); }
+
+.exp-rate-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -6px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.exp-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--chip-radius);
+  background: var(--card);
+}
+.exp-rate:focus-within { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
+.exp-rate input {
+  width: 64px;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  color: var(--text);
+  outline: none;
+  box-shadow: none;
+  -moz-appearance: textfield;
+}
+.exp-total { margin-left: auto; font-size: 18px; color: var(--navy); }
+
+input.exp-what {
+  margin: 0;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); outline: none; }
+
+.exp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.exp-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  max-width: 100%;
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: var(--chip-radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.exp-chip:hover { background: color-mix(in srgb, var(--navy) 5%, var(--card)); }
+.exp-chip:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.exp-chip svg { color: var(--text-muted); flex: none; }
+.exp-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exp-chip > i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.exp-chip.empty { border-style: dashed; color: var(--text-muted); }
+.exp-chip.locked { cursor: default; }
+.exp-chip.locked:hover { background: var(--card); }
+/* The chip's own select or date box sits on top of it, invisible, so a click
+   opens it and the keyboard reaches it. */
+.exp-chip select,
+.exp-chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.exp-chip select:disabled { cursor: default; }
+
+.exp-sheet .field-error {
+  margin-top: -8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--red);
+}
+.exp-sheet .expense-receipt { margin-top: 0; text-align: left; }

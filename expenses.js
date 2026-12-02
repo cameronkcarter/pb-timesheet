@@ -2,7 +2,7 @@
 // add/edit popup (used on the Dashboard, Timesheet and Projects tab). Markup is
 // created here so every page gets the same popup.
 import { Expenses, Settings } from "./db.js";
-import { showToast, closeOnBackdropClick, esc, formatCurrency, todayISO, confirmDialog, projectShortName } from "./util.js";
+import { showToast, closeOnBackdropClick, esc, formatCurrency, todayISO, confirmDialog, projectShortName, projectColor, markClass } from "./util.js";
 import { notifyEntries } from "./notifications.js";
 import { isInternal } from "./rates.js";
 
@@ -110,59 +110,92 @@ export function expenseStatus(e, invoices = [], project = null) {
 // Expenses that count against a project's budgets (everything but declined).
 export const countsToward = (e) => !e.declined;
 
+const ICON = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICONS = {
+  car: ICON('<path d="M4 15l1.5-4.6A2 2 0 0 1 7.4 9h9.2a2 2 0 0 1 1.9 1.4L20 15"/><rect x="3" y="15" width="18" height="4" rx="1.5"/><path d="M7 19v1.5M17 19v1.5"/>'),
+  bus: ICON('<rect x="5" y="3" width="14" height="14" rx="2"/><path d="M5 11h14M8 17v3M16 17v3"/><path d="M8.5 14h.01M15.5 14h.01"/>'),
+  bed: ICON('<path d="M3 18V7M3 14h18v4M21 14a3 3 0 0 0-3-3h-7v3"/><circle cx="7" cy="11" r="1.6"/>'),
+  meal: ICON('<path d="M7 3v18M5 3v5a2 2 0 0 0 4 0V3M17 21V3c-2 1-3 4-3 8h3"/>'),
+  box: ICON('<path d="M3 7.5l9-4 9 4v9l-9 4-9-4z"/><path d="M3 7.5l9 4 9-4M12 11.5v9"/>'),
+  receipt: ICON('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+  calendar: ICON('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'),
+  person: ICON('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'),
+  sub: ICON('<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5h6v2"/>'),
+};
+
+// A category's icon, from its name; categories added in Staff get a receipt.
+function categoryIcon(name) {
+  const n = String(name || "").toLowerCase();
+  if (/mile|car|drive|gas|fuel/.test(n)) return ICONS.car;
+  if (/transit|bus|train|fare|parking|flight|air|taxi|uber|lyft/.test(n)) return ICONS.bus;
+  if (/lodg|hotel|night|stay/.test(n)) return ICONS.bed;
+  if (/meal|food|per diem|lunch|dinner/.test(n)) return ICONS.meal;
+  if (/material|suppl|print|equip/.test(n)) return ICONS.box;
+  return ICONS.receipt;
+}
+
+// "Today", "Yesterday", "Tue, Dec 1" (with the year if it isn't this one).
+function dateChipText(iso) {
+  if (!iso) return "Pick a date";
+  const today = todayISO();
+  if (iso === today) return "Today";
+  const d = new Date(iso + "T00:00:00");
+  const y = new Date(today + "T00:00:00");
+  y.setDate(y.getDate() - 1);
+  if (d.getTime() === y.getTime()) return "Yesterday";
+  return d.toLocaleDateString("en-US", {
+    weekday: "short", month: "short", day: "numeric",
+    year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+  });
+}
+
 const MARKUP = `
 <div id="expenseModal" class="modal-overlay" style="display:none;">
-  <div class="modal sheet-modal sheet-small item-sheet" role="dialog" aria-labelledby="expenseHeading">
+  <div class="modal sheet-modal sheet-small item-sheet exp-sheet" role="dialog" aria-modal="true" aria-labelledby="expenseHeading">
     <div class="sheet-head">
-      <h2 id="expenseHeading">New Expense</h2>
+      <h2 id="expenseHeading">Add Expense</h2>
       <button type="button" id="expenseClose" class="icon-btn sheet-close" aria-label="Close">&times;</button>
     </div>
     <div class="sheet-body">
-      <div id="expenseSubField">
-        <label for="expenseSub" class="item-label">Subconsultant</label>
-        <select id="expenseSub" class="item-select"></select>
-      </div>
-      <label for="expenseDescription" class="item-label">Description</label>
-      <textarea id="expenseDescription" class="item-name item-text" rows="1" placeholder="e.g. Mileage to site visit" autocomplete="off"></textarea>
+      <div id="expenseCategory" class="exp-cats" role="radiogroup" aria-label="Category"></div>
 
-      <div class="item-label">Details</div>
-      <div class="row-group">
-        <label class="row-item" for="expenseProject">
-          <span class="row-label">Project</span>
-          <select id="expenseProject"></select>
-        </label>
-        <label class="row-item" for="expenseCategory" id="expenseCategoryRow">
-          <span class="row-label">Category</span>
-          <select id="expenseCategory"></select>
-        </label>
-        <label class="row-item" for="expenseDate">
-          <span class="row-label">Date</span>
-          <input type="date" id="expenseDate" />
-        </label>
-        <label class="row-item" for="expenseQuantity" id="expenseQuantityRow">
-          <span class="row-label" id="expenseQuantityLabel">Quantity</span>
-          <input type="number" id="expenseQuantity" min="0" step="any" placeholder="1" />
-        </label>
-        <label class="row-item" for="expenseRate" id="expenseRateRow">
-          <span class="row-label" id="expenseRateLabel">Rate</span>
-          <input type="number" id="expenseRate" min="0" step="0.01" placeholder="0.00" />
-        </label>
-        <label class="row-item" for="expenseAmount" id="expenseAmountRow">
-          <span class="row-label">Amount</span>
-          <input type="number" id="expenseAmount" min="0" step="0.01" placeholder="0.00" />
-        </label>
-        <label class="row-item" for="expensePaidBy" id="expensePaidByRow">
-          <span class="row-label">Paid by</span>
-          <select id="expensePaidBy"></select>
-        </label>
+      <div class="exp-amount" id="expenseAmountRow">
+        <span class="exp-currency" aria-hidden="true">$</span>
+        <input type="number" id="expenseAmount" inputmode="decimal" min="0" step="0.01" placeholder="0.00" aria-label="Amount" />
       </div>
-      <div class="expense-cost" id="expenseCost"></div>
+      <div class="exp-amount" id="expenseQuantityRow">
+        <input type="number" id="expenseQuantity" inputmode="decimal" min="0" step="any" placeholder="0" aria-labelledby="expenseQuantityLabel" />
+        <span class="exp-unit" id="expenseQuantityLabel">miles</span>
+      </div>
+      <div class="exp-rate-line" id="expenseRateRow">
+        <span aria-hidden="true">&times;</span>
+        <span class="exp-rate"><span aria-hidden="true">$</span><input type="number" id="expenseRate" inputmode="decimal" min="0" step="0.01" placeholder="0.00" aria-labelledby="expenseRateLabel" /></span>
+        <span id="expenseRateLabel">per mile</span>
+        <strong class="exp-total" id="expenseCost" aria-live="polite"></strong>
+      </div>
+      <div class="field-error" id="expenseAmountError" role="alert" hidden></div>
+
+      <input type="text" id="expenseDescription" class="exp-what" placeholder="What for?" aria-label="What for" autocomplete="off" />
+      <div class="field-error" id="expenseDescriptionError" role="alert" hidden></div>
+
+      <div class="exp-chips">
+        <label class="exp-chip" id="expenseSubField">${ICONS.sub}<span id="expenseSubText"></span>
+          <select id="expenseSub" aria-label="Subconsultant"></select></label>
+        <label class="exp-chip exp-chip-project" id="expenseProjectChip"><i aria-hidden="true"></i><span id="expenseProjectText"></span>
+          <select id="expenseProject" aria-label="Project"></select></label>
+        <label class="exp-chip" id="expenseDateChip">${ICONS.calendar}<span id="expenseDateText"></span>
+          <input type="date" id="expenseDate" aria-label="Date" /></label>
+        <label class="exp-chip" id="expensePaidByRow">${ICONS.person}<span id="expensePaidByText"></span>
+          <select id="expensePaidBy" aria-label="Paid by"></select></label>
+      </div>
+      <div class="field-error" id="expenseChipsError" role="alert" hidden></div>
+
       <div class="expense-receipt" id="expenseReceipt" style="display:none;"></div>
     </div>
     <div class="sheet-foot">
       <button type="button" id="expenseDelete" class="link-btn item-delete" style="display:none;">Delete</button>
       <button type="button" id="expenseCancel" class="secondary">Cancel</button>
-      <button type="button" id="expenseSave">Save</button>
+      <button type="button" id="expenseSave">Add Expense</button>
     </div>
   </div>
 </div>`;
@@ -178,11 +211,12 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   document.body.insertAdjacentHTML("beforeend", MARKUP.replace(/(id|for|aria-labelledby)="/g, `$1="${pre}`));
   const $ = (id) => document.getElementById(pre + id);
   const modal = $("expenseModal");
+  const sheet = modal.querySelector(".modal");
   const heading = $("expenseHeading");
   const subField = $("expenseSub");
   const description = $("expenseDescription");
   const projectSelect = $("expenseProject");
-  const category = $("expenseCategory");
+  const categoryEl = $("expenseCategory");
   const date = $("expenseDate");
   const quantity = $("expenseQuantity");
   const rate = $("expenseRate");
@@ -194,11 +228,19 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   const deleteBtn = $("expenseDelete");
   const saveBtn = $("expenseSave");
   const receipt = $("expenseReceipt");
+  const errors = {
+    amount: $("expenseAmountError"),
+    description: $("expenseDescriptionError"),
+    chips: $("expenseChipsError"),
+  };
 
-  Settings.listen(applyExpenseSettings);
+  Settings.listen((s) => { applyExpenseSettings(s); if (modal.style.display !== "none" && kind === "project") renderCategories(); });
 
   let editing = null;
   let kind = "project";
+  let category = "";
+  let opener = null;   // focus goes back here on close
+  let snapshot = "";   // field values when opened, to spot unsaved edits
 
   // The category's settings; an expense whose category was since removed
   // keeps working as it was entered.
@@ -208,10 +250,27 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     return { name, unit: editing.unit || (editing.quantity != null ? "unit" : ""), rate: editing.rate, receipt: false };
   }
 
-  function fillCategories(current) {
+  function categoryNames() {
     const names = expenseCategories().map((c) => c.name);
-    if (current && !names.includes(current)) names.push(current);
-    category.innerHTML = names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+    if (editing?.category && !names.includes(editing.category)) names.push(editing.category);
+    return names;
+  }
+
+  // Categories as icon chips (a radio group: arrows move, Tab leaves).
+  function renderCategories() {
+    categoryEl.innerHTML = categoryNames().map((n) => {
+      const on = n === category;
+      return `<button type="button" class="exp-cat ${on ? "on" : ""}" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-name="${esc(n)}">${categoryIcon(n)}<span>${esc(n)}</span></button>`;
+    }).join("");
+  }
+
+  function pickCategory(name, focus = false) {
+    if (name === category) return;
+    category = name;
+    renderCategories();
+    if (focus) categoryEl.querySelector(".exp-cat.on")?.focus();
+    applyCategory(true);
+    updateReceipt();
   }
 
   function show(id, on) { $(id).style.display = on ? "" : "none"; }
@@ -225,25 +284,40 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     subField.innerHTML = subs.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("")
       || '<option value="">Add subconsultants in Edit tasks &amp; budgets</option>';
     if (selected) subField.value = selected;
+    updateChips();
+  }
+
+  // The chips show what's picked; each has its own select or date box.
+  function updateChips() {
+    const project = currentProject();
+    const projectChip = $("expenseProjectChip");
+    projectChip.querySelector("i").className = project ? markClass(project.id) : "";
+    projectChip.style.setProperty("--c", project ? projectColor(project.id) : "transparent");
+    $("expenseProjectText").textContent = project ? projectShortName(project) : "Choose a project";
+    projectChip.classList.toggle("empty", !project);
+    $("expenseDateText").textContent = dateChipText(date.value);
+    $("expenseSubText").textContent = subField.selectedOptions[0]?.textContent || "";
+    const payer = paidBy.value ? getData().people.find((p) => p.id === paidBy.value)?.name : "Company";
+    $("expensePaidByText").textContent = `Paid by ${payer || "Company"}`;
   }
 
   // Categories with a unit: quantity × rate (miles, nights…). Others: an amount.
   function applyCategory(fromChange) {
     if (kind !== "project") return;
-    const c = info(category.value);
+    const c = info(category);
     const unit = c && c.unit;
     show("expenseQuantityRow", !!unit);
     show("expenseRateRow", !!unit);
     show("expenseAmountRow", !unit);
     if (unit) {
-      const u = plural(unit);
-      quantityLabel.textContent = u.charAt(0).toUpperCase() + u.slice(1);
-      rateLabel.textContent = `Rate / ${unit}`;
+      quantityLabel.textContent = plural(unit);
+      rateLabel.textContent = `per ${unit}`;
       // Switching category (or project) swaps in its rate, unless one was typed.
       const project = currentProject();
       const defaults = expenseCategories().flatMap((x) => [Number(x.rate), Number(project?.expenseRates?.[x.name])]).filter((r) => r > 0);
       if (fromChange && (rate.value === "" || defaults.includes(Number(rate.value)))) rate.value = rateFor(c.name) ?? "";
     }
+    clearError("amount");
     updateCost();
   }
 
@@ -251,7 +325,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   function updateReceipt() {
     const { projects } = getData();
     const project = projects.find((p) => p.id === projectSelect.value);
-    const on = kind === "project" && !!project && (!!info(category.value)?.receipt || (isInternal(project) && !project.payable));
+    const on = kind === "project" && !!project && (!!info(category)?.receipt || (isInternal(project) && !project.payable));
     receipt.style.display = on ? "" : "none";
     if (!on) return;
     receipt.textContent = isInternal(project) && !project.payable
@@ -260,15 +334,29 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   }
 
   function updateCost() {
-    if (kind !== "project" || !info(category.value)?.unit) { cost.textContent = ""; return; }
+    if (kind !== "project" || !info(category)?.unit) { cost.textContent = ""; return; }
     const total = (Number(quantity.value) || 0) * (Number(rate.value) || 0);
-    cost.textContent = total ? `Cost ${formatCurrency(total)}` : "";
+    cost.textContent = `= ${formatCurrency(total)}`;
   }
+
+  function setError(key, text) {
+    errors[key].textContent = text;
+    errors[key].hidden = false;
+  }
+  function clearError(key) {
+    errors[key].hidden = true;
+    errors[key].textContent = "";
+  }
+  const clearErrors = () => Object.keys(errors).forEach(clearError);
+
+  const amountInput = () => (kind === "project" && info(category)?.unit ? quantity : amount);
+  const values = () => JSON.stringify([kind, category, amount.value, quantity.value, rate.value, description.value, projectSelect.value, date.value, paidBy.value, subField.value]);
 
   // open(record) to edit; open(null, { kind, projectId, subId, date }) to add.
   function open(record, preset = {}) {
     const { people } = getData();
     editing = record;
+    opener = document.activeElement;
     kind = record ? record.kind : preset.kind || "project";
     const projectId = record ? record.projectId : preset.projectId;
     heading.textContent = record ? `Edit ${kind === "sub" ? "Sub Expense" : "Expense"}` : `Add ${kind === "sub" ? "Sub Expense" : "Expense"}`;
@@ -277,12 +365,13 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     projectSelect.innerHTML = choices.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
     projectSelect.value = projectId || (choices[0] && choices[0].id) || "";
     projectSelect.disabled = !!record;
+    $("expenseProjectChip").classList.toggle("locked", !!record);
 
+    show("expenseCategory", kind === "project");
     show("expenseSubField", kind === "sub");
-    show("expenseCategoryRow", kind === "project");
     show("expenseQuantityRow", false);
     show("expenseRateRow", false);
-    show("expenseAmountRow", kind === "sub");
+    show("expenseAmountRow", true);
     show("expensePaidByRow", kind === "project" && canPickPayer());
     if (kind === "sub") fillSubs(projectSelect.value, record ? record.subId : preset.subId);
 
@@ -293,48 +382,95 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     paidBy.value = record ? record.personId || "" : sessionPersonId;
 
     description.value = record ? record.description || "" : "";
-    fillCategories(record?.category);
-    category.value = record?.category || expenseCategories()[0].name;
+    description.placeholder = kind === "sub" ? "Invoice # or note" : "What for?";
+    category = record?.category || expenseCategories()[0].name;
+    if (kind === "project") renderCategories();
     date.value = record ? record.date : preset.date || todayISO();
     quantity.value = record?.quantity ?? "";
-    rate.value = record?.rate ?? (rateFor(category.value) ?? "");
+    rate.value = record?.rate ?? (rateFor(category) ?? "");
     amount.value = record && (kind === "sub" || record.quantity == null) ? record.amount : "";
     applyCategory(false);
-    description.placeholder = kind === "sub" ? "e.g. Invoice #1042" : "e.g. Mileage to site visit";
+    clearErrors();
     updateCost();
     updateReceipt();
+    updateChips();
     deleteBtn.style.display = record ? "" : "none";
     saveBtn.textContent = record ? "Save Changes" : kind === "sub" ? "Add Sub Expense" : "Add Expense";
+    saveBtn.disabled = false;
     modal.style.display = "flex";
-    fitDescription();
-    description.focus();
+    snapshot = values();
+    amountInput().focus();
   }
 
-  // The description wraps and grows to fit, so a long one is all visible.
-  function fitDescription() {
-    description.style.height = "auto";
-    description.style.height = `${description.scrollHeight + 3}px`;
+  function close() {
+    modal.style.display = "none";
+    if (opener && opener.isConnected && opener.focus) opener.focus();
   }
 
-  function close() { modal.style.display = "none"; }
+  // Cancel, ×, Escape or the backdrop: ask first if something was changed.
+  async function tryClose() {
+    if (values() !== snapshot && !(await confirmDialog("Your changes to this expense will be lost.", { title: "Discard changes?", confirmText: "Discard", danger: true }))) return;
+    close();
+  }
+
+  categoryEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".exp-cat");
+    if (btn) pickCategory(btn.dataset.name, true);
+  });
+  categoryEl.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const names = categoryNames();
+    const i = names.indexOf(category);
+    pickCategory(names[(i + step + names.length) % names.length], true);
+  });
 
   projectSelect.addEventListener("change", () => {
     if (kind === "sub") fillSubs(projectSelect.value);
     else applyCategory(true);
+    clearError("chips");
     updateReceipt();
+    updateChips();
   });
-  category.addEventListener("change", () => { applyCategory(true); updateReceipt(); });
-  description.addEventListener("input", () => { fitDescription(); updateReceipt(); });
-  quantity.addEventListener("input", updateCost);
-  rate.addEventListener("input", updateCost);
-  $("expenseClose").addEventListener("click", close);
-  $("expenseCancel").addEventListener("click", close);
-  closeOnBackdropClick(modal, close);
-  // One line of text that wraps: Enter saves rather than adding a line.
-  description.addEventListener("keydown", (e) => {
+  subField.addEventListener("change", updateChips);
+  paidBy.addEventListener("change", updateChips);
+  date.addEventListener("input", () => { clearError("chips"); updateChips(); });
+  date.addEventListener("change", updateChips);
+  // The date chip opens the calendar wherever it's clicked.
+  $("expenseDateChip").addEventListener("click", (e) => {
+    e.preventDefault();
+    try { date.showPicker(); } catch (_) { date.focus(); }
+  });
+  date.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    try { date.showPicker(); } catch (_) { /* typing still works */ }
+  });
+  description.addEventListener("input", () => { clearError("description"); updateReceipt(); });
+  [amount, quantity, rate].forEach((el) => el.addEventListener("input", () => { clearError("amount"); updateCost(); }));
+  // Enter saves from any typed field.
+  [amount, quantity, rate, description].forEach((el) => el.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
     saveBtn.click();
+  }));
+
+  $("expenseClose").addEventListener("click", tryClose);
+  $("expenseCancel").addEventListener("click", tryClose);
+  closeOnBackdropClick(modal, tryClose);
+  // Escape closes; Tab stays inside the popup.
+  modal.addEventListener("keydown", (e) => {
+    if (modal.style.display === "none") return;
+    if (e.key === "Escape") { e.preventDefault(); tryClose(); return; }
+    if (e.key !== "Tab") return;
+    const items = [...sheet.querySelectorAll("button, input, select")]
+      .filter((el) => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
 
   deleteBtn.addEventListener("click", async () => {
@@ -344,39 +480,51 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
       close();
       showToast("Deleted.");
     } catch (err) {
-      showToast("Error: " + err.message);
+      showToast("Couldn't delete. Try again.");
     }
   });
 
   saveBtn.addEventListener("click", async () => {
     const projectId = projectSelect.value;
     const desc = description.value.trim();
-    if (!projectId) return showToast("Choose a project.");
-    if (!date.value) return showToast("Choose a date.");
-    let data;
+    clearErrors();
+    const missing = [];
+    if (!projectId) missing.push("a project");
+    if (!date.value) missing.push("a date");
+    let data = null;
+    let firstBad = null;
+    const bad = (key, text, el) => { setError(key, text); firstBad = firstBad || el; };
     if (kind === "sub") {
       const total = Number(amount.value);
-      if (!subField.value) return showToast("Add the subconsultant to the project first (Edit project).");
-      if (!(total > 0)) return showToast("Enter the amount.");
+      if (!(total > 0)) bad("amount", "Enter the amount.", amount);
+      if (!subField.value) missing.push("a subconsultant (add one in Edit tasks & budgets)");
+      if (!(total > 0) || missing.length) {
+        if (missing.length) bad("chips", `Choose ${missing.join(" and ")}.`, projectSelect);
+        firstBad?.focus();
+        return;
+      }
       // Subconsultant invoices are recorded by admins/PMs, so they're approved.
       data = { kind, projectId, subId: subField.value, description: desc, date: date.value, amount: total };
       if (!editing) Object.assign(data, { approved: true, approvedDate: new Date().toISOString() });
     } else {
-      const unit = info(category.value)?.unit || "";
-      if (!desc) return showToast("Add a description.");
-      let money;
+      const unit = info(category)?.unit || "";
+      let money = null;
       if (unit) {
         const q = Number(quantity.value);
         const r = Number(rate.value);
-        if (!(q > 0) || !(r > 0)) return showToast(`Enter the ${plural(unit)} and rate.`);
-        money = { quantity: q, rate: r, unit, amount: Math.round(q * r * 100) / 100 };
+        if (!(q > 0)) bad("amount", `Enter the ${plural(unit)}.`, quantity);
+        else if (!(r > 0)) bad("amount", `Enter the rate per ${unit}.`, rate);
+        else money = { quantity: q, rate: r, unit, amount: Math.round(q * r * 100) / 100 };
       } else {
         const total = Number(amount.value);
-        if (!(total > 0)) return showToast("Enter the amount.");
-        money = { quantity: null, rate: null, unit: null, amount: Math.round(total * 100) / 100 };
+        if (!(total > 0)) bad("amount", "Enter the amount.", amount);
+        else money = { quantity: null, rate: null, unit: null, amount: Math.round(total * 100) / 100 };
       }
+      if (!desc) bad("description", "Say what it was for.", description);
+      if (missing.length) bad("chips", `Choose ${missing.join(" and ")}.`, projectId ? date : projectSelect);
+      if (!money || !desc || missing.length) { firstBad?.focus(); return; }
       data = {
-        kind, projectId, category: category.value, description: desc, date: date.value, ...money,
+        kind, projectId, category, description: desc, date: date.value, ...money,
         personId: canPickPayer() ? paidBy.value || null : sessionPersonId,
       };
       // Editing a declined expense resubmits it.
@@ -384,6 +532,9 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
       // Unpaid Pursuits: nothing to approve, it's only tracked.
       if (!editing && trackedOnly(data, getData().projects)) Object.assign(data, { approved: true, approvedDate: new Date().toISOString() });
     }
+    const label = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving…";
     try {
       if (editing) await Expenses.update(editing.id, data);
       else await Expenses.add({ ...data, createdByPersonId: sessionPersonId });
@@ -392,7 +543,10 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
       showToast(editing ? "Expense updated." : kind === "sub" ? "Sub expense added."
         : info(data.category)?.receipt ? "Expense added. Remember to save the receipt in the project folder." : "Expense added.");
     } catch (err) {
-      showToast("Error: " + err.message);
+      setError("chips", "Couldn't save. Check your connection and try again.");
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = label;
     }
   });
 
