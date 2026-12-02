@@ -256,7 +256,7 @@ export function budgetBarHtml(spent, committed, budget, large = false, invoiced 
   const spentOver = spent - budget > 0.005;
   const committedOver = committed - budget > 0.005;
   const over = Math.min(Math.max(0, overAssigned), spent);
-  const title = `Invoiced ${formatCurrency(invoiced)} · Logged ${formatCurrency(spent)}${over > 0.005 ? ` (${formatCurrency(over)} over assigned hours)` : ""} · Logged + assigned ${formatCurrency(committed)} · Budget ${formatCurrency(budget)}`;
+  const title = `Invoiced ${formatCurrency(invoiced)} · Logged ${formatCurrency(spent)}${over > 0.005 ? ` (Over Assigned ${formatCurrency(over)})` : ""} · Logged + assigned ${formatCurrency(committed)} · Budget ${formatCurrency(budget)}`;
   return `<div class="progress-bar budget-progress ${large ? "large" : ""}" title="${title}">
     <div class="fill assigned ${committedOver ? "over" : ""}" style="width:${pct(committed)}%"></div>
     <div class="fill spent ${spentOver ? "over" : ""}" style="width:${pct(spent)}%"></div>
