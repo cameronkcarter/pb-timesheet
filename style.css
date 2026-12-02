@@ -4837,14 +4837,16 @@ button.exp-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 32px;
-  font-weight: 700;
-  color: var(--text);
+  font: inherit;
+  color: inherit;
   outline: none;
   box-shadow: none;
   -moz-appearance: textfield;
 }
-.exp-currency { font-size: 26px; font-weight: 700; color: var(--text-muted); }
+/* The amount looks the same typed (other categories) or worked out (Mileage). */
+.exp-amount, .exp-total { font-size: 28px; font-weight: 700; color: var(--navy); }
+.exp-amount input::placeholder { color: var(--text-muted); }
+.exp-currency { color: inherit; }
 .exp-miles { display: grid; grid-template-columns: 120px auto 1fr; align-items: start; gap: 20px; }
 input.exp-qty {
   margin: 0;
@@ -4865,7 +4867,7 @@ input.exp-qty::-webkit-outer-spin-button,
 input.exp-qty::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .exp-rate { line-height: 48px; font-size: 15px; color: var(--text); white-space: nowrap; }
 .exp-total-cell { text-align: right; }
-.exp-total { display: block; line-height: 48px; font-size: 28px; color: var(--navy); }
+.exp-total { display: block; line-height: 48px; }
 
 input.exp-what {
   margin: 0;
