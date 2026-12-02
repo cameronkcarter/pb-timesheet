@@ -1,4 +1,4 @@
-import { People, Projects, Tasks, Assignments, TimeEntries, DueDates, Invoices, Expenses } from "./db.js";
+import { People, Projects, Tasks, Assignments, TimeEntries, DueDates, Invoices, Expenses, Settings } from "./db.js";
 import {
   formatCurrency, esc, fmtHrs,
   todayISO, toISODate, getWeekStart, addDays, projectColor, markClass, projectShortName, sortProjects, subtaskActionsHtml,
@@ -54,11 +54,21 @@ if (selectedPersonId) {
 
 // ---------- Message Board ----------
 // Posts to everyone or one person, under the hours and pay boxes (see board.js).
-const board = selectedPersonId ? createMessageBoard({
-  el: document.getElementById("messageBoard"),
-  getData: () => ({ people, projects }),
-  sessionPersonId: selectedPersonId,
-}) : null;
+// An optional feature: shown only when an admin turns it on (Staff > Features).
+const boardEl = document.getElementById("messageBoard");
+let board = null;
+if (selectedPersonId) {
+  Settings.listen((s) => {
+    const on = s.features?.messageBoard === true;
+    if (on && !board) {
+      board = createMessageBoard({ el: boardEl, getData: () => ({ people, projects }), sessionPersonId: selectedPersonId });
+    } else if (!on && board) {
+      board.stop();
+      board = null;
+    }
+    render();
+  });
+}
 
 function render() {
   board?.render();

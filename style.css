@@ -1452,6 +1452,10 @@ button.link-btn.due-edit {
   }
 }
 
+/* Staff > Features: one checkbox per optional feature. */
+.feature-row { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.feature-row input { width: 18px; height: 18px; margin: 0; }
+
 .section-head {
   display: flex;
   justify-content: space-between;
