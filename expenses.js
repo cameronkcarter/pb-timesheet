@@ -164,14 +164,14 @@ const MARKUP = `
       </section>
 
       <section class="exp-section">
-        <div class="exp-section" id="expenseAmountRow">
+        <div class="exp-section exp-amount-row" id="expenseAmountRow">
           <div class="exp-label" id="expenseAmountLabel">Amount</div>
           <div class="exp-amount">
             <span class="exp-currency" aria-hidden="true">$</span>
             <input type="number" id="expenseAmount" inputmode="decimal" min="0" step="0.01" placeholder="0.00" aria-labelledby="expenseAmountLabel" />
           </div>
         </div>
-        <div class="exp-miles" id="expenseQuantityRow">
+        <div class="exp-miles exp-amount-row" id="expenseQuantityRow">
           <div class="exp-section">
             <div class="exp-label" id="expenseQuantityLabel">Miles</div>
             <input type="number" id="expenseQuantity" class="exp-qty" inputmode="decimal" min="0" step="any" placeholder="0" aria-labelledby="expenseQuantityLabel" />
@@ -218,12 +218,14 @@ const MARKUP = `
       </div>
       <div class="field-error" id="expenseChipsError" role="alert" hidden></div>
 
-      <div class="exp-note" id="expenseNote" hidden></div>
-      <div class="entry-status warn exp-receipt" id="expenseReceipt" hidden>
-        ${ICONS.warn}
-        <label><input type="checkbox" id="expenseReceiptDone" /> <span id="expenseReceiptText"></span></label>
+      <div class="exp-notices" id="expenseNotices">
+        <div class="exp-note" id="expenseNote" hidden></div>
+        <div class="entry-status warn exp-receipt" id="expenseReceipt" hidden>
+          ${ICONS.warn}
+          <label><input type="checkbox" id="expenseReceiptDone" /> <span id="expenseReceiptText"></span></label>
+        </div>
+        <div class="field-error" id="expenseReceiptError" role="alert" hidden></div>
       </div>
-      <div class="field-error" id="expenseReceiptError" role="alert" hidden></div>
     </div>
     <div class="sheet-foot">
       <button type="button" id="expenseDelete" class="link-btn item-delete" style="display:none;">Delete</button>
@@ -396,6 +398,8 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   }
   const clearErrors = () => Object.keys(errors).forEach(clearError);
 
+  // Money always shows cents: 12 → 12.00 (once you leave the box).
+  const money2 = (v) => (v === "" || v == null || !Number.isFinite(Number(v)) ? "" : Number(v).toFixed(2));
   const amountInput = () => (kind === "project" && info(category)?.unit ? quantity : amount);
   const values = () => JSON.stringify([kind, category, amount.value, quantity.value, description.value, projectSelect.value, date.value, paidBy.value, subField.value]);
 
@@ -415,6 +419,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     $("expenseProjectChip").classList.toggle("locked", !!record);
 
     show("expenseCategorySection", kind === "project");
+    show("expenseNotices", kind === "project");
     show("expenseSubField", kind === "sub");
     show("expenseQuantityRow", false);
     show("expenseAmountRow", true);
@@ -434,7 +439,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     date.value = record ? record.date : preset.date || todayISO();
     quantity.value = record?.quantity ?? "";
     receiptDone.checked = !!record;
-    amount.value = record && (kind === "sub" || record.quantity == null) ? record.amount : "";
+    amount.value = record && (kind === "sub" || record.quantity == null) ? money2(record.amount) : "";
     applyCategory();
     clearErrors();
     updateCost();
@@ -496,6 +501,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   description.addEventListener("input", () => { clearError("description"); updateReceipt(); });
   [amount, quantity].forEach((el) => el.addEventListener("input", () => { clearError("amount"); updateCost(); }));
   receiptDone.addEventListener("change", () => clearError("receipt"));
+  amount.addEventListener("blur", () => { amount.value = money2(amount.value); });
   // Enter saves from any typed field.
   [amount, quantity, description].forEach((el) => el.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
