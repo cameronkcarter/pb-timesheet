@@ -173,8 +173,7 @@ function nextRows() {
       from, to, validPeriod, earliest: def.from,
       number: draft.number ?? nextInvoiceNumber(),
       defaultNumber: nextInvoiceNumber(),
-      autoLabel: draft.label == null,
-      label: draft.label ?? (validPeriod ? periodLabelFor(from, to) : ""),
+      label: validPeriod ? periodLabelFor(from, to) : "",
       amount: groupByPerson(entries).reduce((s, r) => s + r.total, 0) + sumAmount(exps),
     };
   }).filter(Boolean);
@@ -412,7 +411,7 @@ function unbilledNoteHtml(unbilled, lead) {
 
 // The next invoice's # and billing period. The start and end dates pick
 // which hours and expenses go on it; the text is how the period reads on the
-// PDF ("November 2026"), filled in from the dates until it's typed over.
+// PDF ("November 2026"), always made from the dates so it matches what's billed.
 function fieldsHtml(row) {
   const id = esc(row.project.id);
   return `<div class="inv-fields">
@@ -425,7 +424,10 @@ function fieldsHtml(row) {
       <div class="inv-field-hint" id="invStartHint-${id}">${startHintHtml(row)}</div>
     </div>
     <label>End date<input type="date" data-field="to" value="${esc(row.to || "")}" required aria-describedby="invPeriodErr-${id}" /></label>
-    <label>Billing period on PDF<input type="text" data-field="label" value="${esc(row.label)}" /></label>
+    <div class="inv-field inv-field-locked">
+      <span class="inv-field-lbl">Billing period on PDF</span>
+      <span class="inv-field-val" id="invPdfPeriod-${id}">${row.label ? esc(row.label) : "—"}</span>
+    </div>
   </div>
   <div class="inv-period-error" id="invPeriodErr-${id}" role="alert">${periodErrorText(row)}</div>`;
 }
@@ -737,7 +739,6 @@ invoiceBody.addEventListener("input", (e) => {
   const [kind, id] = openRow.split(":");
   if (kind !== "next") return;
   drafts[id] = { ...(drafts[id] || {}), [field]: e.target.value };
-  if (field === "label") return;
   const row = currentRow();
   if (!row) return;
   if (field === "number") {
@@ -751,8 +752,8 @@ invoiceBody.addEventListener("input", (e) => {
   if (hint) hint.innerHTML = startHintHtml(row);
   const err = invoiceBody.querySelector(".inv-period-error");
   if (err) err.textContent = periodErrorText(row);
-  const label = invoiceBody.querySelector('input[data-field="label"]');
-  if (label && row.autoLabel) label.value = row.label;
+  const pdfPeriod = invoiceBody.querySelector(`#invPdfPeriod-${CSS.escape(id)}`);
+  if (pdfPeriod) pdfPeriod.textContent = row.label || "—";
 });
 
 // A date picked from the calendar redraws the invoice at once. A date being
@@ -1274,7 +1275,7 @@ function showPdfPreview(doc, filename, { title, note }) {
 async function generate(row, isPreview) {
   const { project, entries, exps } = row;
   if (!project || (entries.length === 0 && exps.length === 0)) return;
-  const periodLabel = row.label.trim() || periodLabelFor(row.from, row.to);
+  const periodLabel = periodLabelFor(row.from, row.to);
   const invoiceNumber = row.number.trim() || nextInvoiceNumber();
   if (!isPreview && invoices.some((i) => i.invoiceNumber === invoiceNumber) &&
     !(await confirmDialog(`Invoice # ${invoiceNumber} has already been used.`, { title: "Use this number again?", confirmText: "Use it anyway" }))) return;
