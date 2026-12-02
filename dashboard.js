@@ -79,8 +79,8 @@ function render() {
   const myEntries = timeEntries.filter((e) => e.personId === personId);
   const sumHours = (entries) => entries.reduce((s, e) => s + Number(e.hours || 0), 0);
 
-  // Hours logged per week (Sunday start) for the last 8 weeks; this week last.
-  const WEEKS = 8;
+  // Hours logged per week (Sunday start) for the last 4 weeks; this week last.
+  const WEEKS = 4;
   const weekStart = getWeekStart(todayISO());
   const weeks = Array.from({ length: WEEKS }, (_, i) => {
     const start = addDays(weekStart, (i - (WEEKS - 1)) * 7);
@@ -518,7 +518,7 @@ const expenseEditor = createExpenseEditor({
   canPickPayer: () => false,
 });
 
-// Quick actions at the top: the same popups as each card's "+ Expense" and
+// Quick actions (third box in the top row): the same popups as each card's "+ Expense" and
 // "+ Subtask", with the project picked in the popup.
 document.getElementById("quickExpense").addEventListener("click", () => expenseEditor.open(null, { kind: "project" }));
 document.getElementById("quickSubtask").addEventListener("click", () => itemEditor.open(null, { mode: "subtask", personId: selectedPersonId }));

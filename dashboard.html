@@ -29,14 +29,7 @@
 </nav>
 
 <main>
-  <div class="page-head dash-head">
-    <h1>Dashboard</h1>
-    <div class="quick-actions">
-      <a href="timesheet.html#log">+ Log Hours</a>
-      <button type="button" id="quickExpense">+ Expense</button>
-      <button type="button" id="quickSubtask">+ Subtask</button>
-    </div>
-  </div>
+  <h1>Dashboard</h1>
 
   <div class="stat-row stat-row-big" id="statRow">
     <div class="stat stat-hours">
@@ -62,6 +55,14 @@
         <span id="statExpensesWrap"><i class="dot expense"></i>Expenses owed <strong id="statExpenses">$0</strong></span>
       </div>
       <button type="button" class="stat-more" id="payToggle" aria-expanded="false" aria-controls="payPanel">Your invoices <span class="chev" aria-hidden="true">&#9662;</span></button>
+    </div>
+    <div class="stat stat-actions">
+      <div class="label">Quick actions</div>
+      <div class="quick-actions">
+        <a href="timesheet.html#log">+ Log Hours</a>
+        <button type="button" id="quickExpense">+ Expense</button>
+        <button type="button" id="quickSubtask">+ Subtask</button>
+      </div>
     </div>
   </div>
 

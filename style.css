@@ -1452,18 +1452,6 @@ button.link-btn.due-edit {
   }
 }
 
-/* Dashboard title row with its quick actions on the right. */
-.dash-head { flex-wrap: wrap; row-gap: 8px; }
-.quick-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.quick-actions a,
-.quick-actions button {
-  display: inline-flex; align-items: center; min-height: 34px; margin: 0; padding: 6px 14px;
-  font-size: 13px; font-weight: 600; border-radius: 6px; text-decoration: none;
-  background: transparent; color: var(--navy); border: 1px solid var(--border);
-}
-.quick-actions a:hover,
-.quick-actions button:hover { background: #eef0f3; }
-
 /* Staff > Features: one checkbox per optional feature. */
 .feature-row { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .feature-row input { width: 18px; height: 18px; margin: 0; }
@@ -2010,9 +1998,26 @@ button.link-btn.pay-more {
   }
 }
 
-/* ---------- Dashboard: Hours + Pay ---------- */
+/* ---------- Dashboard: Hours + Pay + Quick actions ---------- */
 .stat-row.stat-row-big {
-  grid-template-columns: 3fr 2fr;
+  grid-template-columns: 5fr 4fr 2fr;
+}
+
+/* Quick actions: stacked buttons; a row of them when the box drops below. */
+.quick-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.quick-actions a,
+.quick-actions button {
+  display: flex; align-items: center; min-height: 36px; margin: 0; padding: 6px 12px;
+  font-size: 14px; font-weight: 600; border-radius: 6px; text-decoration: none; white-space: nowrap;
+  background: transparent; color: var(--navy); border: 1px solid var(--border);
+}
+.quick-actions a:hover,
+.quick-actions button:hover { background: #eef0f3; }
+
+@media (max-width: 900px) {
+  .stat-row.stat-row-big { grid-template-columns: 3fr 2fr; }
+  .stat-actions { grid-column: 1 / -1; }
+  .stat-actions .quick-actions { flex-direction: row; flex-wrap: wrap; }
 }
 
 .stat-pay.open {
@@ -2075,7 +2080,7 @@ button.link-btn.pay-more {
   flex: 1;
   min-height: 96px;
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
   margin-top: 12px;
 }
