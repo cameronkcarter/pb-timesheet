@@ -528,8 +528,16 @@ function isPmOf(projectId) {
   return !!project && project.pmPersonId === sessionPersonId;
 }
 
+// Only a project's PM approves and edits its hours and expenses. On a project
+// with no PM, admins do.
+function manages(projectId) {
+  const project = projects.find((p) => p.id === projectId);
+  if (!project) return false;
+  return project.pmPersonId ? project.pmPersonId === sessionPersonId : isAdmin();
+}
+
 function canEditExpense(e) {
-  return isAdmin() || isPmOf(e.projectId) ||
+  return manages(e.projectId) ||
     ((e.personId || e.createdByPersonId) === sessionPersonId && !e.approved && !e.invoiced);
 }
 
@@ -538,7 +546,7 @@ function expenseListHtml(g) {
   const items = [...g.items, ...expenses.filter((e) => e.declined && e.projectId === project.id &&
     (g.sub ? e.subId === g.sub.id : e.kind !== "sub"))]
     .sort((a, b) => (a.date < b.date ? 1 : -1));
-  const canRecordSub = isAdmin() || isPmOf(project.id);
+  const canRecordSub = manages(project.id);
   const addBtn = g.sub
     ? (canRecordSub ? `<button class="link-btn" data-action="add-expense" data-kind="sub" data-sub-id="${g.sub.id}">+ Add Sub Expense</button>` : "")
     : `<button class="link-btn" data-action="add-expense" data-kind="project">+ Add Expense</button>`;
@@ -573,7 +581,7 @@ const expenseEditor = createExpenseEditor({
   getData: () => ({ people, projects }),
   sessionPersonId,
   projectChoices: () => projects.filter((p) => p.id === selectedProjectId),
-  canPickPayer: () => isAdmin() || isPmOf(selectedProjectId),
+  canPickPayer: () => manages(selectedProjectId),
 });
 
 async function handleExpenseAction(btn) {
