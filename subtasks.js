@@ -200,12 +200,14 @@ export function createItemEditor({ getData, sessionPersonId, projectChoices, can
   });
 
   // Giving someone a subtask on a task they aren't on yet adds them to that
-  // task with 0 assigned hours (admins only; staff can't change assignments).
+  // task with 0 assigned hours (the project's PM, or admins when it has none;
+  // staff can't change assignments).
   async function addToTask(projectId, taskId, personIds) {
     const { people, projects, assignments } = getData();
     const me = people.find((p) => p.id === sessionPersonId);
     const project = projects.find((p) => p.id === projectId);
-    if (!taskId || !assignments || !me || !me.isAdmin || !project || project.internal) return;
+    if (!taskId || !assignments || !me || !project || project.internal) return;
+    if (project.pmPersonId ? project.pmPersonId !== sessionPersonId : !me.isAdmin) return;
     const missing = personIds.filter((pid) => !assignments.some((a) => a.taskId === taskId && a.personId === pid));
     try {
       await Promise.all(missing.map((personId) => Assignments.add({ projectId, taskId, personId, hours: 0 })));

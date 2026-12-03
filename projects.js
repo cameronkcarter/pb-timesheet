@@ -523,11 +523,6 @@ function expenseRowsHtml(project, taskTotals, cols) {
     })}</tr>`;
 }
 
-function isPmOf(projectId) {
-  const project = projects.find((p) => p.id === projectId);
-  return !!project && project.pmPersonId === sessionPersonId;
-}
-
 // Only a project's PM approves and edits its hours and expenses. On a project
 // with no PM, admins do.
 function manages(projectId) {
@@ -624,9 +619,10 @@ let renderDeferred = false; // skip re-rendering while someone is editing hours
 const saveTimers = {};      // assignmentId -> pending auto-save
 const SAVE_DELAY_MS = 800;
 
-// Admins and the project's PM set who's on a task and their hours.
+// The project's PM sets who's on a task and their hours (admins when it has
+// no PM).
 function canEditHours(projectId) {
-  return isAdmin() || isPmOf(projectId);
+  return manages(projectId);
 }
 
 // One row per person on the task (or with hours on it): name, hours bar,
