@@ -436,7 +436,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     } else {
       paidBy.innerHTML = `<option value="${esc(sessionPersonId)}">Me</option><option value="">Company</option>`;
     }
-    paidBy.value = record ? record.personId || "" : sessionPersonId;
+    paidBy.value = record ? record.personId || "" : "";
     if (paidBy.selectedIndex < 0) paidBy.value = "";
 
     description.value = record ? record.description || "" : "";
