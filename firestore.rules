@@ -14,7 +14,7 @@ rules_version = '2';
 //   mark "No charge" the hours and expenses on that project, until they're
 //   invoiced. Only the manager does this, not other admins; on a project with
 //   no manager, admins do.
-// - Admins can do everything else: people, projects, tasks, assignments and
+// - Admins can do everything else: people, projects, tasks and
 //   invoices, and marking hours and expenses invoiced and paid.
 // - Anyone not on the list (or not signed in) gets nothing.
 service cloud.firestore {
@@ -99,15 +99,16 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["closed", "name"]);
     }
 
-    // Who's on a task and their hours: admins, and the project's manager.
+    // Who's on a task and their hours: the project's manager (admins when it
+    // has none). Admins can also move a task into Pursuits, and remove
+    // assignments when removing a task or project.
     match /assignments/{id} {
       allow read: if isStaff();
-      allow write: if isAdmin();
-      allow create: if isPmOf(request.resource.data.projectId)
+      allow create: if manages(request.resource.data.projectId)
         && taskIsOn(request.resource.data.taskId, request.resource.data.projectId);
-      allow update: if isPmOf(resource.data.projectId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["hours"]);
-      allow delete: if isPmOf(resource.data.projectId);
+      allow update: if (manages(resource.data.projectId) && onlyChanged(["hours"]))
+        || (isAdmin() && onlyChanged(["projectId"]));
+      allow delete: if isAdmin() || manages(resource.data.projectId);
     }
 
     match /invoices/{id} {
