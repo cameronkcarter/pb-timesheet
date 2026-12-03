@@ -853,8 +853,9 @@ h1.login-title {
   background: #f3eef6;
 }
 .day-log-title { font-size: 14px; font-weight: 700; }
-.day-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
-.day-foot button { margin: 0; }
+.day-log-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+.day-log-foot button { margin: 0; }
+#submitEntry, #addExpense { width: 140px; box-sizing: border-box; }
 .ts-tasks { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 /* Task cards: Task | your hours (bar, logged / left under it) | assigned. */
 button.ts-task,
@@ -936,6 +937,7 @@ button.ts-task-more:hover { background: #f6f1f8; }
   .ts-entry-line { flex-wrap: wrap; }
   .ts-entry-line #entryNote { flex-basis: calc(100% - 84px); }
   .ts-entry-line button { flex: 1; }
+  .day-log-foot button { flex: 1; }
 }
 
 .table-scroll table {
