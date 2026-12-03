@@ -4938,3 +4938,17 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 .exp-receipt svg { flex: none; margin-top: 1px; }
 .exp-receipt label { display: flex; align-items: flex-start; gap: 8px; margin: 0; cursor: pointer; }
 .exp-receipt input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--navy); }
+
+/* Approvals > Expenses: one row per expense, Paid by can change until the
+   person is paid back. */
+table.appr-table.appr-exp-table { min-width: 980px; }
+.appr-exp-table col.c-date { width: 96px; }
+.appr-exp-table col.c-who { width: 140px; }
+.appr-exp-table col.c-cat { width: 100px; }
+.appr-exp-table col.c-amt { width: 90px; }
+.appr-exp-table col.c-payer { width: 170px; }
+.appr-exp-table col.c-status { width: 110px; }
+.appr-exp-table td.num { font-variant-numeric: tabular-nums; }
+.appr-exp-table tr.appr-entry td.appr-date { padding-left: 8px; }
+.appr-exp-table select.appr-payer { width: 100%; margin: 0; padding: 4px 6px; font-size: 13px; }
+.appr-exp-table .appr-entry input.appr-reason { width: 100%; }

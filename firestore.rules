@@ -161,15 +161,21 @@ service cloud.firestore {
     // unpaid Pursuit an expense is only tracked: approved when added, and its
     // owner can edit or delete it until it's paid.
     match /expenses/{id} {
-      function myTrackedExpense(data) {
+      // Yours: paid by you, or one you added that the company paid for
+      // (Paid by: Company, personId null; not paid back).
+      function mine(data) {
         return data.personId == myPersonId()
+          || (data.personId == null && data.get("createdByPersonId", null) == myPersonId());
+      }
+      function myTrackedExpense(data) {
+        return mine(data)
           && data.kind == "project"
           && isInternal(data.projectId) && !isPayablePursuit(data.projectId)
           && data.get("invoiced", false) == false
           && data.get("paid", false) == false;
       }
       function myOpenExpense(data) {
-        return data.personId == myPersonId()
+        return mine(data)
           && data.kind == "project"
           && data.get("approved", false) == false
           && data.get("invoiced", false) == false

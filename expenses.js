@@ -236,7 +236,8 @@ const MARKUP = `
 </div>`;
 
 // getData() → { people, projects }. canPickPayer: admins/PMs can record an
-// expense paid by someone else (or the company); staff record their own.
+// expense paid by someone else (or the company); staff record their own, paid
+// by them or by the company.
 let editorCount = 0;
 
 export function createExpenseEditor({ getData, sessionPersonId, projectChoices, canPickPayer }) {
@@ -346,8 +347,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     projectChip.classList.toggle("empty", !project);
     $("expenseDateText").textContent = dateChipText(date.value);
     $("expenseSubText").textContent = subField.selectedOptions[0]?.textContent || "";
-    const payer = paidBy.value ? getData().people.find((p) => p.id === paidBy.value)?.name : "Company";
-    $("expensePaidByText").textContent = `Paid by ${payer || "Company"}`;
+    $("expensePaidByText").textContent = paidBy.selectedOptions[0]?.textContent.replace(/ \(.*\)$/, "") || "Company";
   }
 
   // Categories with a unit: quantity × the set rate (miles, nights…). Others: an amount.
@@ -423,14 +423,21 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     show("expenseSubField", kind === "sub");
     show("expenseQuantityRow", false);
     show("expenseAmountRow", true);
-    show("expensePaidByRow", kind === "project" && canPickPayer());
+    show("expensePaidByRow", kind === "project");
     if (kind === "sub") fillSubs(projectSelect.value, record ? record.subId : preset.subId);
 
-    const active = people.filter((p) => !p.inactive || (record && p.id === record.personId))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    paidBy.innerHTML = '<option value="">Company (no reimbursement)</option>' +
-      active.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    // Who's paid back for it. Admins and PMs pick anyone (or the company);
+    // staff pick themselves or the company (a company card: not paid back).
+    if (canPickPayer()) {
+      const active = people.filter((p) => !p.inactive || (record && p.id === record.personId))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      paidBy.innerHTML = '<option value="">Company (no reimbursement)</option>' +
+        active.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    } else {
+      paidBy.innerHTML = `<option value="${esc(sessionPersonId)}">Me</option><option value="">Company</option>`;
+    }
     paidBy.value = record ? record.personId || "" : sessionPersonId;
+    if (paidBy.selectedIndex < 0) paidBy.value = "";
 
     description.value = record ? record.description || "" : "";
     description.placeholder = kind === "sub" ? "Invoice # or note" : "What for?";
@@ -580,7 +587,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
       if (!money || !desc || missing.length || !receiptOk) { firstBad?.focus(); return; }
       data = {
         kind, projectId, category, description: desc, date: date.value, ...money,
-        personId: canPickPayer() ? paidBy.value || null : sessionPersonId,
+        personId: canPickPayer() || !paidBy.value ? paidBy.value || null : sessionPersonId,
       };
       // Editing a declined expense resubmits it.
       if (editing && editing.declined) Object.assign(data, { declined: false, declineReason: null });

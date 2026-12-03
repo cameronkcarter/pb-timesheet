@@ -1,8 +1,12 @@
 // Approvals (the Approvals tab, for project managers and admins): hours and
 // expenses on the projects you manage — or, for admins, on projects with no
-// project manager yet ("All Projects" shows every project). Three panels:
-//   pending  — what's waiting (Decline, No charge, Approve)
-//   approved — approved but not invoiced yet (Unapprove)
+// project manager yet ("All Projects" shows every project). Four panels:
+//   pending  — hours waiting (Decline, No charge, Approve)
+//   approved — hours approved but not invoiced yet (Unapprove)
+//   expenses — every staff expense until the person is paid back: waiting
+//              (Decline, Approve), approved (Unapprove) and invoiced. Paid by
+//              can change until then (after invoicing, admins only), so a
+//              company card expense isn't paid back to the person.
 //   internal — hours on Pursuits (internal projects), which don't need
 //              approval, by task so each one's hours add up. Hours on a
 //              payable Pursuit do: they're in pending/approved (until
@@ -18,7 +22,7 @@
 // place; "Change task" moves it to another task on the same project.
 import { TimeEntries, Expenses } from "./db.js";
 import { esc, fmtHrs, showToast, projectColor, markClass, sortProjects, formatCurrency, dateRange, entryDate } from "./util.js";
-import { expenseLabel, createExpenseEditor } from "./expenses.js";
+import { createExpenseEditor, expenseStatus, expenseStaffPaid } from "./expenses.js";
 import { assignedHours, isInternal, isBillable, billRateOf } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -32,6 +36,7 @@ export function canApprove(me, projects) {
 const PANELS = {
   pending: { empty: "Nothing waiting for approval." },
   approved: { empty: "No approved hours waiting to be invoiced." },
+  expenses: { empty: "No expenses to review." },
   internal: { empty: "No internal hours yet." },
 };
 
@@ -42,8 +47,8 @@ export function createApprovals({ getData, sessionPersonId }) {
   // The panel being drawn or clicked in. Set before each render or click, so
   // the helpers below work on that panel.
   let view = "pending";
-  const panelOpen = { pending: true, approved: true, internal: false };
-  const openKeys = { pending: null, approved: null, internal: null }; // "<projectId>|<personId or taskId>"
+  const panelOpen = { pending: true, approved: true, expenses: true, internal: false };
+  const openKeys = { pending: null, approved: null, expenses: null, internal: null }; // "<projectId>|<personId or taskId>"
   // Expenses are edited in the same popup used to record them.
   const expenseEditor = createExpenseEditor({
     getData: () => ({ people: getData().people, projects: getData().projects }),
@@ -67,31 +72,36 @@ export function createApprovals({ getData, sessionPersonId }) {
       .map((p) => p.id));
   }
 
-  // Hours and expenses for a panel, in date order. Expenses are tagged
-  // isExpense and filed under the person who paid (or who added it).
+  // Hours (or expenses) for a panel, in date order. Expenses are tagged
+  // isExpense; `person` is who paid (or, paid by the company, who added it).
   function itemsFor(v) {
     const ids = myProjectIds(v);
-    const { timeEntries, expenses = [] } = getData();
+    const { timeEntries, expenses = [], invoices = [] } = getData();
     if (v === "internal") return timeEntries.filter((e) => ids.has(e.projectId)).sort((a, b) => (a.date < b.date ? -1 : 1));
-    const approved = v === "approved";
     const { projects } = getData();
     const internalIds = new Set(projects.filter(isInternal).map((p) => p.id));
-    const waiting = (e) => !!e.approved === approved && !e.invoiced && !e.declined && ids.has(e.projectId);
     // Pursuit hours and expenses only on payable Pursuits, until they're paid.
     const payableIds = new Set(projects.filter((p) => isInternal(p) && p.payable).map((p) => p.id));
-    const counts = (e) => !internalIds.has(e.projectId) || (payableIds.has(e.projectId) && !e.paid);
-    const hours = timeEntries.filter((e) => waiting(e) && counts(e));
-    const exps = expenses.filter((e) => e.kind !== "sub" && waiting(e) && counts(e))
-      .map((e) => ({ ...e, isExpense: true, hours: 0, personId: e.personId || e.createdByPersonId }));
-    return [...hours, ...exps].sort((a, b) => (a.date < b.date ? -1 : 1));
+    const counts = (e) => ids.has(e.projectId) && !e.declined
+      && (!internalIds.has(e.projectId) || (payableIds.has(e.projectId) && !e.paid));
+    if (v === "expenses") {
+      return expenses.filter((e) => e.kind !== "sub" && counts(e) && !expenseStaffPaid(e, invoices))
+        .map((e) => ({ ...e, isExpense: true, hours: 0, person: e.personId || e.createdByPersonId }))
+        .sort((a, b) => (stageOf(a) - stageOf(b)) || (a.date < b.date ? -1 : 1));
+    }
+    const approved = v === "approved";
+    return timeEntries.filter((e) => !!e.approved === approved && !e.invoiced && counts(e))
+      .sort((a, b) => (a.date < b.date ? -1 : 1));
   }
+  // Waiting, then approved, then invoiced.
+  const stageOf = (e) => (e.invoiced ? 2 : e.approved ? 1 : 0);
   const panelItems = () => itemsFor(view);
 
   // What the client is billed: hours at the person's bill rate on the project
   // ("No charge" hours at $0), expenses at their amount. Internal hours aren't.
   // Pursuit hours have no bill rate (null: shown blank).
   const rateOf = (e) => (isInternal(getData().projects.find((p) => p.id === e.projectId)) ? null : billRateOf(e, getData()));
-  const billedOf = (e) => (e.isExpense ? Number(e.amount || 0) : Number(e.hours || 0) * (rateOf(e) || 0));
+  const billedOf = (e) => Number(e.hours || 0) * (rateOf(e) || 0);
   const billedSum = (items) => items.reduce((t, e) => t + billedOf(e), 0);
   const money = () => !byTask(); // Rate and Billed columns
   const cols = () => (money() ? 8 : 6);
@@ -145,7 +155,7 @@ export function createApprovals({ getData, sessionPersonId }) {
   // person in the Internal panel. [{ label, hours, entries }]
   function subGroups(entries) {
     const { tasks, people } = getData();
-    const keyOf = (e) => (e.isExpense ? "~expenses" : byTask() ? e.personId : e.taskId);
+    const keyOf = (e) => (byTask() ? e.personId : e.taskId);
     const map = new Map();
     entries.forEach((e) => {
       if (!map.has(keyOf(e))) map.set(keyOf(e), []);
@@ -153,11 +163,10 @@ export function createApprovals({ getData, sessionPersonId }) {
     });
     return [...map].map(([key, list]) => ({
       key,
-      label: key === "~expenses" ? "Expenses"
-        : byTask() ? people.find((p) => p.id === key)?.name || "—" : tasks.find((t) => t.id === key)?.name || "—",
+      label: byTask() ? people.find((p) => p.id === key)?.name || "—" : tasks.find((t) => t.id === key)?.name || "—",
       hours: sumHours(list),
       entries: list,
-    })).sort((a, b) => (a.key === "~expenses") - (b.key === "~expenses") || a.label.localeCompare(b.label, undefined, { numeric: true }));
+    })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   }
 
   const rateCell = (rate) => (money() ? `<td class="num appr-rate-col">${rate == null ? "" : `${formatCurrency(rate)}/hr`}</td>` : "");
@@ -167,12 +176,6 @@ export function createApprovals({ getData, sessionPersonId }) {
     const { tasks, projects } = getData();
     const stripe = i % 2 ? "stripe" : "";
     const lead = `<td class="appr-date">${entryDate(e.date)}</td>`;
-    if (e.isExpense) {
-      return `<tr class="appr-entry ${stripe}">${lead}<td></td>
-        <td class="num appr-muted">—</td>${rateCell(null)}${billedCell(Number(e.amount || 0))}
-        <td class="appr-entry-note">${esc(expenseLabel(e, projects.find((p) => p.id === e.projectId)))}</td>
-        <td class="num appr-actions" colspan="2">${actionsHtml(e)}</td></tr>`;
-    }
     const mode = editing && editing.id === e.id ? editing.mode : null;
     const field = editing && editing.id === e.id ? editing.field : null;
     if (mode === "decline") {
@@ -210,28 +213,26 @@ export function createApprovals({ getData, sessionPersonId }) {
 
   // An entry's actions. Waiting: Decline | No charge | Approve as one group
   // (No charge approves it but doesn't bill the client; they're still paid).
-  // Approved: a "No charge" tag when it applies, and Unapprove. Expenses
-  // have no No charge and keep Edit, which opens their own editor. Internal
+  // Approved: a "No charge" tag when it applies, and Unapprove. Internal
   // hours have none.
   function actionsHtml(e) {
     const id = `data-id="${e.id}"`;
-    const edit = e.isExpense ? `<button type="button" class="small secondary" data-action="edit-expense" ${id}>Edit</button>` : "";
-    if (view === "internal") return `<div class="appr-btns">${edit}</div>`;
+    if (view === "internal") return "";
     if (view === "approved") {
-      const tag = !e.isExpense && !isBillable(e) ? '<span class="nc-tag">No charge</span>' : "";
-      return `<div class="appr-btns">${edit}${tag}<button type="button" class="appr-unapprove" data-action="unapprove-entry" ${id}>Unapprove</button></div>`;
+      const tag = !isBillable(e) ? '<span class="nc-tag">No charge</span>' : "";
+      return `<div class="appr-btns">${tag}<button type="button" class="appr-unapprove" data-action="unapprove-entry" ${id}>Unapprove</button></div>`;
     }
-    const pursuit = !e.isExpense && isInternal(getData().projects.find((p) => p.id === e.projectId));
-    const noCharge = e.isExpense || pursuit ? ""
+    const pursuit = isInternal(getData().projects.find((p) => p.id === e.projectId));
+    const noCharge = pursuit ? ""
       : `<button type="button" class="split-nocharge ${isBillable(e) ? "" : "on"}" data-action="nocharge-entry" ${id} title="Approve, but don't bill the client (still paid)">No charge</button>`;
-    return `<div class="appr-btns">${edit}<span class="appr-split"><button type="button" class="split-decline" data-action="decline-entry" ${id}>Decline</button>${noCharge}<button type="button" class="split-approve" data-action="approve-entry" ${id}>Approve</button></span></div>`;
+    return `<div class="appr-btns"><span class="appr-split"><button type="button" class="split-decline" data-action="decline-entry" ${id}>Decline</button>${noCharge}<button type="button" class="split-approve" data-action="approve-entry" ${id}>Approve</button></span></div>`;
   }
 
   // An open row: its entries under a line per task (or person), in a tinted
   // band that closes before the next row.
   function openRowHtml(r) {
     return subGroups(r.entries).map((s) => `
-      <tr class="appr-sub-head"><td colspan="${cols()}">${esc(s.label)}${s.key === "~expenses" ? "" : ` <span class="appr-muted">· ${fmtHrs(s.hours)} hrs</span>`}</td></tr>
+      <tr class="appr-sub-head"><td colspan="${cols()}">${esc(s.label)} <span class="appr-muted">· ${fmtHrs(s.hours)} hrs</span></td></tr>
       ${s.entries.map(entryRowHtml).join("")}`).join("") + `<tr class="appr-open-end"><td colspan="${cols()}"></td></tr>`;
   }
 
@@ -250,14 +251,13 @@ export function createApprovals({ getData, sessionPersonId }) {
         </tr>
         ${g.rows.map((r, ri) => {
           const open = openKey === r.key;
-          const over = !byTask() && r.entries.some((e) => !e.isExpense && isOver(e.personId, e.taskId));
-          const unbilled = sumHours(r.entries.filter((e) => !e.isExpense && !isBillable(e)));
+          const over = !byTask() && r.entries.some((e) => isOver(e.personId, e.taskId));
+          const unbilled = sumHours(r.entries.filter((e) => !isBillable(e)));
           const people = byTask() ? new Set(r.entries.map((e) => e.personId)).size : 0;
-          const rates = [...new Set(r.entries.filter((e) => !e.isExpense && isBillable(e)).map(rateOf).filter((x) => x != null))];
+          const rates = [...new Set(r.entries.filter((e) => isBillable(e)).map(rateOf).filter((x) => x != null))];
           const detail = [
             `${r.entries.length} ${r.entries.length === 1 ? "entry" : "entries"}`,
             people > 1 ? `${people} people` : "",
-            r.entries.some((e) => e.isExpense) ? `${formatCurrency(r.entries.filter((e) => e.isExpense).reduce((t, e) => t + Number(e.amount || 0), 0))} expenses` : "",
             unbilled ? `${fmtHrs(unbilled)} hrs no charge` : "",
           ].filter(Boolean).join(" · ");
           return `<tr class="appr-row ${ri % 2 ? "stripe" : ""} ${open ? "open" : ""} ${r.closed ? "appr-closed" : ""}" data-key="${esc(r.key)}">
@@ -282,10 +282,106 @@ export function createApprovals({ getData, sessionPersonId }) {
     </table></div>`;
   }
 
-  // A panel's heading line: what's in it, e.g. "6 hrs · $870.00 · 2 people".
+  // ---------- Expenses panel ----------
+  // One row per expense, grouped by project: Date | Person | Category |
+  // Description | Amount | Paid by | Status | actions.
+  const nameOf = (id) => getData().people.find((p) => p.id === id)?.name || "—";
+  const isPmOf = (projectId) => getData().projects.find((p) => p.id === projectId)?.pmPersonId === sessionPersonId;
+
+  // Paid by decides who's paid back. It can change until the person is paid
+  // back; once invoiced, only admins can change it (it doesn't change what
+  // the client is billed).
+  function canChangePayer(e) {
+    if (expenseStaffPaid(e, getData().invoices || [])) return false;
+    return e.invoiced ? isAdmin() : isAdmin() || isPmOf(e.projectId);
+  }
+
+  function payerCellHtml(e) {
+    if (!canChangePayer(e)) return `<td>${e.personId ? esc(nameOf(e.personId)) : "Company"}</td>`;
+    const people = getData().people
+      .filter((p) => !p.inactive || p.id === e.personId || p.id === e.person)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return `<td><select class="appr-payer" data-id="${e.id}" aria-label="Paid by">
+      <option value="" ${e.personId ? "" : "selected"}>Company</option>
+      ${people.map((p) => `<option value="${p.id}" ${p.id === e.personId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+    </select></td>`;
+  }
+
+  function expActionsHtml(e) {
+    const id = `data-id="${e.id}"`;
+    if (e.invoiced) return "";
+    const edit = `<button type="button" class="small secondary" data-action="edit-expense" ${id}>Edit</button>`;
+    if (e.approved) return `<div class="appr-btns">${edit}<button type="button" class="appr-unapprove" data-action="unapprove-entry" ${id}>Unapprove</button></div>`;
+    return `<div class="appr-btns">${edit}<span class="appr-split"><button type="button" class="split-decline" data-action="decline-entry" ${id}>Decline</button><button type="button" class="split-approve" data-action="approve-entry" ${id}>Approve</button></span></div>`;
+  }
+
+  function expRowHtml(e, i) {
+    const { projects, invoices = [] } = getData();
+    const project = projects.find((p) => p.id === e.projectId);
+    const stripe = i % 2 ? "stripe" : "";
+    const lead = `<td class="appr-date">${entryDate(e.date)}</td><td class="appr-who">${esc(nameOf(e.person))}</td>
+      <td>${esc(e.category || "—")}</td><td class="appr-entry-note">${esc(e.description || "") || '<span class="appr-muted">—</span>'}</td>
+      <td class="num">${formatCurrency(Number(e.amount || 0))}</td>`;
+    if (editing && editing.id === e.id && editing.mode === "decline") {
+      return `<tr class="appr-entry editing ${stripe}">${lead}
+        <td colspan="2"><input type="text" class="appr-reason" placeholder="Reason (optional)" aria-label="Reason for declining" /></td>
+        <td class="num appr-actions">
+          <button type="button" class="small secondary" data-action="cancel-entry">Cancel</button>
+          <button type="button" class="small danger" data-action="confirm-decline" data-id="${e.id}">Decline</button>
+        </td></tr>`;
+    }
+    const [status, cls] = expenseStatus(e, invoices, project);
+    return `<tr class="appr-entry ${stripe}" data-id="${e.id}">${lead}${payerCellHtml(e)}
+      <td><span class="pay-status ${cls}">${esc(status)}</span></td>
+      <td class="num appr-actions">${expActionsHtml(e)}</td></tr>`;
+  }
+
+  function expTableHtml() {
+    const { projects } = getData();
+    const items = panelItems();
+    if (!items.length) return `<div class="empty">${PANELS.expenses.empty}</div>`;
+    const byProject = new Map();
+    items.forEach((e) => {
+      if (!byProject.has(e.projectId)) byProject.set(e.projectId, []);
+      byProject.get(e.projectId).push(e);
+    });
+    const order = sortProjects(projects).map((p) => p.id);
+    const gs = [...byProject].sort((x, y) => order.indexOf(x[0]) - order.indexOf(y[0]));
+    return `<div class="pay-scroll"><table class="appr-table appr-exp-table">
+      <colgroup><col class="c-date" /><col class="c-who" /><col class="c-cat" /><col /><col class="c-amt" /><col class="c-payer" /><col class="c-status" /><col class="c-actions pending" /></colgroup>
+      <thead><tr><th>Date</th><th>Person</th><th>Category</th><th>Description</th><th class="num">Amount</th><th>Paid by</th><th>Status</th><th></th></tr></thead>
+      ${gs.map(([projectId, list]) => {
+        const project = projects.find((p) => p.id === projectId);
+        const waiting = list.filter((e) => !e.approved).length;
+        return `<tbody>
+        <tr class="appr-group">
+          <td colspan="7"><span class="pay-dot ${project ? markClass(project.id) : ""}" style="--c:${project ? projectColor(project.id) : "#c9c2cf"};"></span>${project ? esc(project.name) : "—"}</td>
+          <td class="num">${waiting ? `<button type="button" class="small btn-approve-project" data-action="approve-expenses" data-id="${projectId}">Approve All (${waiting})</button>` : ""}</td>
+        </tr>
+        ${list.map(expRowHtml).join("")}
+        <tr class="appr-total">
+          <td colspan="4">Total</td>
+          <td class="num">${formatCurrency(list.reduce((t, e) => t + Number(e.amount || 0), 0))}</td>
+          <td colspan="3"></td>
+        </tr>
+      </tbody>`;
+      }).join("")}
+    </table></div>`;
+  }
+
+  // A panel's heading line: what's in it, e.g. "6 hrs · $870.00 · 2 people",
+  // or for expenses "5 expenses · $412.50 · 2 waiting".
   function metaText() {
     const items = panelItems();
     if (!items.length) return "";
+    if (view === "expenses") {
+      const waiting = items.filter((e) => !e.approved).length;
+      return [
+        `${items.length} ${items.length === 1 ? "expense" : "expenses"}`,
+        formatCurrency(items.reduce((t, e) => t + Number(e.amount || 0), 0)),
+        waiting ? `${waiting} waiting` : "",
+      ].filter(Boolean).join(" · ");
+    }
     const people = new Set(items.map((e) => e.personId)).size;
     return [
       `${fmtHrs(sumHours(items))} hrs`,
@@ -306,7 +402,7 @@ export function createApprovals({ getData, sessionPersonId }) {
       el.classList.toggle("open", panelOpen[v]);
       el.querySelector(".appr-panel-toggle").setAttribute("aria-expanded", String(panelOpen[v]));
       el.querySelector(".appr-panel-meta").textContent = metaText();
-      el.querySelector(".appr-panel-body").innerHTML = panelOpen[v] ? tableHtml() : "";
+      el.querySelector(".appr-panel-body").innerHTML = panelOpen[v] ? (v === "expenses" ? expTableHtml() : tableHtml()) : "";
     });
   }
 
@@ -401,6 +497,36 @@ export function createApprovals({ getData, sessionPersonId }) {
     }
   }
 
+  // Paid by: who's paid back for an expense (null: the company, e.g. a
+  // company card, so nobody is). The person who loses or gains the payback
+  // hears about it. Undo puts it back.
+  async function changePayer(id, personId) {
+    const exp = (getData().expenses || []).find((x) => x.id === id);
+    if (!exp || (exp.personId || null) === personId) return;
+    const before = exp.personId || null;
+    const amount = formatCurrency(Number(exp.amount || 0));
+    const tell = (to, after) => (to && to !== sessionPersonId
+      ? notifyEntries([{ ...exp, isExpense: true, personId: to }], { by: sessionPersonId, data: getData(), verb: "marked", what: `your ${amount} expense`, after })
+      : Promise.resolve([]));
+    try {
+      await Expenses.update(id, { personId });
+      const sent = Promise.all([
+        tell(before, " as paid by the company, so it won't be paid back"),
+        tell(personId, " as paid by you, to be paid back"),
+      ]).then((lists) => lists.flat());
+      showToast(personId ? `Paid by ${nameOf(personId)}.` : `Paid by Company. ${before ? `${nameOf(before)} won't be paid back for it.` : ""}`.trim(), {
+        action: "Undo",
+        onAction: () => {
+          sent.then(unnotify);
+          Expenses.update(id, { personId: before }).catch((err) => showToast("Error: " + err.message));
+        },
+      });
+    } catch (err) {
+      render();
+      showToast("Couldn't change Paid by. Check your connection and try again.");
+    }
+  }
+
   async function onClick(e, panel) {
     view = panel.dataset.view;
     if (e.target.closest(".appr-panel-toggle")) {
@@ -490,6 +616,10 @@ export function createApprovals({ getData, sessionPersonId }) {
       const r = gs.flatMap((g) => g.rows).find((x) => x.key === btn.dataset.key);
       if (r) return approveItems(r.entries, `${r.name}'s hours approved.`);
     }
+    if (action === "approve-expenses") {
+      const list = panelItems().filter((x) => x.projectId === btn.dataset.id && !x.approved);
+      if (list.length) return approveItems(list, list.length === 1 ? "Expense approved." : `${list.length} expenses approved.`);
+    }
     if (action === "approve-project") {
       const g = gs.find((x) => x.projectId === btn.dataset.id);
       if (g) return approveItems(g.entries, "Approved.");
@@ -513,7 +643,10 @@ export function createApprovals({ getData, sessionPersonId }) {
       if (e.key === "Enter") e.target.closest("tr").querySelector('[data-action="confirm-decline"]')?.click();
     });
     // Picking a task, or leaving hours / note, saves.
-    panel.addEventListener("change", (e) => { if (e.target.matches("select.appr-inline")) commitInline(e.target); });
+    panel.addEventListener("change", (e) => {
+      if (e.target.matches("select.appr-inline")) commitInline(e.target);
+      if (e.target.matches("select.appr-payer")) changePayer(e.target.dataset.id, e.target.value || null);
+    });
     panel.addEventListener("input", (e) => { if (e.target.matches("textarea.appr-inline")) fitNote(e.target); });
     panel.addEventListener("focusout", (e) => { if (e.target.matches(".appr-inline")) commitInline(e.target); });
   });
