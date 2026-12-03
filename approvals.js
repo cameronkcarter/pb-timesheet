@@ -74,7 +74,7 @@ export function createApprovals({ getData, sessionPersonId }) {
 
   // Hours (or expenses) for a panel, in date order. Expenses are tagged
   // isExpense; `person` is who paid (or, paid by the company, who added it).
-  function itemsFor(v) {
+  function itemsFor(v, all = v === "expenses" && showPaidExp) {
     const ids = myProjectIds(v);
     const { timeEntries, expenses = [], invoices = [] } = getData();
     if (v === "internal") return timeEntries.filter((e) => ids.has(e.projectId)).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -84,17 +84,23 @@ export function createApprovals({ getData, sessionPersonId }) {
     const payableIds = new Set(projects.filter((p) => isInternal(p) && p.payable).map((p) => p.id));
     const counts = (e) => ids.has(e.projectId) && !e.declined
       && (!internalIds.has(e.projectId) || (payableIds.has(e.projectId) && !e.paid));
+    // Expenses: until the person is paid back (or, with "Show paid", after).
+    // Not on unpaid Pursuits, which are only tracked.
     if (v === "expenses") {
-      return expenses.filter((e) => e.kind !== "sub" && counts(e) && !expenseStaffPaid(e, invoices))
-        .map((e) => ({ ...e, isExpense: true, hours: 0, person: e.personId || e.createdByPersonId }))
+      const shows = (e) => e.kind !== "sub" && ids.has(e.projectId) && !e.declined
+        && (!internalIds.has(e.projectId) || payableIds.has(e.projectId));
+      return expenses.filter(shows)
+        .map((e) => ({ ...e, isExpense: true, hours: 0, person: e.personId || e.createdByPersonId, paidBack: expenseStaffPaid(e, invoices) }))
+        .filter((e) => all || !e.paidBack)
         .sort((a, b) => (stageOf(a) - stageOf(b)) || (a.date < b.date ? -1 : 1));
     }
     const approved = v === "approved";
     return timeEntries.filter((e) => !!e.approved === approved && !e.invoiced && counts(e))
       .sort((a, b) => (a.date < b.date ? -1 : 1));
   }
-  // Waiting, then approved, then invoiced.
-  const stageOf = (e) => (e.invoiced ? 2 : e.approved ? 1 : 0);
+  // Waiting, then approved, then invoiced, then paid back.
+  const stageOf = (e) => (e.paidBack ? 3 : e.invoiced ? 2 : e.approved ? 1 : 0);
+  let showPaidExp = false; // Expenses panel: also list ones already paid back
   const panelItems = () => itemsFor(view);
 
   // What the client is billed: hours at the person's bill rate on the project
@@ -307,39 +313,56 @@ export function createApprovals({ getData, sessionPersonId }) {
     </select></td>`;
   }
 
+  // Waiting: Decline | Approve. Approved: Unapprove. Invoiced or paid: none.
   function expActionsHtml(e) {
     const id = `data-id="${e.id}"`;
-    if (e.invoiced) return "";
-    const edit = `<button type="button" class="small secondary" data-action="edit-expense" ${id}>Edit</button>`;
-    if (e.approved) return `<div class="appr-btns">${edit}<button type="button" class="appr-unapprove" data-action="unapprove-entry" ${id}>Unapprove</button></div>`;
-    return `<div class="appr-btns">${edit}<span class="appr-split"><button type="button" class="split-decline" data-action="decline-entry" ${id}>Decline</button><button type="button" class="split-approve" data-action="approve-entry" ${id}>Approve</button></span></div>`;
+    if (e.invoiced || e.paidBack) return "";
+    if (e.approved) return `<button type="button" class="appr-unapprove" data-action="unapprove-entry" ${id}>Unapprove</button>`;
+    return `<span class="appr-split"><button type="button" class="split-decline" data-action="decline-entry" ${id}>Decline</button><button type="button" class="split-approve" data-action="approve-entry" ${id}>Approve</button></span>`;
+  }
+
+  // The status pill, in a word or two.
+  function expStatusHtml(e) {
+    const { projects, invoices = [] } = getData();
+    const [status, cls] = expenseStatus(e, invoices, projects.find((p) => p.id === e.projectId));
+    const label = { "Pending approval": "Waiting", "Staff paid": "Paid" }[status] || (/^Paid /.test(status) ? "Paid" : status);
+    return `<span class="pay-status ${cls}">${esc(label)}</span>`;
+  }
+
+  // Category and description; click it to edit until it's invoiced.
+  function expDescHtml(e) {
+    const text = `<span class="appr-exp-cat">${esc(e.category || "Expense")}</span>${e.description ? ` · ${esc(e.description)}` : ""}`;
+    return e.invoiced || e.paidBack ? text
+      : `<button type="button" class="appr-exp-desc" data-action="edit-expense" data-id="${e.id}" title="Edit expense">${text}</button>`;
   }
 
   function expRowHtml(e, i) {
-    const { projects, invoices = [] } = getData();
-    const project = projects.find((p) => p.id === e.projectId);
     const stripe = i % 2 ? "stripe" : "";
     const lead = `<td class="appr-date">${entryDate(e.date)}</td><td class="appr-who">${esc(nameOf(e.person))}</td>
-      <td>${esc(e.category || "—")}</td><td class="appr-entry-note">${esc(e.description || "") || '<span class="appr-muted">—</span>'}</td>
       <td class="num">${formatCurrency(Number(e.amount || 0))}</td>`;
     if (editing && editing.id === e.id && editing.mode === "decline") {
-      return `<tr class="appr-entry editing ${stripe}">${lead}
-        <td colspan="2"><input type="text" class="appr-reason" placeholder="Reason (optional)" aria-label="Reason for declining" /></td>
-        <td class="num appr-actions">
+      return `<tr class="appr-entry editing ${stripe}">${lead}<td>${e.personId ? esc(nameOf(e.personId)) : "Company"}</td>
+        <td><input type="text" class="appr-reason" placeholder="Reason (optional)" aria-label="Reason for declining" /></td>
+        <td class="num appr-actions"><div class="appr-btns">
           <button type="button" class="small secondary" data-action="cancel-entry">Cancel</button>
           <button type="button" class="small danger" data-action="confirm-decline" data-id="${e.id}">Decline</button>
-        </td></tr>`;
+        </div></td></tr>`;
     }
-    const [status, cls] = expenseStatus(e, invoices, project);
-    return `<tr class="appr-entry ${stripe}" data-id="${e.id}">${lead}${payerCellHtml(e)}
-      <td><span class="pay-status ${cls}">${esc(status)}</span></td>
-      <td class="num appr-actions">${expActionsHtml(e)}</td></tr>`;
+    return `<tr class="appr-entry ${stripe} ${e.paidBack ? "appr-exp-paid" : ""}" data-id="${e.id}">${lead}${payerCellHtml(e)}
+      <td class="appr-entry-note">${expDescHtml(e)}</td>
+      <td class="num appr-actions"><div class="appr-btns">${expActionsHtml(e)}${expStatusHtml(e)}</div></td></tr>`;
   }
 
+  // Date | Person | Amount | Paid by | Description | Status (with the
+  // actions to its left), like the hours panels. "Show paid" at the bottom.
   function expTableHtml() {
     const { projects } = getData();
     const items = panelItems();
-    if (!items.length) return `<div class="empty">${PANELS.expenses.empty}</div>`;
+    const paidCount = itemsFor("expenses", true).filter((e) => e.paidBack).length;
+    const toggle = paidCount
+      ? `<div class="appr-exp-foot"><button type="button" class="link-btn" data-action="toggle-paid-exp" aria-expanded="${showPaidExp}">${showPaidExp ? "Hide paid" : `Show paid (${paidCount})`}</button></div>`
+      : "";
+    if (!items.length) return `<div class="empty">${PANELS.expenses.empty}</div>${toggle}`;
     const byProject = new Map();
     items.forEach((e) => {
       if (!byProject.has(e.projectId)) byProject.set(e.projectId, []);
@@ -348,33 +371,35 @@ export function createApprovals({ getData, sessionPersonId }) {
     const order = sortProjects(projects).map((p) => p.id);
     const gs = [...byProject].sort((x, y) => order.indexOf(x[0]) - order.indexOf(y[0]));
     return `<div class="pay-scroll"><table class="appr-table appr-exp-table">
-      <colgroup><col class="c-date" /><col class="c-who" /><col class="c-cat" /><col /><col class="c-amt" /><col class="c-payer" /><col class="c-status" /><col class="c-actions pending" /></colgroup>
-      <thead><tr><th>Date</th><th>Person</th><th>Category</th><th>Description</th><th class="num">Amount</th><th>Paid by</th><th>Status</th><th></th></tr></thead>
+      <colgroup><col class="c-date" /><col class="c-who" /><col class="c-amt" /><col class="c-payer" /><col /><col class="c-state" /></colgroup>
+      <thead><tr><th>Date</th><th>Person</th><th class="num">Amount</th><th>Paid by</th><th>Description</th><th class="num">Status</th></tr></thead>
       ${gs.map(([projectId, list]) => {
         const project = projects.find((p) => p.id === projectId);
         const waiting = list.filter((e) => !e.approved).length;
         return `<tbody>
         <tr class="appr-group">
-          <td colspan="7"><span class="pay-dot ${project ? markClass(project.id) : ""}" style="--c:${project ? projectColor(project.id) : "#c9c2cf"};"></span>${project ? esc(project.name) : "—"}</td>
+          <td colspan="5"><span class="pay-dot ${project ? markClass(project.id) : ""}" style="--c:${project ? projectColor(project.id) : "#c9c2cf"};"></span>${project ? esc(project.name) : "—"}</td>
           <td class="num">${waiting ? `<button type="button" class="small btn-approve-project" data-action="approve-expenses" data-id="${projectId}">Approve All (${waiting})</button>` : ""}</td>
         </tr>
         ${list.map(expRowHtml).join("")}
         <tr class="appr-total">
-          <td colspan="4">Total</td>
+          <td colspan="2">Total</td>
           <td class="num">${formatCurrency(list.reduce((t, e) => t + Number(e.amount || 0), 0))}</td>
           <td colspan="3"></td>
         </tr>
       </tbody>`;
       }).join("")}
-    </table></div>`;
+    </table></div>${toggle}`;
   }
 
   // A panel's heading line: what's in it, e.g. "6 hrs · $870.00 · 2 people",
   // or for expenses "5 expenses · $412.50 · 2 waiting".
   function metaText() {
-    const items = panelItems();
+    let items = panelItems();
     if (!items.length) return "";
     if (view === "expenses") {
+      items = items.filter((e) => !e.paidBack);
+      if (!items.length) return "";
       const waiting = items.filter((e) => !e.approved).length;
       return [
         `${items.length} ${items.length === 1 ? "expense" : "expenses"}`,
@@ -615,6 +640,12 @@ export function createApprovals({ getData, sessionPersonId }) {
     if (action === "approve-person") {
       const r = gs.flatMap((g) => g.rows).find((x) => x.key === btn.dataset.key);
       if (r) return approveItems(r.entries, `${r.name}'s hours approved.`);
+    }
+    if (action === "toggle-paid-exp") {
+      showPaidExp = !showPaidExp;
+      render();
+      panel.querySelector('[data-action="toggle-paid-exp"]')?.focus();
+      return;
     }
     if (action === "approve-expenses") {
       const list = panelItems().filter((x) => x.projectId === btn.dataset.id && !x.approved);
