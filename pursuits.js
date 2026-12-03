@@ -214,7 +214,7 @@ $("pursuitHero").addEventListener("click", async (e) => {
       const toPay = timeEntries.filter((x) => x.projectId === p.id && x.approved && !x.paid && !x.declined);
       const expToPay = pursuitExpenses(p).filter((x) => x.approved && !x.paid);
       const total = toPay.reduce((s, x) => s + Number(x.hours || 0) * payRateOf(x, ctx), 0);
-      if (!(await confirmDialog(`${fmtHrs(sumHrs(toPay))} hrs, ${formatCurrency(total)} at each person's current pay rate (locked in once paid)${expToPay.length ? `, plus ${formatCurrency(sumAmt(expToPay))} in expenses paid back` : ""}.`,
+      if (!(await confirmDialog(`${fmtHrs(sumHrs(toPay))} hrs, ${formatCurrency(total)} at each person's current pay rate (locked in once paid)${expToPay.some((x) => x.personId) ? `, plus ${formatCurrency(sumAmt(expToPay.filter((x) => x.personId)))} in expenses paid back` : ""}.`,
         { title: "Mark these paid?", confirmText: "Mark Paid" }))) return;
       if (toPay.length) await TimeEntries.markPaid(toPay.map((x) => x.id), Object.fromEntries(toPay.map((x) => [x.id, payRateOf(x, ctx)])));
       if (expToPay.length) await Expenses.markPaid(expToPay.map((x) => x.id));
@@ -307,7 +307,7 @@ const expenseEditor = createExpenseEditor({
 function canEditExpense(e, p) {
   if (e.paid) return false;
   if (isAdmin() || p.pmPersonId === sessionPersonId) return true;
-  return e.personId === sessionPersonId && (!e.approved || trackedOnly(e, projects));
+  return (e.personId || e.createdByPersonId) === sessionPersonId && (!e.approved || trackedOnly(e, projects));
 }
 
 function renderExpenses() {

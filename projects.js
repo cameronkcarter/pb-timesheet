@@ -530,7 +530,7 @@ function isPmOf(projectId) {
 
 function canEditExpense(e) {
   return isAdmin() || isPmOf(e.projectId) ||
-    (e.personId === sessionPersonId && !e.approved && !e.invoiced);
+    ((e.personId || e.createdByPersonId) === sessionPersonId && !e.approved && !e.invoiced);
 }
 
 function expenseListHtml(g) {

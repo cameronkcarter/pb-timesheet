@@ -124,7 +124,7 @@ function render() {
   document.getElementById("statInvoiced").textContent = formatCurrency(invoicedUnpaid);
   document.getElementById("statComing").textContent = formatCurrency(coming);
   document.getElementById("statComingWrap").hidden = !coming;
-  const owedBack = myExpenses().filter((e) => !e.declined && !expenseStaffPaid(e, invoices) && !trackedOnly(e, projects)).reduce((t, e) => t + Number(e.amount || 0), 0);
+  const owedBack = myExpenses().filter((e) => e.personId && !e.declined && !expenseStaffPaid(e, invoices) && !trackedOnly(e, projects)).reduce((t, e) => t + Number(e.amount || 0), 0);
   document.getElementById("statExpenses").textContent = formatCurrency(owedBack);
   document.getElementById("statOwed").textContent = formatCurrency(notInvoiced + invoicedUnpaid + coming + owedBack);
   renderPay(myEntries);
@@ -267,7 +267,7 @@ function renderPay(myEntries) {
 
   // Your expenses go on the same invoices as your hours (Pursuits: paid
   // with the hours; unpaid Pursuits' aren't paid back, so they're left out).
-  const mine = myExpenses().filter((e) => !e.declined && !trackedOnly(e, projects));
+  const mine = myExpenses().filter((e) => e.personId && !e.declined && !trackedOnly(e, projects));
 
   // Not invoiced yet: one row per project.
   const open = billable.filter((e) => !e.invoiced && !e.paid && !e.declined);
@@ -386,8 +386,11 @@ function renderStaffPayStrip(person) {
     <span class="sps-go">Review &rsaquo;</span>`;
 }
 
+// Your expenses: ones you're paid back for, and ones you added that the
+// company paid for (Paid by: Company), which aren't paid back.
 function myExpenses() {
-  return expenses.filter((e) => e.personId === selectedPersonId && e.kind !== "sub");
+  return expenses.filter((e) => e.kind !== "sub"
+    && (e.personId === selectedPersonId || (!e.personId && e.createdByPersonId === selectedPersonId)));
 }
 
 // Which project cards are open, remembered in this browser ({ projectId:
