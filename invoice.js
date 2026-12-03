@@ -247,9 +247,11 @@ function invoiceExpenseRows(row) {
 }
 
 // Who paid an expense line: the staff member (paid back with their hours),
-// or the sub.
+// the company (personId null: not paid back), or the sub. Lines saved before
+// this was kept have no personId at all and show a dash.
 function paidByOf(r) {
   if (isSubLine(r)) return '<span class="appr-muted">Sub</span>';
+  if (r.personId === null) return "Company";
   const p = r.personId && people.find((x) => x.id === r.personId);
   return p ? esc(p.name) : '<span class="appr-muted">—</span>';
 }
