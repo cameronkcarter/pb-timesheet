@@ -853,6 +853,8 @@ h1.login-title {
   background: #f3eef6;
 }
 .day-log-title { font-size: 14px; font-weight: 700; }
+.day-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+.day-foot button { margin: 0; }
 .ts-tasks { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 /* Task cards: Task | your hours (bar, logged / left under it) | assigned. */
 button.ts-task,
