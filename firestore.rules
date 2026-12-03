@@ -12,9 +12,10 @@ rules_version = '2';
 // - A project's manager (its pmPersonId), admin or not, can set who's on its
 //   tasks and their hours, and approve, decline, edit, move between tasks and
 //   mark "No charge" the hours and expenses on that project, until they're
-//   invoiced.
-// - Admins can do everything else: people, projects, tasks, assignments,
-//   approvals and invoices.
+//   invoiced. Only the manager does this, not other admins; on a project with
+//   no manager, admins do.
+// - Admins can do everything else: people, projects, tasks, assignments and
+//   invoices, and marking hours and expenses invoiced and paid.
 // - Anyone not on the list (or not signed in) gets nothing.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -41,6 +42,21 @@ service cloud.firestore {
     }
     function isPayablePursuit(projectId) {
       return get(/databases/$(database)/documents/projects/$(projectId)).data.get("payable", false) == true;
+    }
+    // Who approves and edits a project's hours and expenses: its manager, or
+    // admins when it has none.
+    function manages(projectId) {
+      return isPmOf(projectId)
+        || (isAdmin() && get(/databases/$(database)/documents/projects/$(projectId)).data.get("pmPersonId", null) == null);
+    }
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+    // Admins switching a Pursuit between paid and unpaid: unpaid Pursuit
+    // hours and expenses approve themselves.
+    function adminOnUnpaidPursuit(projectId) {
+      return isAdmin() && isInternal(projectId) && !isPayablePursuit(projectId)
+        && onlyChanged(["approved", "approvedDate"]);
     }
 
     // Everyone stamps their own lastSeenAt (Analytics → Usage), nothing else.
@@ -156,8 +172,9 @@ service cloud.firestore {
         && (resource.data.personId == myPersonId() || resource.data.byPersonId == myPersonId());
     }
 
-    // Project expenses (staff add their own; admins/PMs approve, record
-    // subconsultant invoices, invoice them and mark them reimbursed). On an
+    // Project expenses (staff add their own; the project's PM approves,
+    // records subconsultant invoices and sets Paid by; admins invoice them and
+    // mark them paid). On an
     // unpaid Pursuit an expense is only tracked: approved when added, and its
     // owner can edit or delete it until it's paid.
     match /expenses/{id} {
@@ -182,18 +199,37 @@ service cloud.firestore {
           && data.get("reimbursed", false) == false;
       }
 
+      // Its invoice has paid staff back (Paid by can't change after that).
+      function staffPaidBack(data) {
+        return data.get("invoiceId", null) != null
+          && get(/databases/$(database)/documents/invoices/$(data.invoiceId)).data.get("staffPaid", false) == true;
+      }
+
       allow read: if isStaff();
-      allow create: if isAdmin() || (isStaff() && (myOpenExpense(request.resource.data) || myTrackedExpense(request.resource.data)));
-      allow update: if isAdmin()
-        || (isStaff() && myOpenExpense(resource.data) && myOpenExpense(request.resource.data))
-        || (isStaff() && myTrackedExpense(resource.data) && myTrackedExpense(request.resource.data))
-        // The project's manager: approve, decline or fix it before it's invoiced.
-        || (isPmOf(resource.data.projectId)
-            && resource.data.get("invoiced", false) == false
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      allow create: if manages(request.resource.data.projectId)
+        || (isStaff() && (myOpenExpense(request.resource.data) || myTrackedExpense(request.resource.data)));
+      // The project's manager: approve, decline or fix it before it's
+      // invoiced, and Paid by until staff are paid back. Admins: invoicing
+      // (and voiding), paying back, paying subconsultants.
+      function othersMayUpdate() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        let invoiced = resource.data.get("invoiced", false) == true;
+        let manager = manages(resource.data.projectId);
+        return (manager && !invoiced && changed.hasOnly([
               "approved", "approvedDate", "declined", "declineReason", "description",
-              "category", "date", "quantity", "rate", "unit", "amount", "personId"]));
-      allow delete: if isAdmin() || (isStaff() && (myOpenExpense(resource.data) || myTrackedExpense(resource.data)));
+              "category", "date", "quantity", "rate", "unit", "amount", "personId", "subId"]))
+          || (manager && invoiced && changed.hasOnly(["personId"]) && !staffPaidBack(resource.data))
+          || (isAdmin() && changed.hasOnly([
+              "invoiced", "invoicedDate", "invoiceId", "paid", "paidDate",
+              "reimbursed", "reimbursedDate", "subPaid", "subPaidDate"]))
+          || adminOnUnpaidPursuit(resource.data.projectId);
+      }
+      allow update: if (isStaff() && myOpenExpense(resource.data) && myOpenExpense(request.resource.data))
+        || (isStaff() && myTrackedExpense(resource.data) && myTrackedExpense(request.resource.data))
+        || othersMayUpdate();
+      // Admins also when removing a project.
+      allow delete: if isAdmin() || manages(resource.data.projectId)
+        || (isStaff() && (myOpenExpense(resource.data) || myTrackedExpense(resource.data)));
     }
 
     match /timeEntries/{id} {
@@ -212,20 +248,26 @@ service cloud.firestore {
       }
 
       allow read: if isStaff();
-      allow create: if isAdmin()
-        || (isStaff() && okToSave(request.resource.data) && request.resource.data.rate == myRate());
-      allow update: if isAdmin()
+      allow create: if isStaff() && okToSave(request.resource.data) && request.resource.data.rate == myRate();
+      allow update: if
         // Your own: can't change your pay rate or a "Don't bill" a PM set.
-        || (isStaff() && mineAndOpen(resource.data) && okToSave(request.resource.data)
+        (isStaff() && mineAndOpen(resource.data) && okToSave(request.resource.data)
             && request.resource.data.rate == resource.data.rate
             && request.resource.data.get("billable", true) == resource.data.get("billable", true))
         // The project's manager, until invoiced: approve/decline, fix hours and
         // notes, move to another task on the same project, "Don't bill".
-        || (isPmOf(resource.data.projectId)
+        || (manages(resource.data.projectId)
             && resource.data.get("invoiced", false) == false
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            && onlyChanged([
               "hours", "note", "taskId", "approved", "approvedDate", "declined", "declineReason", "billable"])
-            && taskIsOn(request.resource.data.taskId, resource.data.projectId));
+            && taskIsOn(request.resource.data.taskId, resource.data.projectId))
+        // Admins: invoicing (and voiding) and paying, which lock in the rates,
+        // and moving a task's hours into Pursuits.
+        || (isAdmin() && onlyChanged([
+              "invoiced", "invoicedDate", "invoiceId", "billRate", "rate", "paid", "paidDate"]))
+        || (isAdmin() && onlyChanged(["projectId"]))
+        || adminOnUnpaidPursuit(resource.data.projectId);
+      // Admins also when removing a project.
       allow delete: if isAdmin() || (isStaff() && mineAndOpen(resource.data));
     }
   }

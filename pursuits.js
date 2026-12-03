@@ -301,12 +301,16 @@ const expenseEditor = createExpenseEditor({
   getData: () => ({ people, projects }),
   sessionPersonId,
   projectChoices: () => [current(), ...openPursuits()].filter((p, i, a) => p && a.indexOf(p) === i),
-  canPickPayer: () => isAdmin() || current()?.pmPersonId === sessionPersonId,
+  canPickPayer: () => !!current() && manages(current()),
 });
+
+// Only a Pursuit's PM approves and edits its hours and expenses. With no PM
+// (most unpaid Pursuits), admins do.
+const manages = (p) => (p.pmPersonId ? p.pmPersonId === sessionPersonId : isAdmin());
 
 function canEditExpense(e, p) {
   if (e.paid) return false;
-  if (isAdmin() || p.pmPersonId === sessionPersonId) return true;
+  if (manages(p)) return true;
   return (e.personId || e.createdByPersonId) === sessionPersonId && (!e.approved || trackedOnly(e, projects));
 }
 
@@ -525,6 +529,7 @@ $("pursuitSave").addEventListener("click", async () => {
       return;
     }
     const p = current();
+    let approveAfter = [];
     if (isAdmin() && payable !== !!p.payable) {
       const open = timeEntries.filter((x) => x.projectId === p.id && !x.declined && !x.paid);
       if (payable) {
@@ -537,12 +542,14 @@ $("pursuitSave").addEventListener("click", async () => {
         for (const x of pursuitExpenses(p).filter((x) => x.approved && !x.paid)) await Expenses.update(x.id, { approved: false, approvedDate: null });
       } else {
         if (!(await confirmDialog("Hours already paid stay paid. Other hours won't be paid.", { title: `Make ${name} unpaid?`, confirmText: "Make Unpaid" }))) return;
-        for (const x of open.filter((x) => !x.approved)) await TimeEntries.update(x.id, { approved: true, approvedDate: new Date().toISOString() });
-        for (const x of pursuitExpenses(p).filter((x) => !x.approved && !x.paid)) await Expenses.update(x.id, { approved: true, approvedDate: new Date().toISOString() });
+        // Approved once it's unpaid (below): admins only approve on unpaid Pursuits.
+        approveAfter = [...open.filter((x) => !x.approved).map((x) => [TimeEntries, x.id]),
+          ...pursuitExpenses(p).filter((x) => !x.approved && !x.paid).map((x) => [Expenses, x.id])];
       }
     }
     if (isAdmin()) Object.assign(data, { targetCost: Number($("pursuitTarget").value) || null, payable, pmPersonId: payable ? pmPersonId : p.pmPersonId || null });
     await Projects.update(editingId, data);
+    for (const [store, id] of approveAfter) await store.update(id, { approved: true, approvedDate: new Date().toISOString() });
     closeModal();
     showToast("Saved.");
   } catch (err) {
