@@ -192,14 +192,18 @@ export function createApprovals({ getData, sessionPersonId }) {
         : `<td class="appr-entry-note appr-editable ${e.note ? "" : "appr-muted"}" data-edit="note" title="Change note">${e.note ? esc(e.note) : "No note"}</td>`;
     const pursuit = isInternal(getData().projects.find((p) => p.id === e.projectId));
     const rate = isBillable(e) ? rateOf(e) : null;
-    const billed = billedCell(billedOf(e), pursuit ? '<div class="appr-sub">Paid Pursuit</div>' : isBillable(e) ? "" : '<div class="appr-sub">No charge</div>',
+    // Waiting: "No charge" (approve, bill the client $0, still paid) shows
+    // under the amount on hover.
+    const noChargeBtn = view === "pending" && can && !pursuit
+      ? `<button type="button" class="link-btn appr-nocharge" data-action="nocharge-entry" data-id="${e.id}" title="Approve, but don't bill the client (still paid)">No charge</button>` : "";
+    const billed = billedCell(billedOf(e), (pursuit ? '<div class="appr-sub">Paid Pursuit</div>' : isBillable(e) ? "" : '<div class="appr-sub">No charge</div>') + noChargeBtn,
       rate != null ? `${fmtHrs(Number(e.hours))} hrs × ${formatCurrency(rate)}/hr` : "");
     return `<tr class="appr-entry ${stripe} ${field ? "editing" : ""}" data-id="${e.id}">${lead}${secondCell}${hoursCell}${billed}${noteCell}
       ${hasActions() ? `<td class="num appr-actions">${actionsHtml(e)}</td>` : ""}</tr>`;
   }
 
-  // An entry's actions. Waiting: Decline | No charge | Approve as one group
-  // (No charge approves it but doesn't bill the client; they're still paid).
+  // An entry's actions. Waiting: Decline | Approve (No charge, which
+  // approves it but doesn't bill the client, is under Billed on hover).
   // Approved: a "No charge" tag when it applies, and Unapprove. Internal
   // hours have none.
   function actionsHtml(e) {
@@ -211,10 +215,8 @@ export function createApprovals({ getData, sessionPersonId }) {
       return `<div class="appr-btns">${tag}<button type="button" class="appr-unapprove" data-action="unapprove-entry" ${id}>Unapprove</button></div>`;
     }
     if (!manages(e.projectId)) return "";
-    const pursuit = isInternal(getData().projects.find((p) => p.id === e.projectId));
-    const noCharge = pursuit ? ""
-      : `<button type="button" class="split-nocharge ${isBillable(e) ? "" : "on"}" data-action="nocharge-entry" ${id} title="Approve, but don't bill the client (still paid)">No charge</button>`;
-    return `<div class="appr-btns"><span class="appr-split"><button type="button" class="split-decline" data-action="decline-entry" ${id}>Decline</button>${noCharge}<button type="button" class="split-approve" data-action="approve-entry" ${id}>Approve</button></span></div>`;
+    // No charge is in the Billed cell, on hover.
+    return `<div class="appr-btns"><span class="appr-split"><button type="button" class="split-decline" data-action="decline-entry" ${id}>Decline</button><button type="button" class="split-approve" data-action="approve-entry" ${id}>Approve</button></span></div>`;
   }
 
   // A row's entries: by task then date (by person then date when internal).

@@ -5160,7 +5160,7 @@ table.appr-hours-table, table.appr-hours-table.appr-no-money { width: 100%; min-
 .appr-hours-table col.c-task { width: 26%; }
 .appr-hours-table col.c-hours { width: 60px; }
 .appr-hours-table col.c-billed { width: 92px; }
-.appr-hours-table col.c-actions.pending { width: 216px; }
+.appr-hours-table col.c-actions.pending { width: 150px; }
 .appr-hours-table col.c-actions.approved { width: 150px; }
 .appr-table.appr-hours-table td.appr-task { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.35; }
 .appr-hours-table td.appr-entry-note { white-space: normal; overflow-wrap: anywhere; }
@@ -5262,3 +5262,13 @@ nav :where(a, button):focus-visible { outline-color: #fff; }
 
 /* While a page is still loading, empty-state text stays hidden (M4). */
 body[data-loading] :is(.empty, .pay-empty, .notif-empty, .setup-none, .rcpt-dl-empty, .appr-muted) { visibility: hidden; }
+
+/* Approvals: "No charge" under the amount, only on the row's hover. */
+.appr-hours-table button.appr-nocharge {
+  display: block; margin: 1px 0 0 auto; padding: 0;
+  font-size: 11px; line-height: 1.2; font-weight: 600; color: #9a5a16;
+  opacity: 0; transition: opacity 0.12s;
+}
+.appr-hours-table tr.appr-entry:hover button.appr-nocharge,
+.appr-hours-table button.appr-nocharge:focus-visible { opacity: 1; }
+.appr-hours-table button.appr-nocharge:hover { text-decoration: underline; }
