@@ -19,7 +19,7 @@ import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, expenseLabel, ICONS } from "./expenses.js";
 import { openReceiptsDialog } from "./receipts-pdf.js";
 import { openReceiptPreview } from "./receipt-preview.js";
-import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, ReceiptError } from "./receipts.js";
+import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, ReceiptError, ACCEPT } from "./receipts.js";
 import { isInternal } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -556,12 +556,12 @@ $("expPage").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter") ev.target.closest("tr").querySelector('[data-action="confirm-decline"]')?.click();
 });
 
-// "Add receipt" on a row: saves it straight away. Adding a receipt keeps an
+// "Add" (receipt) on a row: saves it straight away. Adding a receipt keeps an
 // approved expense approved.
 let receiptFor = null;
 const receiptInput = document.createElement("input");
 receiptInput.type = "file";
-receiptInput.accept = "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png";
+receiptInput.accept = ACCEPT;
 receiptInput.multiple = true;
 receiptInput.hidden = true;
 document.body.append(receiptInput);
@@ -579,7 +579,8 @@ receiptInput.addEventListener("change", async () => {
     showToast("Receipt added.");
   } catch (err) {
     if (saved) deleteReceiptFile(saved.path);
-    showToast(err instanceof ReceiptError ? err.message : "Couldn't save the receipt. Check your connection and try again.");
+    // Errors stay until dismissed, so there's time to read them.
+    showToast(err instanceof ReceiptError ? err.message : "Couldn't save the receipt. Check your connection and try again.", { sticky: true });
   }
 });
 

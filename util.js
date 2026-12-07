@@ -156,27 +156,70 @@ export function subtaskActionsHtml(d, { canComplete = true, canManage = false } 
   ].join("");
 }
 
-// showToast("Marked complete.", { action: "Undo", onAction }) adds a button
-// and stays up longer so there's time to use it.
-export function showToast(message, { action, onAction } = {}) {
+// showToast("Marked complete.", { action: "Undo", onAction }) adds a button.
+// Every toast has an x to close it and stays about 8 seconds (the timer
+// pauses while the mouse is over it). Errors ("Error…", "Couldn't…",
+// "Can't…", or sticky: true) stay until closed, so there's time to read them.
+const TOAST_MS = 8000;
+const isErrorText = (m) => /^(error\b|couldn't|can't|you can't)/i.test(String(m || "").trim());
+let toastLeft = 0;      // ms left on the timer while paused
+let toastEndsAt = 0;
+let toastHover = false;
+function startToastTimer(el, ms) {
+  clearTimeout(toastTimer);
+  toastEndsAt = Date.now() + ms;
+  toastTimer = setTimeout(() => el.classList.remove("show"), ms);
+}
+export function showToast(message, { action, onAction, sticky = false } = {}) {
   const el = document.getElementById("toast");
   if (!el) return;
-  el.textContent = message;
+  clearTimeout(toastTimer);
+  const stays = sticky || isErrorText(message);
+  el.textContent = "";
+  const text = document.createElement("span");
+  text.className = "toast-text";
+  text.textContent = message;
+  el.append(text);
   if (action) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "toast-action";
     btn.textContent = action;
     btn.addEventListener("click", () => {
+      clearTimeout(toastTimer);
       el.classList.remove("show");
       onAction();
     });
     el.append(btn);
   }
-  el.classList.toggle("has-action", !!action);
-  el.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), action ? 6000 : 2500);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "toast-close";
+  close.setAttribute("aria-label", "Close");
+  close.title = "Close";
+  close.innerHTML = "&times;";
+  close.addEventListener("click", () => { clearTimeout(toastTimer); el.classList.remove("show"); });
+  el.append(close);
+  el.classList.add("has-action", "show");
+  el.classList.toggle("toast-error", stays);
+  el.dataset.stays = stays ? "1" : "";
+  if (!el.dataset.hoverWired) {
+    el.dataset.hoverWired = "1";
+    el.addEventListener("mouseenter", () => {
+      toastHover = true;
+      if (el.dataset.stays) return;
+      toastLeft = Math.max(1500, toastEndsAt - Date.now());
+      clearTimeout(toastTimer);
+    });
+    el.addEventListener("mouseleave", () => {
+      toastHover = false;
+      if (el.dataset.stays || !el.classList.contains("show")) return;
+      startToastTimer(el, toastLeft || TOAST_MS);
+    });
+  }
+  if (stays) return;
+  if (toastHover) { toastLeft = TOAST_MS; return; }
+  startToastTimer(el, TOAST_MS);
 }
 
 // Project order everywhere: client projects newest first (most recently

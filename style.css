@@ -5370,3 +5370,14 @@ nav a .nav-count {
 }
 .exp-receipt-error span { flex: 1; line-height: 1.4; }
 .exp-receipt-error button.icon-btn { flex: none; width: 24px; height: 24px; padding: 0; margin: 0; border: none; background: none; color: var(--red); font-size: 18px; line-height: 1; cursor: pointer; }
+/* Every toast: its text, then Undo (if any), then x. Errors are red and
+   stay until closed. */
+.toast.has-action.show { gap: 12px; max-width: min(460px, calc(100vw - 40px)); padding: 10px 10px 10px 18px; }
+.toast .toast-text { flex: 1; line-height: 1.4; }
+.toast button.toast-close {
+  flex: none; margin: 0; padding: 0; width: 24px; height: 24px;
+  border: none; border-radius: 6px; background: none;
+  color: rgba(255, 255, 255, 0.75); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.toast button.toast-close:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+.toast.toast-error { background: #a8322a; }
