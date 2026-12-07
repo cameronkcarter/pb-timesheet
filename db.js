@@ -25,17 +25,35 @@ import {
   approveTest,
 } from "./sandbox.js";
 
+// Until every collection on the page has loaded once, <body data-loading>
+// keeps "nothing here yet" text hidden, so a page that's still loading
+// doesn't look empty (M4).
+let loadsPending = 0;
+function startLoad() {
+  loadsPending++;
+  if (typeof document !== "undefined") document.body?.setAttribute("data-loading", "");
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    if (--loadsPending <= 0 && typeof document !== "undefined") document.body?.removeAttribute("data-loading");
+  };
+}
+
 function listenCollection(name, callback, orderByField) {
-  if (IS_STAGING) return listenTest(name, callback, orderByField);
+  const loaded = startLoad();
+  if (IS_STAGING) return listenTest(name, (rows) => { callback(rows); loaded(); }, orderByField);
   let unsub = null;
   let cancelled = false;
   authReady.then(() => {
-    if (cancelled) return;
+    if (cancelled) return loaded();
     const ref = collection(db, name);
     const q = orderByField ? query(ref, orderBy(orderByField)) : ref;
     unsub = onSnapshot(q, (snap) => {
       callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      loaded();
     }, (err) => {
+      loaded();
       // A failed load shouldn't look like an empty page (W19).
       console.warn(`Couldn't load ${name}.`, err);
       showLoadError();
@@ -43,6 +61,7 @@ function listenCollection(name, callback, orderByField) {
   });
   return () => {
     cancelled = true;
+    loaded();
     if (unsub) unsub();
   };
 }

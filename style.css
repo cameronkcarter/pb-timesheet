@@ -75,7 +75,7 @@ nav a:hover {
 
 nav [hidden] { display: none !important; }
 /* A line under a page's title (Approvals). */
-.page-intro { margin: -8px 0 16px; color: var(--text-muted); font-size: 14px; }
+
 nav a.active {
   background: var(--accent-strong);
   color: #fff;
@@ -573,18 +573,6 @@ td.accordion-cell {
 .row-actions {
   display: flex;
   gap: 6px;
-}
-
-.inline-form {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-  flex-wrap: wrap;
-}
-
-.inline-form > div {
-  flex: 1;
-  min-width: 140px;
 }
 
 .toast {
@@ -2073,16 +2061,6 @@ th.internal-task-col {
   width: 210px;
 }
 
-.person-email {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.person-email.missing {
-  color: #9a5a16;
-  font-weight: 600;
-}
-
 /* Login: Google sign-in button. */
 button.google-btn {
   display: flex;
@@ -2361,23 +2339,6 @@ table.inv-people {
 }
 /* "Review" on each project ready to invoice: solid, the page's main action.
    Once open it turns to an outlined "Close". */
-.inv-review {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 64px;
-  padding: 5px 12px;
-  border: 1px solid var(--navy);
-  border-radius: 6px;
-  background: var(--navy);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.inv-table tr.inv-row:hover .inv-review { background: var(--navy-light); border-color: var(--navy-light); }
-.inv-review.open,
-.inv-table tr.inv-row:hover .inv-review.open { background: #fff; color: var(--navy); border-color: #d3c3de; }
 
 /* A project's labor: even columns, Billed to Client and Staff Pay shaded
    apart under their own headings. */
@@ -3121,7 +3082,6 @@ select.analytics-select {
 .chart-tip b { margin-left: auto; padding-left: 12px; color: var(--text); }
 .chart-tip .tip-total { border-top: 1px solid var(--border); padding-top: 3px; margin-top: 2px; }
 
-
 /* Analytics header wraps on narrow screens; month labels thin out. */
 .appr-head:has(#analyticsRange) { flex-wrap: wrap; }
 .segmented.segmented-small button { white-space: nowrap; }
@@ -3235,7 +3195,6 @@ button.appr-unapprove {
 
 button.appr-unapprove:hover { color: var(--red); background: #fff; }
 
-
 /* ---------- Nav on phones: links wrap under the logo ---------- */
 @media (max-width: 700px) {
   nav {
@@ -3329,7 +3288,7 @@ button.appr-unapprove:hover { color: var(--red); background: #fff; }
   box-shadow: 0 0 0 2px var(--red);
   animation: nudge 0.35s ease-in-out;
 }
-.needs-choice-hint { color: #9a5a16 !important; font-weight: 600; }
+
 @keyframes nudge {
   25% { transform: translateX(-4px); }
   75% { transform: translateX(4px); }
@@ -3355,8 +3314,6 @@ button.appr-unapprove:hover { color: var(--red); background: #fff; }
 
 .project-head h2 { margin: 0; }
 .project-head-top button { margin: 0; flex: 0 0 auto; }
-.head-info-link { flex: 0 0 auto; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; }
-.head-info-link:hover { text-decoration: underline; }
 
 .project-head-meta {
   margin-top: 2px;
@@ -3515,22 +3472,14 @@ button.swatch.on { box-shadow: 0 0 0 2px var(--c); }
 .card.project-switch { padding: 0; }
 .project-picker { padding: 14px 0 14px; }
 .project-picker .chip-label { margin-top: 0; }
-.project-picker-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding-right: 20px;
-}
-.project-picker-row .project-chips { flex: 1; min-width: 0; }
-.project-picker-row button#openAddProject { margin: 0; flex: 0 0 auto; }
+
 .card.project-switch .project-head {
   border-bottom: none;
   border-top: 1px solid var(--border);
 }
 
 /* ---------- Timesheet project chips ---------- */
-.project-chips.ts-project-chips { padding: 0; margin-top: 8px; }
-.ts-project-chips button.project-chip { padding: 4px 11px; font-size: 13px; }
+
 .ts-project-selected {
   margin-top: 10px;
   padding: 7px 12px;
@@ -4241,12 +4190,8 @@ select.setup-add-person { width: auto; margin: 10px 0 0; font-size: 13px; }
 .staff-table th.num, .staff-table td.num { text-align: right; white-space: nowrap; }
 
 /* Default expense rates: a group's categories sit together under its name. */
-.cat-block { padding: 4px 0; border-bottom: 1px solid var(--border); }
-.cat-block.grouped { background: #fbf9fc; }
-.cat-block .cat-row { padding: 3px 6px; border-top: none; }
+
 .cat-head { padding: 0 6px 6px; }
-.cat-block .cat-add-to { margin: 2px 0 4px; padding-left: 6px; }
-.cat-group-name { font-weight: 600; }
 
 /* ---------- Approvals: one panel each for waiting, approved and internal ---------- */
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -4492,7 +4437,6 @@ button.swatch.taken::after {
 .unpaid-tag { color: #6f6874; background: #f1eef3; border: 1px solid #ddd6e2; }
 .closed-tag { color: #fff; background: #8f8796; border: 1px solid #8f8796; }
 .pay-tag.big, .unpaid-tag.big { font-size: 13px; padding: 4px 12px; }
-
 
 button.pursuit-closed-toggle {
   margin: 6px 0 0; padding: 8px 4px; width: 100%; text-align: left; background: none; border: none; box-shadow: none;
@@ -5315,3 +5259,6 @@ nav :where(a, button):focus-visible { outline-color: #fff; }
   background: #2a7f8f; color: #fff; text-align: center;
   padding: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.2px;
 }
+
+/* While a page is still loading, empty-state text stays hidden (M4). */
+body[data-loading] :is(.empty, .pay-empty, .notif-empty, .setup-none, .rcpt-dl-empty, .appr-muted) { visibility: hidden; }
