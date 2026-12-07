@@ -192,12 +192,16 @@ export function createApprovals({ getData, sessionPersonId }) {
         : `<td class="appr-entry-note appr-editable ${e.note ? "" : "appr-muted"}" data-edit="note" title="Change note">${e.note ? esc(e.note) : "No note"}</td>`;
     const pursuit = isInternal(getData().projects.find((p) => p.id === e.projectId));
     const rate = isBillable(e) ? rateOf(e) : null;
-    // Waiting: "No charge" (approve, bill the client $0, still paid) shows
-    // under the amount on hover.
+    // One line: the amount. Waiting: hovering it swaps in "No charge"
+    // (approve, bill the client $0, still paid). Why it's $0 (No charge,
+    // Paid Pursuit) is in its hover text.
     const noChargeBtn = view === "pending" && can && !pursuit
       ? `<button type="button" class="link-btn appr-nocharge" data-action="nocharge-entry" data-id="${e.id}" title="Approve, but don't bill the client (still paid)">No charge</button>` : "";
-    const billed = billedCell(billedOf(e), (pursuit ? '<div class="appr-sub">Paid Pursuit</div>' : isBillable(e) ? "" : '<div class="appr-sub">No charge</div>') + noChargeBtn,
-      rate != null ? `${fmtHrs(Number(e.hours))} hrs × ${formatCurrency(rate)}/hr` : "");
+    const tip = pursuit ? "Paid Pursuit: not billed" : !isBillable(e) ? "No charge to the client"
+      : rate != null ? `${fmtHrs(Number(e.hours))} hrs × ${formatCurrency(rate)}/hr` : "";
+    const billed = money()
+      ? `<td class="num appr-billed ${noChargeBtn ? "appr-nc-cell" : ""}"${tip ? ` title="${esc(tip)}"` : ""}><span class="appr-amt">${formatCurrency(billedOf(e))}</span>${noChargeBtn}</td>`
+      : "";
     return `<tr class="appr-entry ${stripe} ${field ? "editing" : ""}" data-id="${e.id}">${lead}${secondCell}${hoursCell}${billed}${noteCell}
       ${hasActions() ? `<td class="num appr-actions">${actionsHtml(e)}</td>` : ""}</tr>`;
   }
