@@ -352,14 +352,21 @@ function renderHead(project) {
     + (project.subconsultants || []).reduce((t, s) => t + Number(s.budget || 0), 0);
   const spent = sum(list);
   const waiting = sum(list.filter((e) => stageOf(e) === "waiting"));
-  const pct = budget > 0 ? Math.round((spent / budget) * 100) : null;
+  // Always shown, $0 budget included: spending over it reads as "$10 over"
+  // with a full bar in the over color.
+  const over = spent - budget;
+  const pct = budget > 0 ? Math.round((spent / budget) * 100) : spent > 0 ? null : 0;
   const stat = (value, label) => `<div><b>${value}</b>${label}</div>`;
+  const first = over > 0
+    ? stat(`<span class="hours-over">${formatCurrency(over)} over</span>`, "expense budget")
+    : stat(`${pct}%`, "expense budget used");
+  const width = over > 0 ? 100 : budget > 0 ? Math.min(100, pct) : 0;
   $("projectStats").innerHTML = `<div class="project-stat-row">
-      ${pct != null ? stat(`<span class="${pct > 100 ? "hours-over" : ""}">${pct}%</span>`, "expense budget used") : ""}
-      ${stat(formatCurrency(spent), pct != null ? `of ${formatCurrency(budget)}` : "spent")}
+      ${first}
+      ${stat(formatCurrency(spent), `of ${formatCurrency(budget)}`)}
       ${stat(formatCurrency(waiting), "waiting approval")}
     </div>
-    ${pct != null ? `<div class="project-stat-bar"><i style="width:${Math.min(100, pct)}%;"></i></div>` : ""}`;
+    <div class="project-stat-bar${over > 0 ? " over" : ""}"><i style="width:${width}%;"></i></div>`;
 }
 
 function render() {
