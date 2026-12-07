@@ -481,7 +481,7 @@ $("expPage").addEventListener("click", async (ev) => {
     openReceiptPreview(list.map((x) => ({
       receipt: x.receipt,
       title: expenseLabel(x, projectOf(x.projectId)) || "Receipt",
-      sub: [entryDate(x.date), nameOf(x.personId || x.createdByPersonId), formatCurrency(Number(x.amount || 0))].filter((v) => v && v !== "—").join(" · "),
+      sub: [monthDay(x.date), nameOf(x.personId || x.createdByPersonId), formatCurrency(Number(x.amount || 0))].filter((v) => v && v !== "—").join(" · "),
       fileName: x.receipt.fileName || "Receipt.pdf",
     })), at);
     return;

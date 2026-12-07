@@ -640,7 +640,7 @@ function tellPm(entry) {
   if (!project?.pmPersonId || project.pmPersonId === selectedPersonId) return;
   notify({
     to: project.pmPersonId, by: selectedPersonId, projectId: project.id,
-    text: `${me?.name || "Someone"} changed approved hours on ${projectShortName(project)} (${entryDate(entry.date)}). It needs your approval again.`,
+    text: `${me?.name || "Someone"} changed approved hours on ${projectShortName(project)} (${monthDay(entry.date)}). It needs your approval again.`,
     link: "approvals.html",
   });
 }

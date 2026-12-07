@@ -140,7 +140,7 @@ export function categoryIcon(name) {
   return ICONS.receipt;
 }
 
-// "Today", "Yesterday", "Tue, Dec 1" (with the year if it isn't this one).
+// "Today", "Yesterday", "Dec 1" (with the year if it isn't this one).
 function dateChipText(iso) {
   if (!iso) return "Pick a date";
   const today = todayISO();
@@ -150,7 +150,7 @@ function dateChipText(iso) {
   y.setDate(y.getDate() - 1);
   if (d.getTime() === y.getTime()) return "Yesterday";
   return d.toLocaleDateString("en-US", {
-    weekday: "short", month: "short", day: "numeric",
+    month: "short", day: "numeric",
     year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
   });
 }
