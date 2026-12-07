@@ -914,12 +914,6 @@ button.ts-task-more:hover { background: #f6f1f8; }
 #existingHint.warn { margin-top: 8px; }
 
 /* The month's hours: like Approvals, entries open under their task. */
-.list-table { margin-top: 0; }
-.list-table col.c-actions { width: 150px; }
-.list-table tr.appr-entry td.cell-td { padding: 1px 1px; }
-.list-table .cell { font-size: 13px; }
-.list-table .appr-task .pill { font-size: 11px; padding: 1px 7px; }
-.list-table .appr-note .pill { font-size: 11px; padding: 1px 7px; margin-right: 4px; }
 
 @media (max-width: 600px) {
   /* Scrolls sideways, like other tables on phones. */
@@ -5251,3 +5245,25 @@ table.exp-table { min-width: 820px; }
   text-decoration: underline dotted #b9a8c4;
   text-underline-offset: 3px;
 }
+
+/* Timesheet: Your Entries, laid out like Approvals. A line per project,
+   each task over its entries, status on the right. Hours and notes change
+   in place; Change task and x show on hover. */
+.ts-list-tools { display: flex; align-items: center; gap: 10px; }
+.ts-list-tools .segmented { margin: 0; }
+.ts-list-table col.c-date { width: 128px; }
+.ts-list-table col.c-hours { width: 64px; }
+.ts-list-table col.c-acts { width: 140px; }
+.ts-list-table col.c-state { width: 104px; }
+.ts-list-table .ts-state { text-align: center; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.ts-list-table td.ts-state .pay-status { display: inline-block; box-sizing: border-box; min-width: 80px; padding: 3px 7px; text-align: center; vertical-align: middle; }
+.ts-list-table td.ts-acts { white-space: nowrap; }
+.ts-list-table td.ts-acts select.appr-inline { width: 100%; }
+.ts-row-acts { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.ts-row-acts .ts-del { width: 24px; height: 24px; padding: 0; opacity: 0; transition: opacity 0.12s; }
+.ts-list-table tr.appr-entry:hover .ts-del,
+.ts-list-table tr.appr-entry:focus-within .ts-del { opacity: 1; }
+.ts-list-table button.ts-day { font: inherit; color: inherit; padding: 0; border: 0; background: none; text-decoration: none; cursor: pointer; }
+.ts-list-table button.ts-day:hover,
+.ts-list-table button.ts-day:focus-visible { color: var(--civic-purple); text-decoration: underline; }
+.ts-list-table .declined-note { margin-top: 2px; }
