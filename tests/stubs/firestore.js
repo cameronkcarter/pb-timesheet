@@ -1,0 +1,12 @@
+export const collection = (...a) => ({ path: a.slice(1).join("/") });
+export const getDocs = async (ref) => ({ docs: (globalThis.__FIX[ref.path] || []).map((d) => ({ id: d.id, data: () => { const { id, ...r } = d; return r; } })) });
+export const doc = (...a) => ({ path: a.slice(1).join("/") });
+export const getDoc = async (ref) => { const [c, id] = ref.path.split("/"); if (c === "staff") return { exists: () => true, data: () => ({ personId: globalThis.__ME, isAdmin: true }) }; return { exists: () => false, data: () => null }; };
+export const updateDoc = async () => { throw new Error("live write in test"); };
+export const setDoc = updateDoc, addDoc = updateDoc, deleteDoc = updateDoc;
+export const onSnapshot = () => { throw new Error("live listen in test"); };
+export const query = (r) => r, where = () => null, orderBy = () => null, serverTimestamp = () => new Date().toISOString();
+export const writeBatch = () => { throw new Error("live batch in test"); };
+export const initializeFirestore = () => ({}), getFirestore = () => ({}), persistentLocalCache = () => ({}), persistentMultipleTabManager = () => ({});
+export const terminate = async () => {}, clearIndexedDbPersistence = async () => {};
+export const deleteField = () => undefined, arrayUnion = (...a) => a, arrayRemove = (...a) => a, increment = (n) => n, Timestamp = { now: () => new Date() };

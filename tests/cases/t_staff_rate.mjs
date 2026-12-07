@@ -1,0 +1,35 @@
+export default async ({ $, $$, click, type, data, ok, sleep, w }) => {
+  const row = $('tr[data-id="p_staff"]');
+  await click(row.querySelector('[data-action="edit-person"]'));
+  ok($("#modalRateFromField").hidden, "start date hidden until a rate changes");
+  await type("#modalPersonRate", "40");
+  ok(!$("#modalRateFromField").hidden, "start date shows after rate change");
+  await type("#modalRateFrom", "2026-12-01");
+  await type("#modalPersonBillRate", "");
+  await click("#modalSavePerson");
+  ok($$("[aria-invalid=true]").length === 1 && /bill rate/.test($(".field-error")?.textContent), "bill rate required");
+  await type("#modalPersonBillRate", "110");
+  await click("#modalSavePerson"); await sleep(100);
+  const raw = data("people").find((p) => p.id === "p_staff");
+  ok(!("rate" in raw) && raw.billRate === 110 && raw.rateHistory.every((h) => !("rate" in h)), "no pay rate left on People " + JSON.stringify(raw));
+  const pay = data("payRates").find((p) => p.personId === "p_staff");
+  ok(pay && pay.rate === 40 && JSON.stringify(pay.history) === JSON.stringify([{ from: "", rate: 30 }, { from: "2026-12-01", rate: 40 }]), "pay saved apart " + JSON.stringify(pay));
+  const D = await import(process.env.COPY + "/db.js");
+  const merged = D.mergePay(data("people"), data("payRates"), data("payLocks") || []);
+  const sam = merged.find((p) => p.id === "p_staff");
+  ok(sam.rate === 40 && sam.billRate === 110, "newest rates saved");
+  ok(JSON.stringify(sam.rateHistory) === JSON.stringify([{ from: "", rate: 30, billRate: 100 }, { from: "2026-12-01", rate: 40, billRate: 110 }]), "history " + JSON.stringify(sam.rateHistory));
+  const shown = $('tr[data-id="p_staff"]').textContent;
+  ok(/40/.test(shown), "Staff page shows the new pay rate");
+  const R = await import(process.env.COPY + "/rates.js");
+  const ctx = { projects: data("projects"), people: merged };
+  const e2 = data("timeEntries").find((e) => e.id === "e2"), e5 = data("timeEntries").find((e) => e.id === "e5");
+  ok(R.payRateOf(e2, ctx) === 30 && R.billRateOf(e2, ctx) === 100, "Nov hours keep old rates");
+  ok(R.payRateOf(e5, ctx) === 40 && R.billRateOf(e5, ctx) === 110, "Dec hours use new rates");
+  // admin checkbox confirm
+  const box = $('tr[data-id="p_pm"] .staff-admin');
+  box.checked = true; box.dispatchEvent(new w.Event("change", { bubbles: true })); await sleep(40);
+  ok(!!$(".dialog-overlay"), "admin box asks first");
+  await click('.dialog-overlay [data-answer="no"]');
+  ok(!box.checked && !data("people").find((p) => p.id === "p_pm").isAdmin, "cancel leaves them not admin");
+};

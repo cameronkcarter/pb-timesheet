@@ -1,0 +1,17 @@
+# test  page  person  [fixture]
+t_ts_log timesheet.html p_admin
+t_ts_reapprove timesheet.html p_admin
+t_proj_archive projects.html p_admin
+t_staff_rate staff.html p_admin
+t_inv_generate invoice.html p_admin
+t_appr approvals.html p_admin
+t_sheet staff.html p_admin
+t_proj_sheet projects.html p_admin
+t_batch3 invoice.html p_admin
+t_loading projects.html p_pm
+t_pay dashboard.html p_admin fixture_pay.json
+t_pm_edit projects.html p_pm
+t_pm_payer expenses.html p_pm
+t_nav analytics.html p_admin
+t_nav timesheet.html p_admin
+t_nav_staff projects.html p_staff

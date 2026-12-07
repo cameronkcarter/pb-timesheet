@@ -1,0 +1,21 @@
+export const collection = (...a) => ({ path: a.slice(1).join("/") });
+export const getDocs = async (ref) => ({ docs: (globalThis.__FIX[ref.path] || []).map((d) => ({ id: d.id, data: () => { const { id, ...r } = d; return r; } })) });
+export const doc = (...a) => ({ path: a.slice(1).join("/") });
+export const getDoc = async (ref) => { const [c, id] = ref.path.split("/"); if (c === "staff") return { exists: () => true, data: () => ({ personId: globalThis.__ME, isAdmin: true }) }; return { exists: () => false, data: () => null }; };
+export const updateDoc = async () => { throw new Error("live write in test"); };
+export const setDoc = updateDoc, addDoc = updateDoc, deleteDoc = updateDoc;
+globalThis.__QUERIES = [];
+export const onSnapshot = (q, cb) => {
+  const path = q.path; const cons = (q.cons || []).filter((c) => c && c.f);
+  globalThis.__QUERIES.push(path + (cons.length ? " where " + cons.map((c) => c.f + c.op + JSON.stringify(c.v)).join(",") : ""));
+  let rows = (globalThis.__FIX[path] || []).filter((d) => cons.every((c) => c.op !== "==" || d[c.f] === c.v));
+  const ob = (q.cons || []).find((c) => c && c.orderBy);
+  if (ob) rows = [...rows].sort((a, b) => (a[ob.orderBy] < b[ob.orderBy] ? -1 : a[ob.orderBy] > b[ob.orderBy] ? 1 : 0));
+  setTimeout(() => cb({ docs: rows.map((d) => ({ id: d.id, data: () => { const { id, ...r } = d; return r; } })) }));
+  return () => {};
+};
+export const query = (r, ...cons) => ({ path: r.path, cons }), where = (f, op, v) => ({ f, op, v }), orderBy = (f) => ({ orderBy: f }), serverTimestamp = () => new Date().toISOString();
+export const writeBatch = () => { throw new Error("live batch in test"); };
+export const initializeFirestore = () => ({}), getFirestore = () => ({}), persistentLocalCache = () => ({}), persistentMultipleTabManager = () => ({});
+export const terminate = async () => {}, clearIndexedDbPersistence = async () => {};
+export const deleteField = () => undefined, arrayUnion = (...a) => a, arrayRemove = (...a) => a, increment = (n) => n, Timestamp = { now: () => new Date() };

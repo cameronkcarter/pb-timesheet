@@ -1,0 +1,20 @@
+export default async ({ $, $$, click, type, data, ok, sleep }) => {
+  await click('[data-project-card="pr_river"]');
+  await click('#taskRows [data-task-id="t_river1"]');
+  await type("#entryHours", "2"); await type("#entryNote", "first");
+  await click("#submitEntry"); await sleep(100);
+  const n1 = data("timeEntries").filter((e) => e.taskId === "t_river1" && e.personId === "p_admin").length;
+  await click('#taskRows [data-task-id="t_river1"]');
+  ok(/adds a separate entry/.test($("#existingHint").textContent), "warning: " + $("#existingHint").textContent);
+  ok($("#submitEntry").textContent === "Log Hours", "button says Log Hours");
+  await type("#entryHours", "1.5"); await type("#entryNote", "second");
+  await click("#submitEntry"); await sleep(100);
+  const mine = data("timeEntries").filter((e) => e.taskId === "t_river1" && e.personId === "p_admin");
+  ok(mine.length === n1 + 1, `second log added a separate entry (${n1} -> ${mine.length})`);
+  await click('#taskRows [data-task-id="t_river1"]');
+  await click("#submitEntry");
+  ok($$("[aria-invalid=true]").length === 2, "both empty fields marked");
+  ok(/Enter hours/.test($(".entry-errors").textContent), "inline error text");
+  await type("#entryHours", "1");
+  ok($$("[aria-invalid=true]").length === 1, "typing clears that field's error");
+};
