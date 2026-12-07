@@ -5305,3 +5305,50 @@ table.exp-table { min-width: 820px; }
 .exp-table.ts-day-table tbody tr.appr-entry td.exp-edit { padding-right: 8px; }
 .ts-day-table tr.in-form td { background: #f3ecf7; }
 .ts-day-table tr.in-form td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
+
+/* Approvals: a heading and table per project, like Your Entries and
+   Expenses. Each person (each task in Internal Hours) is a shaded row with
+   their totals and Approve; their entries sit under it with Task as a
+   column. Click the person's row to fold their entries away. */
+.appr-panel-body .appr-projects { padding: 14px 16px 16px; }
+.appr-panel-body .appr-projects .pay-scroll { padding: 0; }
+.appr-proj + .appr-proj { margin-top: 28px; }
+.appr-proj-head { align-items: center; }
+.appr-proj-side { display: flex; align-items: center; gap: 12px; }
+.appr-proj-side button { margin: 0; }
+table.appr-hours-table { min-width: 860px; }
+table.appr-hours-table.appr-no-money { min-width: 640px; }
+.appr-hours-table col.c-date { width: 104px; }
+.appr-hours-table col.c-task { width: 24%; }
+.appr-hours-table col.c-hours { width: 64px; }
+.appr-hours-table col.c-billed { width: 96px; }
+.exp-table.appr-hours-table tbody tr.appr-entry td { background: #fff; }
+.exp-table.appr-hours-table tbody tr.appr-entry.stripe td { background: #faf8fb; }
+.exp-table.appr-hours-table tbody tr.appr-entry:hover td { background: #faf7fc; }
+.exp-table.appr-hours-table tbody tr.appr-entry.editing td { background: #faf6fc; }
+.exp-table.appr-hours-table tbody tr.appr-entry td.appr-date { padding-left: 14px; }
+.appr-hours-table tbody tr.appr-row td {
+  background: #f3ecf7;
+  border-top: 1px solid #ddd0e6;
+  border-bottom: 1px solid #ddd0e6;
+  padding: 8px 10px;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.appr-hours-table tbody tr.appr-row:hover td { background: #ede2f3; }
+.appr-hours-table tbody tr.appr-row:not(:first-child) td { border-top: 2px solid #d9c8e4; }
+.appr-hours-table tbody tr.appr-row td.appr-who { font-weight: 700; }
+.appr-hours-table tbody tr.appr-row td.num { font-weight: 700; }
+.appr-hours-table tbody tr.appr-row button { margin: 0; }
+.appr-hours-table tr.appr-row .chev { display: inline-block; width: 14px; margin-right: 6px; color: var(--text-muted); transform: rotate(-90deg); transition: transform .15s; vertical-align: middle; }
+.appr-hours-table tr.appr-row .chev.up { transform: none; }
+.appr-hours-table tr.appr-row .pb-person,
+.appr-hours-table tr.appr-row .appr-task-head { vertical-align: middle; }
+.appr-hours-table td.appr-task { overflow: hidden; }
+.appr-hours-table .appr-task-name { line-height: 1.35; }
+.appr-hours-table tr.appr-entry .appr-move { float: right; margin: 0 0 0 8px; padding: 0; font-size: 12px; }
+.appr-hours-table .appr-entry-note { line-height: 1.35; }
+.appr-hours-table th.appr-actions { padding: 0; }
+.appr-hours-table td.appr-actions .appr-btns { justify-content: flex-end; }
+.appr-hours-table td.appr-actions > button { margin: 0 0 0 6px; }
+.appr-hours-table select.appr-inline { width: 100%; }
