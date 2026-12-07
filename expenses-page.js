@@ -173,16 +173,26 @@ const pill = (e) => {
   return `<span class="pay-status ${c}"${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)}</span>`;
 };
 
+// Paid by shows first names, with a last initial when two active people
+// share one ("Chris W."); the full name shows on hover.
+function shortNameOf(id) {
+  const name = nameOf(id);
+  const [first, ...rest] = String(name).split(/\s+/);
+  const twin = people.some((p) => p.id !== id && !p.inactive && String(p.name).split(/\s+/)[0] === first);
+  return twin && rest.length ? `${first} ${rest[rest.length - 1][0]}.` : first;
+}
+
 function payerHtml(e) {
   const mode = payerMode(e);
-  const text = e.kind === "sub" ? "—" : !e.personId ? "Company" : nameOf(e.personId);
-  if (!mode) return esc(text);
+  const text = e.kind === "sub" ? "—" : !e.personId ? "Company" : shortNameOf(e.personId);
+  if (!mode) return e.personId && e.kind !== "sub" ? `<span title="${esc(nameOf(e.personId))}">${esc(text)}</span>` : esc(text);
   const choices = mode === "owner"
     ? [[me, nameOf(me)], ["", "Company"]]
     : [["", "Company"], ...people.filter((p) => !p.inactive || p.id === e.personId)
       .sort((a, b) => a.name.localeCompare(b.name)).map((p) => [p.id, p.name])];
-  return `<select class="exp-payer" data-id="${e.id}" aria-label="Paid by">${choices.map(([v, t]) =>
-    `<option value="${esc(v)}" ${v === (e.personId || "") ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  const full = e.personId ? nameOf(e.personId) : "Company";
+  return `<select class="exp-payer" data-id="${e.id}" aria-label="Paid by" title="${esc(full)}">${choices.map(([v, t]) =>
+    `<option value="${esc(v)}" title="${esc(t)}" ${v === (e.personId || "") ? "selected" : ""}>${esc(v ? shortNameOf(v) : t)}</option>`).join("")}</select>`;
 }
 
 // Waiting: Decline | Approve. Approved: Unapprove. Only the project's PM.
@@ -301,7 +311,7 @@ function renderTables(all, project) {
   const openEl = section("expOpen");
   const waiting = open.filter((e) => stageOf(e) === "waiting" && e.kind !== "sub");
   openEl.querySelector(".exp-head-actions").innerHTML = project && manages(project.id) && waiting.length
-    ? `<button type="button" class="small btn-approve-project" data-action="approve-all" data-id="${project.id}">Approve all waiting (${waiting.length})</button>` : "";
+    ? `<button type="button" class="small btn-approve-project" data-action="approve-all" data-id="${project.id}">Approve all (${waiting.length})</button>` : "";
   openEl.querySelector(".exp-body").innerHTML = open.length ? tableHtml(open)
     : `<div class="empty">${all.length ? "Nothing waiting to be invoiced." : "No expenses on this project yet."}</div>`;
 

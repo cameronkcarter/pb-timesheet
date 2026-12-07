@@ -5190,3 +5190,14 @@ table.exp-table { min-width: 820px; }
 .exp-table td.exp-state .appr-btns { justify-content: center; }
 .exp-table tr.appr-entry.editing td.exp-state .appr-btns { justify-content: flex-end; }
 .exp-table td.exp-edit, .exp-table th.exp-edit { border-left: none; }
+
+/* Expenses: Decline and Approve as two compact buttons, same height. */
+.exp-table .appr-split { display: inline-flex; gap: 4px; border: none; border-radius: 0; overflow: visible; vertical-align: middle; }
+.exp-table .appr-split button {
+  margin: 0; height: 26px; padding: 0 8px; line-height: 24px;
+  border-radius: 6px; font-size: 12px; font-weight: 600;
+}
+.exp-table .appr-split .split-decline { background: #fff; color: var(--red); border: 1px solid #e3a9a3; }
+.exp-table .appr-split .split-decline:hover { background: #fdecea; border-color: var(--red); }
+.exp-table .appr-split .split-approve { background: var(--green); color: #fff; border: 1px solid var(--green); }
+.exp-table .appr-split .split-approve:hover { background: #256a29; }
