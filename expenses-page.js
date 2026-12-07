@@ -193,12 +193,19 @@ function descHtml(e) {
   const text = `<span class="exp-cat-line"><span class="exp-cat-icon">${icon}</span>${what}</span>`
     + (e.description ? `<span class="exp-desc-line">${esc(e.description)}</span>` : "");
   const reason = e.declined && e.declineReason ? `<div class="exp-reason">“${esc(e.declineReason)}”</div>` : "";
+  return `<div class="exp-desc">${text}</div>${reason}`;
+}
+
+// At the end of each row: a pencil that opens the whole expense (amount,
+// date, description, receipt, delete) while it can change, a lock once it's
+// on an invoice or paid.
+function editHtml(e) {
   if (canEdit(e)) {
-    return `<button type="button" class="exp-edit-field" data-action="edit" data-id="${e.id}"><span class="exp-edit-icon">${ICONS.pencil}</span><span class="exp-edit-text">${text}</span><span class="sr-only">Edit</span></button>${reason}`;
+    return `<button type="button" class="exp-row-edit" data-action="edit" data-id="${e.id}" title="Edit expense" aria-label="Edit expense">${ICONS.pencil}</button>`;
   }
-  // Locked once it's on an invoice (or paid).
   const locked = e.invoiced || e.reimbursed || e.paid || stageOf(e) === "paid";
-  return `<span class="exp-locked">${locked ? `<span class="exp-lock-icon" title="Locked (invoiced)">${ICONS.lock}<span class="sr-only">Locked</span></span>` : ""}<span>${text}</span></span>${reason}`;
+  return locked ? `<span class="exp-row-lock" title="Locked: on an invoice">${ICONS.lock}<span class="sr-only">Locked</span></span>`
+    : `<span class="exp-row-lock exp-row-blank" aria-hidden="true"></span>`;
 }
 
 function receiptCell(e) {
@@ -233,7 +240,7 @@ function rowHtml(e) {
     ${receiptsEnabled ? receiptCell(e) : ""}
     <td>${payerHtml(e)}</td>
     <td class="appr-entry-note">${descHtml(e)}</td>
-    <td class="num appr-actions"><div class="appr-btns">${actionsHtml(e)}${pill(e)}</div></td></tr>`;
+    <td class="num appr-actions"><div class="appr-btns">${actionsHtml(e)}${pill(e)}${editHtml(e)}</div></td></tr>`;
 }
 
 const colCount = () => 6 + (receiptsEnabled ? 1 : 0);

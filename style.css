@@ -4968,26 +4968,6 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 .appr-exp-table button.appr-exp-desc:hover { text-decoration: underline dotted #b9a8c4; text-underline-offset: 3px; }
 .appr-exp-table button.appr-exp-desc:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .appr-exp-table tr.appr-exp-paid td { color: var(--text-muted); }
-/* Expenses tab: Description looks like a field while it can still be
-   changed, and shows a lock once it's on an invoice. */
-.exp-table col.c-rcpt { width: 120px; }
-.exp-table button.exp-edit-field {
-  display: flex; align-items: center; gap: 8px;
-  width: 100%; margin: 0; padding: 5px 8px;
-  background: #fff; color: var(--text);
-  border: 1px solid #b9a8c4; border-radius: 6px;
-  font: inherit; font-size: 13px; font-weight: 400; text-align: left;
-  cursor: pointer;
-}
-.exp-table button.exp-edit-field:hover { border-color: var(--navy); background: #faf7fc; }
-.exp-table button.exp-edit-field:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
-.exp-edit-text { flex: 1; min-width: 0; }
-.exp-edit-icon { flex: none; display: inline-flex; color: var(--text-muted); }
-.exp-edit-field:hover .exp-edit-icon { color: var(--navy); }
-.exp-edit-icon svg, .exp-lock-icon svg { width: 15px; height: 15px; display: block; }
-/* Lines the lock up with the pencil inside the bordered field. */
-.exp-locked { display: flex; align-items: center; gap: 8px; padding: 6px 9px; }
-.exp-lock-icon { flex: none; display: inline-flex; color: var(--text-muted); }
 .appr-exp-foot { padding: 4px 20px 14px; }
 
 /* ---------- Expenses tab ---------- */
@@ -5106,8 +5086,6 @@ table.exp-table { min-width: 820px; }
 .exp-cat-icon { display: inline-flex; flex: none; }
 .exp-cat-icon svg { width: 14px; height: 14px; display: block; }
 .exp-desc-line { display: block; margin-top: 2px; font-size: 13px; color: var(--text); line-height: 1.35; }
-.exp-edit-text { display: block; }
-.exp-locked > span:last-child { min-width: 0; }
 /* Missing receipt: the warning is the Add button. */
 .exp-table button.exp-rcpt-missing {
   display: inline-flex; align-items: center; gap: 4px;
@@ -5120,3 +5098,16 @@ table.exp-table { min-width: 820px; }
 .exp-table button.exp-rcpt-missing:hover { border-color: #c98a3c; }
 .exp-table button.exp-rcpt-missing:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .exp-rcpt-missing svg { width: 14px; height: 14px; display: block; }
+/* Edit (pencil) or locked, at the end of each row beside the status. */
+.exp-table button.exp-row-edit {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; padding: 0; margin: 0;
+  border: 1px solid #b9a8c4; border-radius: 6px;
+  background: #fff; color: var(--navy); cursor: pointer;
+}
+.exp-table button.exp-row-edit:hover { border-color: var(--navy); background: #f3e9f6; }
+.exp-table button.exp-row-edit:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.exp-row-lock { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; color: var(--text-muted); }
+.exp-row-edit svg, .exp-row-lock svg { width: 16px; height: 16px; display: block; }
+.exp-table col.c-state { width: 150px; }
+.exp-table.has-actions col.c-state { width: 270px; }
