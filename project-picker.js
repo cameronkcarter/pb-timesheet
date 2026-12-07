@@ -84,8 +84,10 @@ export function createProjectPicker({
         const extra = g.more || [];
         if (!g.list.length && !extra.length) return "";
         const open = openGroup === gi;
-        const moreChip = extra.length ? `<button type="button" class="project-chip project-chip-more" data-action="all-projects" data-group="${gi}" aria-expanded="${open}">
-            ${esc(g.moreLabel || moreLabel)} (${extra.length}) <span class="chev ${open ? "up" : ""}" aria-hidden="true">&#9662;</span></button>` : "";
+        // A group with no chips (Pursuits): the dropdown names the one picked.
+        const picked = !g.list.length && extra.find((p) => p.id === selectedId);
+        const moreChip = extra.length ? `<button type="button" class="project-chip project-chip-more ${picked ? `on ${markClass(picked.id)}` : ""}" data-action="all-projects" data-group="${gi}" aria-expanded="${open}"${picked ? ` style="--c:${projectColor(picked.id)};"` : ""}>
+            ${picked ? `<i aria-hidden="true"></i>${esc(projectShortName(picked))}` : `${esc(g.moreLabel || moreLabel)} (${extra.length})`} <span class="chev ${open ? "up" : ""}" aria-hidden="true">&#9662;</span></button>` : "";
         const list = open ? `<div class="other-projects group-others">${[...extra].sort((x, y) => x.name.localeCompare(y.name)).map((p) => item(p)).join("")}</div>` : "";
         return `<div class="chip-group ${g.cls || ""}">
         <div class="chip-label">${esc(g.label)}</div><div class="chip-group-row">${g.list.map(chip).join("")}${moreChip}</div>${list}</div>`;

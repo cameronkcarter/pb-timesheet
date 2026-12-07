@@ -340,11 +340,6 @@ function myProjects() {
   const ids = new Set(assignments.filter((a) => a.personId === selectedPersonId).map((a) => a.projectId));
   return sortProjects(projects.filter((p) => !p.closed && (ids.has(p.id) || isInternal(p))));
 }
-const PINNED_PURSUITS = ["RFPs", "Business Development", "Education"];
-function pursuitOrder(list) {
-  const rank = (p) => { const i = PINNED_PURSUITS.indexOf(p.name); return i === -1 ? 99 : i; };
-  return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-}
 
 function selectedProjectIsInternal() {
   return isInternal(projects.find((p) => p.id === selectedProjectId));
@@ -558,7 +553,8 @@ const picker = createProjectPicker({
       projects: mine, mine, selectedId: selectedProjectId,
       groups: [
         { label: "Your Projects", list: mine.filter((p) => !isInternal(p)) },
-        { label: "Your Pursuits", list: pursuitOrder(mine.filter(isInternal)), cls: "pursuit-chips" },
+        // Pursuits are rarely used: one dropdown, no chips.
+        { label: "Pursuits", list: [], more: mine.filter(isInternal), moreLabel: "All Pursuits", cls: "pursuit-chips" },
       ],
     };
   },

@@ -118,12 +118,7 @@ function myProjects() {
 }
 
 // ---------- Picker ----------
-// Projects and Pursuits apart, each with its own chips and dropdown.
-const PINNED_PURSUITS = ["RFPs", "Business Development", "Education"];
-const pursuitOrder = (list) => {
-  const rank = (p) => { const i = PINNED_PURSUITS.indexOf(p.name); return i === -1 ? 99 : i; };
-  return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-};
+// Projects as chips with a dropdown; Pursuits (rarely used) only a dropdown.
 function pickerGroups() {
   const mine = myProjects();
   const selected = projectOf(selectedId);
@@ -132,7 +127,7 @@ function pickerGroups() {
   const isClient = (p) => !isInternal(p);
   return [
     { label: "Your Projects", list: withSelected(mine.filter(isClient), isClient), more: projects.filter(isClient), moreLabel: "All projects" },
-    { label: "Your Pursuits", list: pursuitOrder(withSelected([...new Set([...mine.filter(isPursuit), ...projects.filter((p) => isPursuit(p) && !p.closed)])], isPursuit)), more: projects.filter(isPursuit), moreLabel: "All Pursuits", cls: "pursuit-chips" },
+    { label: "Pursuits", list: [], more: projects.filter(isPursuit), moreLabel: "All Pursuits", cls: "pursuit-chips" },
   ];
 }
 const picker = createProjectPicker({
