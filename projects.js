@@ -177,9 +177,9 @@ function renderAll() {
 }
 
 // ---------- Project picker ----------
-// A slim bar over the page: search and your projects as chips (see
-// project-picker.js). The open project (name, client, PM, a few numbers,
-// Edit Project Info) is the first card under it.
+// One card: search and your projects as chips (see project-picker.js) on a
+// tinted band, then the open project (name, client, PM, a few numbers,
+// Edit Project Info).
 const picker = createProjectPicker({
   root: document.getElementById("projectPicker"),
   getData: () => ({ projects: clientProjects(), mine: myProjects(), selectedId: creating ? null : selectedProjectId }),

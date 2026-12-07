@@ -5275,34 +5275,9 @@ table.exp-table { min-width: 820px; }
 .ts-entries button.ts-del:focus-visible { color: var(--red); background: #fdecea; }
 .ts-entries .declined-note { margin-top: 2px; }
 
-/* Projects: the picker is a slim bar over the page, not a card. Search,
-   your projects' chips and + New Project on one line; it stays at the top
-   as the page scrolls. The open project is the first card under it. */
-.project-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  margin: 0 0 16px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #f1eaf5;
-}
-.project-toolbar .project-picker {
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) auto;
-  column-gap: 14px;
-  row-gap: 8px;
-  align-items: center;
-  padding: 0;
-}
-.project-toolbar .picker-top { display: contents; }
-.project-toolbar .project-search { grid-column: 1; grid-row: 1; max-width: none; }
-.project-toolbar .project-search input { padding-top: 6px; padding-bottom: 6px; font-size: 13px; }
-.project-toolbar .picker-top > button { grid-column: 3; grid-row: 1; }
-.project-toolbar .chip-label { display: none; }
-.project-toolbar .project-chips { grid-column: 2; grid-row: 1; padding: 0; gap: 6px; }
-.project-toolbar button.project-chip { padding: 4px 10px; font-size: 12.5px; }
-.project-toolbar .picker-results,
-.project-toolbar .other-projects { grid-column: 1 / -1; margin: 0; }
-.project-toolbar .other-projects { background: #fff; max-height: 50vh; overflow: auto; }
-.card.project-switch.proj-info .project-head { border-top: none; }
+/* Projects: the picker (search on its own line, chips under it, no
+   "Your Projects" label) on a light tinted band at the top of the project
+   card, joined to the project's info below it. */
+.card.picker-tinted .project-picker { background: #f6f2f8; }
+.card.picker-tinted .project-picker .chip-label { display: none; }
+.card.picker-tinted .project-picker .project-chips { margin-top: 12px; }
