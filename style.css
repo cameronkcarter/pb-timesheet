@@ -5139,3 +5139,23 @@ table.exp-table { min-width: 820px; }
 .exp-avatar.t10 { background: #f2f0dc; color: #66601a; }
 .exp-avatar.t11 { background: #f6e8e1; color: #8a4330; }
 .exp-table col.c-who { width: 168px; }
+/* Expenses columns, tightened so Description gets the room. Status is
+   centered under its header; the pencil or lock has its own narrow column
+   at the end. */
+.exp-table col.c-date { width: 96px; }
+.exp-table col.c-who { width: 160px; }
+.exp-table col.c-amt { width: 84px; }
+.exp-table col.c-rcpt { width: 76px; }
+.exp-table col.c-payer { width: 120px; }
+.exp-table col.c-state { width: 100px; }
+.exp-table.has-actions col.c-state { width: 156px; }
+.exp-table col.c-edit { width: 46px; }
+.exp-table .exp-state { text-align: center; }
+.exp-table td.exp-state { white-space: nowrap; }
+.exp-status { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.exp-status button.appr-unapprove { margin: 0; }
+.exp-table td.exp-edit { text-align: center; padding-left: 4px; padding-right: 8px; }
+.exp-table th.exp-edit { padding: 0; }
+.exp-table td.exp-state .appr-btns { justify-content: center; }
+.exp-table tr.appr-entry.editing td.exp-state .appr-btns { justify-content: flex-end; }
+.exp-table td.exp-edit, .exp-table th.exp-edit { border-left: none; }

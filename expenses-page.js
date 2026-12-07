@@ -181,6 +181,14 @@ function actionsHtml(e) {
   return `<span class="appr-split"><button type="button" class="split-decline" data-action="decline" ${id}>Decline</button><button type="button" class="split-approve" data-action="approve" ${id}>Approve</button></span>`;
 }
 
+// Status, centered: the pill; for the PM, Decline | Approve in place of
+// Waiting, and Unapprove under Approved.
+function stateHtml(e) {
+  const acts = actionsHtml(e);
+  if (acts && !e.approved) return acts;
+  return `<div class="exp-status">${pill(e)}${acts}</div>`;
+}
+
 function descHtml(e) {
   const project = projectOf(e.projectId);
   // Category (with its icon) on its own line, the description under it.
@@ -246,7 +254,7 @@ function rowHtml(e) {
   if (declining === e.id) {
     return `<tr class="appr-entry editing" data-id="${e.id}">${lead}
       <td colspan="${receiptsEnabled ? 4 : 3}"><input type="text" class="appr-reason" placeholder="Reason (optional)" aria-label="Reason for declining" /></td>
-      <td class="num appr-actions"><div class="appr-btns">
+      <td class="exp-state" colspan="2"><div class="appr-btns">
         <button type="button" class="small secondary" data-action="cancel-decline">Cancel</button>
         <button type="button" class="small danger" data-action="confirm-decline" data-id="${e.id}">Decline</button>
       </div></td></tr>`;
@@ -256,10 +264,11 @@ function rowHtml(e) {
     ${receiptsEnabled ? receiptCell(e) : ""}
     <td>${payerHtml(e)}</td>
     <td class="appr-entry-note">${descHtml(e)}</td>
-    <td class="num appr-actions"><div class="appr-btns">${actionsHtml(e)}${pill(e)}${editHtml(e)}</div></td></tr>`;
+    <td class="exp-state">${stateHtml(e)}</td>
+    <td class="exp-edit">${editHtml(e)}</td></tr>`;
 }
 
-const colCount = () => 6 + (receiptsEnabled ? 1 : 0);
+const colCount = () => 7 + (receiptsEnabled ? 1 : 0);
 
 // One table, with a total row (declined ones don't count).
 function tableHtml(list) {
@@ -267,8 +276,8 @@ function tableHtml(list) {
   // Room for Decline / Approve only where a row has them.
   const actions = list.some((e) => declining === e.id || actionsHtml(e));
   return `<div class="pay-scroll"><table class="appr-table appr-exp-table exp-table${actions ? " has-actions" : ""}">
-    <colgroup><col class="c-date" /><col class="c-who" /><col class="c-amt" />${receiptsEnabled ? '<col class="c-rcpt" />' : ""}<col class="c-payer" /><col /><col class="c-state" /></colgroup>
-    <thead><tr><th>Date</th><th>Person</th><th class="num">Amount</th>${receiptsEnabled ? '<th class="exp-rcpt">Receipt</th>' : ""}<th>Paid by</th><th>Description</th><th class="num">Status</th></tr></thead>
+    <colgroup><col class="c-date" /><col class="c-who" /><col class="c-amt" />${receiptsEnabled ? '<col class="c-rcpt" />' : ""}<col class="c-payer" /><col /><col class="c-state" /><col class="c-edit" /></colgroup>
+    <thead><tr><th>Date</th><th>Person</th><th class="num">Amount</th>${receiptsEnabled ? '<th class="exp-rcpt">Receipt</th>' : ""}<th>Paid by</th><th>Description</th><th class="exp-state">Status</th><th class="exp-edit"><span class="sr-only">Edit</span></th></tr></thead>
     <tbody>${list.map(rowHtml).join("")}</tbody>
     <tfoot><tr class="exp-total-row"><td colspan="2">Total</td>
       <td class="num">${formatCurrency(sum(counted))}</td><td colspan="${colCount() - 3}"></td></tr></tfoot>
