@@ -13,7 +13,7 @@
 //   - Admins invoice them and mark them paid on Invoices.
 // Subconsultant invoices are listed for PMs and admins, marked "Sub".
 import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./db.js";
-import { esc, formatCurrency, showToast, sortProjects, entryDate } from "./util.js";
+import { esc, formatCurrency, showToast, sortProjects, entryDate, projectColor, projectShortName } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, ICONS } from "./expenses.js";
@@ -309,6 +309,12 @@ function render() {
   const project = projectOf(selectedId);
   const all = expenses.filter((e) => e.projectId === selectedId && listed(e));
   renderTables(all, project);
+  // The open project, tagged beside each panel's title (as on Projects).
+  document.querySelectorAll(".panel-project-tag").forEach((tag) => {
+    tag.style.setProperty("--c", project ? projectColor(project.id) : "");
+    tag.textContent = project ? projectShortName(project) : "";
+    tag.title = project?.name || "";
+  });
 }
 
 // ---------- Actions ----------

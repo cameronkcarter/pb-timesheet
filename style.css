@@ -4992,10 +4992,6 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 
 /* ---------- Expenses tab ---------- */
 .picker-top #addExpenseBtn { margin-left: auto; }
-.exp-section { padding: 16px 0 8px; }
-.exp-section .card-head { padding: 0 20px; }
-.exp-section .exp-title { margin: 0; font-size: 17px; }
-.exp-section .empty { padding: 8px 20px 12px; }
 .exp-table col.c-proj { width: 150px; }
 .exp-table td.exp-proj { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .exp-table tr.appr-group .exp-count { font-weight: 400; color: var(--text-muted); margin-left: 4px; }
@@ -5013,6 +5009,7 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 }
 button.exp-group-toggle {
   all: unset;
+  font: inherit;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -5021,7 +5018,6 @@ button.exp-group-toggle {
 button.exp-group-toggle:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; border-radius: 4px; }
 .exp-group-toggle .chev { display: inline-block; width: 14px; transform: rotate(-90deg); transition: transform .15s; }
 .exp-group-toggle .chev.up { transform: none; }
-.exp-section .exp-body .pay-scroll { margin-top: 4px; }
 .exp-table tr.exp-total-row td { font-weight: 700; border-top: 2px solid #cfc4d6; background: #faf8fb; }
 .exp-group-meta { font-weight: 400; color: var(--text-muted); margin-left: 8px; font-size: 13px; }
 a.exp-open-link { display: inline-block; margin: 4px 0 0 16px; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--navy); text-decoration: none; }
@@ -5071,9 +5067,12 @@ a.stat-link:hover { color: var(--navy); }
 .rcpt-dl-range[hidden] { display: none; }
 
 /* ---------- Expenses tab tables ---------- */
-/* Fixed columns, Description takes the rest. A shaded header, light
-   banding instead of lines between rows, and a shaded Total row. */
-table.exp-table { min-width: 860px; }
+/* Panels and tables match Projects and Invoices: the project tag beside
+   each title, plain headers over a solid line, banded rows with light
+   column lines, and a total row. Description takes the spare width. */
+.exp-section .budget-header { margin-bottom: 12px; }
+.exp-section .panel-title h2 { margin: 0; }
+table.exp-table { min-width: 820px; }
 .exp-table col.c-date { width: 104px; }
 .exp-table col.c-who { width: 132px; }
 .exp-table col.c-amt { width: 96px; }
@@ -5081,33 +5080,25 @@ table.exp-table { min-width: 860px; }
 .exp-table col.c-payer { width: 140px; }
 .exp-table col.c-state { width: 112px; }
 .exp-table.has-actions col.c-state { width: 236px; }
-.exp-table thead th {
-  background: #f4eff6;
-  color: #5b4b63;
-  padding: 9px 10px;
-  border-bottom: 2px solid #d9cce0;
-}
+.exp-table thead th { border-bottom: 1px solid #a99fb3; }
+.exp-table > thead > tr > th + th,
+.exp-table > tbody > tr > td + td { border-left: 1px solid #efeaf2; }
 .exp-table tbody tr.appr-entry td {
   background: #fff;
-  border-bottom: none;
-  padding: 10px;
+  border-bottom: 1px solid var(--border);
+  padding: 8px 10px;
   vertical-align: middle;
 }
-.exp-table tbody tr.appr-entry:nth-child(even) td { background: #faf7fb; }
-.exp-table tbody tr.appr-entry:hover td { background: #f3ecf6; }
-.exp-table th:first-child,
-.exp-table tr.appr-entry td:first-child,
-.exp-table tr.exp-total-row td:first-child { padding-left: 20px; }
-.exp-table th:last-child,
-.exp-table tr.appr-entry td:last-child,
-.exp-table tr.exp-total-row td:last-child { padding-right: 20px; }
+.exp-table tbody tr.appr-entry:nth-child(even) td { background: #faf8fb; }
+.exp-table tbody tr.appr-entry:hover td { background: #faf7fc; }
+.exp-table tr.appr-entry td.appr-date { padding-left: 10px; }
 .exp-table td.appr-who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .exp-table td.num { font-variant-numeric: tabular-nums; }
 .exp-table tr.exp-total-row td {
   font-weight: 700;
-  padding: 10px;
-  background: #f4eff6;
-  border-top: 2px solid #d9cce0;
+  padding: 8px 10px;
+  background: #faf8fb;
+  border-top: 2px solid #cfc4d6;
   border-bottom: none;
 }
 /* Description: category on its own line, the text under it. */
