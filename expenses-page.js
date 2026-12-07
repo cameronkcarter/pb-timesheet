@@ -223,9 +223,14 @@ function receiptCell(e) {
 }
 
 // A person: an initials circle in their own steady color, then their name.
-const AVATAR_TINTS = 8;
+// Colors go round the active staff list in name order, so everyone on it
+// has their own (up to 12 people); anyone else falls back to their id.
+const AVATAR_TINTS = 12;
 const initials = (name) => String(name).split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 function tintOf(id) {
+  const order = people.filter((p) => !p.inactive).sort((a, b) => a.name.localeCompare(b.name));
+  const i = order.findIndex((p) => p.id === id);
+  if (i >= 0) return i % AVATAR_TINTS;
   let h = 0;
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return h % AVATAR_TINTS;
