@@ -5,7 +5,7 @@ import { Expenses, Settings } from "./db.js";
 import { showToast, closeOnBackdropClick, esc, formatCurrency, todayISO, confirmDialog, projectShortName, projectColor, markClass } from "./util.js";
 import { notifyEntries } from "./notifications.js";
 import { isInternal } from "./rates.js";
-import { receiptsOn, buildReceipt, ReceiptError, saveReceiptFile, deleteReceiptFile, openReceipt } from "./receipts.js";
+import { receiptsOn, buildReceipt, ReceiptError, ACCEPT, ALLOWED, saveReceiptFile, deleteReceiptFile, openReceipt } from "./receipts.js";
 
 // An expense on an unpaid Pursuit: tracked only, never paid back.
 export const trackedOnly = (e, projects) => {
@@ -234,9 +234,9 @@ const MARKUP = `
           <button type="button" class="link-btn" id="expenseReceiptOpen" hidden>Open</button>
           <button type="button" class="link-btn" id="expenseReceiptPick">Add receipt</button>
           <button type="button" class="link-btn" id="expenseReceiptRemove" hidden>Remove</button>
-          <input type="file" id="expenseReceiptInput" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" multiple hidden />
+          <input type="file" id="expenseReceiptInput" accept="${ACCEPT}" multiple hidden />
         </div>
-        <div class="field-error" id="expenseReceiptError" role="alert" hidden></div>
+        <div class="field-error exp-receipt-error" id="expenseReceiptError" role="alert" hidden><span id="expenseReceiptErrorText"></span><button type="button" class="icon-btn" id="expenseReceiptErrorClose" title="Dismiss" aria-label="Dismiss">&times;</button></div>
       </div>
     </div>
     <div class="sheet-foot">
@@ -444,7 +444,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     try {
       newReceipt = await buildReceipt(files);
     } catch (err) {
-      setError("receipt", err instanceof ReceiptError ? err.message : "Couldn't read that file. Try a PDF, JPG or PNG.");
+      setError("receipt", err instanceof ReceiptError ? err.message : `Couldn't read that file. Receipts can be ${ALLOWED}.`);
       if (!(err instanceof ReceiptError)) console.warn(err);
     } finally {
       readingReceipt = false;
@@ -457,13 +457,15 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     cost.textContent = formatCurrency((Number(quantity.value) || 0) * (currentRate() || 0));
   }
 
+  // The receipt's error stays until it's dismissed (or a new file is picked).
+  const errorText = (key) => (key === "receipt" ? $("expenseReceiptErrorText") : errors[key]);
   function setError(key, text) {
-    errors[key].textContent = text;
+    errorText(key).textContent = text;
     errors[key].hidden = false;
   }
   function clearError(key) {
     errors[key].hidden = true;
-    errors[key].textContent = "";
+    errorText(key).textContent = "";
   }
   const clearErrors = () => Object.keys(errors).forEach(clearError);
 
@@ -588,6 +590,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   [amount, quantity].forEach((el) => el.addEventListener("input", () => { clearError("amount"); updateCost(); }));
   receiptDone.addEventListener("change", () => clearError("receipt"));
   receiptPick.addEventListener("click", () => receiptInput.click());
+  $("expenseReceiptErrorClose").addEventListener("click", () => clearError("receipt"));
   receiptInput.addEventListener("change", () => { takeReceiptFiles(receiptInput.files); receiptInput.value = ""; });
   $("expenseReceiptRemove").addEventListener("click", () => {
     newReceipt = null;
@@ -722,10 +725,10 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
       if (!editing && trackedOnly(data, getData().projects)) Object.assign(data, { approved: true, approvedDate: new Date().toISOString() });
     }
     const sentBack = !!(editing && editing.approved && data.approved === false);
+    if (readingReceipt) { setError("receipt", "Still reading the receipt. Try again in a moment."); return; }
     const label = saveBtn.textContent;
     saveBtn.disabled = true;
     saveBtn.textContent = "Saving…";
-    if (readingReceipt) { setError("receipt", "Still reading the receipt. Try again in a moment."); return; }
     const receiptChange = receiptsEnabled && kind === "project" && (newReceipt || receiptRemoved);
     const oldPath = savedReceipt?.path || null;
     let receiptFailed = false;

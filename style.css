@@ -5361,3 +5361,12 @@ nav a .nav-count {
   border-radius: 9px; background: #e0573f; color: #fff; font-size: 11px; font-weight: 700;
   line-height: 18px; text-align: center; vertical-align: 1px; box-sizing: border-box;
 }
+
+/* Expense popup: a receipt error stays until it's dismissed. */
+.exp-sheet .field-error.exp-receipt-error:not([hidden]) {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 8px 8px 12px; margin-top: 0;
+  border: 1px solid #f1c4be; border-radius: 8px; background: #fdecea;
+}
+.exp-receipt-error span { flex: 1; line-height: 1.4; }
+.exp-receipt-error button.icon-btn { flex: none; width: 24px; height: 24px; padding: 0; margin: 0; border: none; background: none; color: var(--red); font-size: 18px; line-height: 1; cursor: pointer; }
