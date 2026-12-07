@@ -342,7 +342,7 @@ export async function movePayRates() {
 
 // Staff documents are the Google sign-in list, one per active person with an
 // email: id = lowercase email, { personId, isAdmin }. Admin keeps them in
-// sync with People (see admin.js); security rules use them to decide who can
+// sync with People (see staff.js); security rules use them to decide who can
 // read and write what (see firestore.rules).
 export const Staff = {
   listen: (cb) => listenCollection("staff", cb),

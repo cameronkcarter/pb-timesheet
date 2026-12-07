@@ -1,3 +1,4 @@
+import "./nav.js";
 import { authChecked, signOutUser, db } from "./firebase-config.js";
 import { doc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 
@@ -108,7 +109,7 @@ export function enforceAdmin(person) {
 }
 
 // Call whenever people or projects load, on every page with the nav. Links
-// in the Manage group start hidden in the HTML: Approvals (and the group) shows for admins and
+// in the Manage group start hidden (nav.js): Approvals (and the group) shows for admins and
 // project managers (data-nav="mgr"), the rest for admins (data-nav="admin").
 export function applyAdminNavVisibility(person, projects = []) {
   if (!person) return;
