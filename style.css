@@ -5284,3 +5284,10 @@ table.exp-table { min-width: 820px; }
 .exp-table tr:hover button.exp-rcpt-more,
 .exp-table button.exp-rcpt-more:focus-visible { opacity: 1; }
 .exp-table button.exp-rcpt-more:hover { border-color: var(--navy); background: #f3e9f6; }
+
+/* Nav tabs: how many wait for you (expenses-badge.js). */
+nav a .nav-count {
+  display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
+  border-radius: 9px; background: #e0573f; color: #fff; font-size: 11px; font-weight: 700;
+  line-height: 18px; text-align: center; vertical-align: 1px; box-sizing: border-box;
+}

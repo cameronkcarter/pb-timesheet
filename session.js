@@ -129,4 +129,5 @@ export function renderNavUserName(person) {
   el.textContent = person.name;
   // Loaded here (not imported above) since notifications.js uses this file.
   import("./notifications.js").then((m) => m.mountBell(person)).catch((err) => console.warn(err));
+  import("./expenses-badge.js").then((m) => m.mountExpensesBadge(person)).catch((err) => console.warn(err));
 }
