@@ -328,9 +328,21 @@ export function showDialog({ title = "", message = "", confirmText = "OK", cance
       if (lastFocus && lastFocus.focus) lastFocus.focus();
       resolve(answer);
     };
+    // Enter presses whichever button has focus (so Enter on Cancel cancels);
+    // Tab stays inside the dialog.
     const onKey = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); }
-      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done(true); }
+      if (e.key === "Enter") {
+        e.preventDefault(); e.stopPropagation();
+        const btn = document.activeElement?.closest?.("[data-answer]");
+        if (btn && overlay.contains(btn)) done(btn.dataset.answer === "yes");
+      }
+      if (e.key === "Tab") {
+        const btns = [...overlay.querySelectorAll("button")];
+        const i = btns.indexOf(document.activeElement);
+        e.preventDefault();
+        btns[(i + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
+      }
     };
     overlay.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-answer]");
@@ -339,7 +351,8 @@ export function showDialog({ title = "", message = "", confirmText = "OK", cance
     });
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(overlay);
-    overlay.querySelector('[data-answer="yes"]').focus();
+    // A destructive choice starts on Cancel, so Enter alone can't do it.
+    (danger && overlay.querySelector('[data-answer="no"]') || overlay.querySelector('[data-answer="yes"]')).focus();
   });
 }
 
@@ -406,4 +419,78 @@ export function avatarHtml(id, name, people, cls = "") {
 // The circle, then the name.
 export function personHtml(id, name, people, cls = "") {
   return `<span class="pb-person${cls ? ` ${cls}` : ""}">${avatarHtml(id, name, people)}<span class="pb-person-name">${esc(name)}</span></span>`;
+}
+
+// ---------- Saving and errors ----------
+// Runs a save with its button showing "Saving…" (and disabled, so a second
+// click can't save twice). Writes made offline are kept in this browser and
+// sent once it's back online, but Firestore doesn't confirm them until then,
+// so after a few seconds without an answer the save counts as queued.
+// Resolves to { result } or { queued: true }; a save that fails throws.
+export async function saveWith(btn, work, { savingText = "Saving…", waitMs = 8000 } = {}) {
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = savingText; }
+  try {
+    const wait = typeof navigator !== "undefined" && navigator.onLine === false ? 300 : waitMs;
+    let timer;
+    const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(QUEUED), wait); });
+    const out = await Promise.race([Promise.resolve().then(work).then((result) => ({ result })), timeout]);
+    clearTimeout(timer);
+    return out;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+const QUEUED = { queued: true };
+export const QUEUED_MESSAGE = "Saved. It'll sync when you're back online.";
+
+// Marks fields that need fixing, all at once, each with its message right
+// under it (or, with `into`, listed in that element, for fields side by side
+// on one line). errors: [[input, message], ...]. Typing in a field clears its
+// mark. Returns true when there were errors (focusing the first).
+export function showFieldErrors(errors, { into = null } = {}) {
+  errors.forEach(([el, message]) => {
+    if (!el) return;
+    clearFieldError(el);
+    el.setAttribute("aria-invalid", "true");
+    const msg = document.createElement("div");
+    msg.className = "field-error";
+    msg.id = `${el.id || "f" + Math.random().toString(36).slice(2, 8)}-error`;
+    msg.textContent = message;
+    el.setAttribute("aria-describedby", msg.id);
+    if (into) into.append(msg);
+    else (el.closest(".money-input, .field-wrap") || el).after(msg);
+    const clear = () => { clearFieldError(el); el.removeEventListener("input", clear); el.removeEventListener("change", clear); };
+    el.addEventListener("input", clear);
+    el.addEventListener("change", clear);
+  });
+  errors.find(([el]) => el)?.[0].focus();
+  return errors.length > 0;
+}
+
+export function clearFieldError(el) {
+  if (!el) return;
+  el.removeAttribute("aria-invalid");
+  const id = el.getAttribute("aria-describedby");
+  if (id && id.endsWith("-error")) {
+    document.getElementById(id)?.remove();
+    el.removeAttribute("aria-describedby");
+  }
+}
+
+export function clearFieldErrors(root) {
+  root?.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
+}
+
+// A bar across the top when data can't be loaded, so a failed load doesn't
+// look like an empty page. Retry reloads the page.
+export function showLoadError() {
+  if (typeof document === "undefined" || document.getElementById("loadError")) return;
+  const bar = document.createElement("div");
+  bar.id = "loadError";
+  bar.className = "load-error";
+  bar.setAttribute("role", "alert");
+  bar.innerHTML = `<span>Can't load the latest data.</span> <button type="button" class="link-btn">Retry</button>`;
+  bar.querySelector("button").addEventListener("click", () => window.location.reload());
+  document.body.insertBefore(bar, document.body.firstChild);
 }

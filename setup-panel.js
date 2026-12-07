@@ -8,7 +8,7 @@ import {
 } from "./util.js";
 import { personBillRate, isInternal } from "./rates.js";
 import { expenseCategories, applyExpenseSettings } from "./expenses.js";
-import { removeProject } from "./project-editor.js";
+import { removeProject, archiveProject, hasHistory } from "./project-editor.js";
 
 // getData() → { people, projects, tasks, assignments, dueDates, timeEntries, invoices, expenses }
 // onCreated(id), onRemoved(), onCancelNew(), onSaved()
@@ -182,7 +182,14 @@ export function createSetupPanel({ getData, onCreated, onRemoved, onCancelNew, o
     ratesEditor.hidden = true;
     renderRatesSummary();
     saveBtn.textContent = p ? "Save Changes" : "Create Project";
-    $("setupRemove").hidden = !p;
+    // Delete only an empty project; one with history is archived instead.
+    const removeBtn = $("setupRemove");
+    removeBtn.hidden = !p;
+    if (p) {
+      const keep = hasHistory(p.id, getData());
+      removeBtn.textContent = !keep ? "Delete Project" : p.closed ? "Restore Project" : "Archive Project";
+      removeBtn.classList.toggle("item-delete", !keep);
+    }
     saved = JSON.stringify(readForm());
     isDirty();
   }
@@ -262,7 +269,13 @@ export function createSetupPanel({ getData, onCreated, onRemoved, onCancelNew, o
   });
 
   $("setupRemove").addEventListener("click", async () => {
-    const removed = await removeProject(shownId, getData());
+    const data = getData();
+    const p = project();
+    if (p && hasHistory(p.id, data)) {
+      if (await archiveProject(p, !p.closed)) fill(data.projects.find((x) => x.id === p.id) ? { ...p, closed: !p.closed } : p);
+      return;
+    }
+    const removed = await removeProject(shownId, data);
     if (!removed) return;
     shownId = null;
     onRemoved();

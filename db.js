@@ -55,6 +55,18 @@ async function update(name, id, data) {
   return updateDoc(doc(db, name, id), data);
 }
 
+// Deletes several records in one batched write, so it all happens or none of
+// it does. items: [[collectionName, id], ...]
+export async function removeMany(items) {
+  if (IS_STAGING) { for (const [name, id] of items) await removeTest(name, id); return; }
+  await authReady;
+  for (let i = 0; i < items.length; i += 450) {
+    const batch = writeBatch(db);
+    items.slice(i, i + 450).forEach(([name, id]) => batch.delete(doc(db, name, id)));
+    await batch.commit();
+  }
+}
+
 async function remove(name, id) {
   if (IS_STAGING) return removeTest(name, id);
   await authReady;
@@ -306,9 +318,43 @@ export const Notifications = {
 //   periodStart, periodEnd, taskRows, laborRows, feeTotal, billedTotal,
 //   currentTotal, remainingTotal, pctTotal, total, paid, paidDate,
 //   sheetSynced (logged in the Google Sheet) }
+// Saves a new invoice and marks its hours and expenses invoiced in one
+// batched write, so a dropped connection can't leave the invoice saved with
+// its hours still waiting (and billed twice). Returns { id }.
+async function createInvoice(data, { entryIds = [], billRates = {}, payRates = {}, expenseIds = [] } = {}) {
+  const invoice = { paid: false, paidDate: null, ...data };
+  if (IS_STAGING) {
+    const ref = await addTest("invoices", { ...invoice, createdAt: new Date().toISOString() });
+    if (entryIds.length) await markInvoicedTest(entryIds, ref.id, billRates, payRates);
+    const invoicedDate = new Date().toISOString();
+    for (const id of expenseIds) await updateTest("expenses", id, { invoiced: true, invoicedDate, invoiceId: ref.id });
+    return ref;
+  }
+  await authReady;
+  const ref = doc(collection(db, "invoices"));
+  const invoicedDate = new Date().toISOString();
+  const ops = [
+    ...entryIds.map((id) => (b) => b.update(doc(db, "timeEntries", id), {
+      invoiced: true, invoicedDate, invoiceId: ref.id, billRate: billRates[id] ?? null,
+      ...(payRates[id] != null ? { rate: payRates[id] } : {}),
+    })),
+    ...expenseIds.map((id) => (b) => b.update(doc(db, "expenses", id), { invoiced: true, invoicedDate, invoiceId: ref.id })),
+  ];
+  // A batch holds up to 500 writes. Almost every invoice fits in one; a huge
+  // one saves its first part with the invoice, then the rest.
+  for (let i = 0; i === 0 || i < ops.length; i += 450) {
+    const batch = writeBatch(db);
+    if (i === 0) batch.set(ref, { ...invoice, createdAt: serverTimestamp() });
+    ops.slice(i, i + 450).forEach((op) => op(batch));
+    await batch.commit();
+  }
+  return { id: ref.id };
+}
+
 export const Invoices = {
   listen: (cb) => listenCollection("invoices", cb, "date"),
   add: (data) => add("invoices", { paid: false, paidDate: null, ...data }),
+  create: createInvoice,
   update: (id, data) => update("invoices", id, data),
   remove: (id) => remove("invoices", id),
 };

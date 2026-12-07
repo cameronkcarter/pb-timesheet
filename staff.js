@@ -3,10 +3,13 @@
 // are on. A project can bill someone
 // (or an expense) at its own rate, set in Setup.
 import { People, Assignments, TimeEntries, Staff, Settings, normEmail } from "./db.js";
-import { formatCurrency, personHtml, showToast, closeOnBackdropClick, esc, confirmDialog } from "./util.js";
+import {
+  formatCurrency, personHtml, showToast, closeOnBackdropClick, esc, confirmDialog, todayISO,
+  saveWith, QUEUED_MESSAGE, showFieldErrors, clearFieldErrors,
+} from "./util.js";
 import { receiptsOn } from "./receipts.js";
 import { requireSession, wireLogout, enforceAdmin, renderNavUserName, IS_STAGING } from "./session.js";
-import { DEFAULT_BILL_RATE, personPayRate, personBillRate } from "./rates.js";
+import { DEFAULT_BILL_RATE, personPayRate, personBillRate, withRateChange } from "./rates.js";
 import { expenseCategories, applyExpenseSettings, categoryGroup } from "./expenses.js";
 
 const sessionPersonId = requireSession();
@@ -86,6 +89,11 @@ peopleTbody.addEventListener("change", async (e) => {
   if (!e.target.matches(".staff-admin")) return;
   const person = personById(e.target.closest("tr").dataset.id);
   const isAdmin = e.target.checked;
+  if (isAdmin && !(await confirmDialog(`Admins see invoices, everyone's pay, Setup, Staff and Analytics.`,
+    { title: `Make ${person.name} an admin?`, confirmText: "Make Admin" }))) {
+    e.target.checked = false;
+    return;
+  }
   try {
     await People.update(person.id, { isAdmin });
     showToast(`${person.name} ${isAdmin ? "is now an admin" : "is no longer an admin"}.`);
@@ -153,6 +161,9 @@ function openPersonModal(person) {
   // New people start at the firm's standard bill rate.
   modalPersonBillRate.value = person ? (person.billRate ?? "") : DEFAULT_BILL_RATE;
   modalPersonEmail.value = person ? (person.email || "") : "";
+  rateFrom.value = todayISO();
+  showRateFrom();
+  clearFieldErrors(personModal);
   modalRemovePerson.hidden = !person || person.id === sessionPersonId;
   personModal.style.display = "flex";
   modalPersonName.focus();
@@ -170,26 +181,50 @@ modalRemovePerson.addEventListener("click", async () => {
   if (await removePerson(modalEditingPersonId)) closePersonModal();
 });
 
-document.getElementById("modalSavePerson").addEventListener("click", async () => {
+// Changing someone's rates asks when the new rates start (today unless
+// changed); hours before then keep the old rates (see rates.js).
+const rateFromField = document.getElementById("modalRateFromField");
+const rateFrom = document.getElementById("modalRateFrom");
+function ratesChanged() {
+  const person = modalEditingPersonId && personById(modalEditingPersonId);
+  if (!person) return false;
+  const bill = modalPersonBillRate.value === "" ? null : Number(modalPersonBillRate.value);
+  return Number(modalPersonRate.value) !== Number(person.rate || 0) || bill !== (person.billRate ?? null);
+}
+function showRateFrom() { rateFromField.hidden = !ratesChanged(); }
+[modalPersonRate, modalPersonBillRate].forEach((el) => el.addEventListener("input", showRateFrom));
+
+const savePersonBtn = document.getElementById("modalSavePerson");
+savePersonBtn.addEventListener("click", async () => {
   const name = modalPersonName.value.trim();
   const rate = Number(modalPersonRate.value);
   const billRate = modalPersonBillRate.value === "" ? null : Number(modalPersonBillRate.value);
   const email = normEmail(modalPersonEmail.value) || null;
-  if (!name || !rate) return showToast("Enter a name and pay rate.");
-  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showToast("Enter a valid email.");
-  if (email && people.some((p) => p.id !== modalEditingPersonId && normEmail(p.email) === email)) {
-    return showToast("Someone else already has that email.");
+  clearFieldErrors(personModal);
+  const errors = [];
+  if (!name) errors.push([modalPersonName, "Enter a name."]);
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errors.push([modalPersonEmail, "Enter a valid email."]);
+  else if (email && people.some((p) => p.id !== modalEditingPersonId && normEmail(p.email) === email)) {
+    errors.push([modalPersonEmail, "Someone else already has that email."]);
   }
-  if (billRate != null && !(billRate >= 0)) return showToast("Enter a valid bill rate.");
+  if (!(rate > 0)) errors.push([modalPersonRate, "Enter a pay rate."]);
+  if (billRate == null || !(billRate >= 0)) errors.push([modalPersonBillRate, "Enter a bill rate."]);
+  const changed = ratesChanged();
+  if (changed && !rateFrom.value) errors.push([rateFrom, "Pick the day the new rates start."]);
+  if (showFieldErrors(errors)) return;
   try {
-    if (modalEditingPersonId) {
-      await People.update(modalEditingPersonId, { name, email, rate, billRate, password: null });
-      showToast("Person updated.");
-    } else {
-      await People.add({ name, email, rate, billRate, isAdmin: false });
-      showToast("Staff added.");
-    }
+    const out = await saveWith(savePersonBtn, async () => {
+      if (modalEditingPersonId) {
+        const person = personById(modalEditingPersonId);
+        const data = { name, email, rate, billRate, password: null };
+        if (changed) data.rateHistory = withRateChange(person, { rate, billRate }, rateFrom.value);
+        await People.update(modalEditingPersonId, data);
+      } else {
+        await People.add({ name, email, rate, billRate, isAdmin: false });
+      }
+    });
     closePersonModal();
+    showToast(out.queued ? QUEUED_MESSAGE : modalEditingPersonId ? "Person updated." : "Staff added.");
   } catch (err) {
     showToast("Error: " + err.message);
   }

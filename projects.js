@@ -11,7 +11,7 @@ import {
   billedAmount, assignedHours, assignmentRate, isInternal, taskBudgetUse,
 } from "./rates.js";
 import { createProjectEditor } from "./project-editor.js";
-import { createProjectPicker } from "./project-picker.js";
+import { createProjectPicker, isArchived } from "./project-picker.js";
 import { notify, notifyEntries } from "./notifications.js";
 import { createExpenseEditor, expenseStatus, expenseQtyText, countsToward } from "./expenses.js";
 import { createSetupPanel } from "./setup-panel.js";
@@ -33,6 +33,7 @@ const urlParams = new URLSearchParams(location.search);
 let selectedProjectId = urlParams.get("project");
 // Pursuits (internal projects) have their own tab.
 const clientProjects = () => projects.filter((p) => !isInternal(p));
+const activeClientProjects = () => clientProjects().filter((p) => !isArchived(p));
 let projectPicked = !!selectedProjectId;
 // Admins: Edit Project Info swaps the panels below the picker for the
 // project's setup; + New Project fills it in blank (?new=1). The page
@@ -164,7 +165,7 @@ function myProjects() {
   const assignedProjectIds = new Set(
     assignments.filter((a) => a.personId === sessionPersonId).map((a) => a.projectId)
   );
-  return sortProjects(clientProjects().filter((p) =>
+  return sortProjects(activeClientProjects().filter((p) =>
     assignedProjectIds.has(p.id) || p.pmPersonId === sessionPersonId));
 }
 
@@ -182,7 +183,10 @@ function renderAll() {
 // Edit Project Info).
 const picker = createProjectPicker({
   root: document.getElementById("projectPicker"),
-  getData: () => ({ projects: clientProjects(), mine: myProjects(), selectedId: creating ? null : selectedProjectId }),
+  getData: () => ({
+    projects: activeClientProjects(), mine: myProjects(), selectedId: creating ? null : selectedProjectId,
+    archived: clientProjects().filter(isArchived),
+  }),
   onPick: (id) => pickProject(id),
   action: '<button type="button" id="openAddProject" class="small" hidden>+ New Project</button>',
 });
@@ -295,7 +299,7 @@ function renderProjectCards() {
 
   const mine = myProjects();
   if (!projectPicked || !clients.some((p) => p.id === selectedProjectId)) {
-    selectedProjectId = (mine[0] || sortProjects(clients)[0]).id;
+    selectedProjectId = (mine[0] || sortProjects(activeClientProjects())[0] || sortProjects(clients)[0]).id;
   }
   picker.render();
 }
@@ -420,6 +424,7 @@ function renderBudget() {
   renderProjectStats(project);
   projectHeadName.textContent = project.name;
   projectHeadMeta.textContent = [
+    isArchived(project) ? "Archived" : "",
     project.client || (internal ? "Internal" : ""),
     project.client && internal ? "Internal" : "",
     pm ? `PM: ${pm.name}` : "",

@@ -2,8 +2,9 @@ import { People, Projects, Tasks, Assignments, TimeEntries } from "./db.js";
 import {
   todayISO, toISODate, getWeekStart, monthKey, showToast, fmtHrs, confirmDialog, dateRange, entryDate,
   firstOfMonth, addMonths, addDays, formatMonthLabel, projectColor, markClass, projectShortName, sortProjects, esc,
-  hoursBarHtml, hoursScale,
+  hoursBarHtml, hoursScale, saveWith, QUEUED_MESSAGE, showFieldErrors, clearFieldErrors,
 } from "./util.js";
+import { notify } from "./notifications.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { assignedHours, isInternal, autoApproves } from "./rates.js";
@@ -333,7 +334,7 @@ dayEntries.addEventListener("click", (e) => {
 // Pursuit (internal project), which is open to everyone.
 function myProjects() {
   const ids = new Set(assignments.filter((a) => a.personId === selectedPersonId).map((a) => a.projectId));
-  return sortProjects(projects.filter((p) => (ids.has(p.id) && !isInternal(p)) || (isInternal(p) && !p.closed)));
+  return sortProjects(projects.filter((p) => !p.closed && (ids.has(p.id) || isInternal(p))));
 }
 const PINNED_PURSUITS = ["RFPs", "Business Development", "Education"];
 function pursuitOrder(list) {
@@ -359,19 +360,6 @@ function myTaskOptions() {
   return open
     .map((task) => ({ task, assignment: assignments.find((a) => a.personId === selectedPersonId && a.taskId === task.id) || null }))
     .sort((a, b) => (!a.assignment - !b.assignment) || byTaskName(a.task, b.task));
-}
-
-// The entry this person already has for the selected day + task, if any —
-// logging again replaces it rather than adding a second one.
-function existingEntry() {
-  return myEntriesOn(selectedDay).find((e) => e.taskId === selectedTaskId);
-}
-
-// When editing an entry and switching it to a task that already has its own
-// entry that day, the two would collide.
-function editConflict() {
-  const existing = existingEntry();
-  return !!(formEditId && existing && existing.id !== formEditId);
 }
 
 // Loads a day entry into the Log hours form (Update Entry). Its Edit again,
@@ -522,31 +510,26 @@ async function saveNewTask() {
   }
 }
 
-// Notes under the form: replacing an existing entry for this day, and/or
-// going past the hours assigned on this task (allowed — it's flagged for
-// your PM).
+// Notes under the form: going past the hours assigned on this task
+// (allowed — it's flagged for your PM). Logging a task that already has
+// hours that day adds a separate entry.
 function renderExistingHint() {
-  const existing = selectedTaskId ? existingEntry() : null;
-  const replacingId = formEditId || existing?.id;
   const notes = [];
-  submitEntry.textContent = formEditId || existing ? "Update Entry" : "Log Hours";
+  submitEntry.textContent = formEditId ? "Update Entry" : "Log Hours";
   submitEntry.disabled = false;
-  if (editConflict()) {
-    notes.push("You already have hours on that task this day — edit that entry instead");
-    submitEntry.disabled = true;
-  } else if (existing && (existing.invoiced || existing.paid)) {
-    notes.push("Already invoiced for this day — can't be changed");
-    submitEntry.disabled = true;
-  } else if (selectedTaskId) {
-    if (existing && !formEditId) notes.push(`Replaces the ${fmtHrs(Number(existing.hours))} hrs already logged here`);
+  if (selectedTaskId) {
     const option = myTaskOptions().find((c) => c.task.id === selectedTaskId);
     const hours = Number(entryHours.value) || 0;
-    if (hours > 0 && otherHoursOn(selectedDay, replacingId) + hours > 24) {
+    const already = myEntriesOn(selectedDay).filter((e) => e.taskId === selectedTaskId && e.id !== formEditId);
+    if (already.length && !formEditId) {
+      notes.push(`You already have ${fmtHrs(sumHrs(already))} hrs on this task this day. This adds a separate entry`);
+    }
+    if (hours > 0 && otherHoursOn(selectedDay, formEditId) + hours > 24) {
       notes.push("That's more than 24 hours for this day");
     }
     const assigned = option?.assignment ? assignedHours(option.assignment, { projects, people }) : 0;
     if (option?.assignment && assigned > 0 && hours > 0) {
-      const after = loggedOnTask(selectedTaskId, replacingId) + hours;
+      const after = loggedOnTask(selectedTaskId, formEditId) + hours;
       if (after - assigned > 0.005) {
         notes.push(`${fmtHrs(after - assigned)} hrs past your ${fmtHrs(assigned)} assigned — that's OK, your PM will see it`);
       }
@@ -638,6 +621,31 @@ function clearForm() {
   renderDay();
 }
 
+// Changing an approved entry sends it back to its PM, so ask first, and let
+// the PM know once it's saved. Pursuit hours that approve themselves don't ask.
+const needsReapproval = (entry) => entry && entry.approved && !autoApproves(projects.find((p) => p.id === entry.projectId));
+
+async function confirmReapproval(entry) {
+  if (!needsReapproval(entry)) return true;
+  return confirmDialog("Your PM will need to approve it again.", { title: "Change approved hours?", confirmText: "Change Hours" });
+}
+
+function tellPm(entry) {
+  if (!needsReapproval(entry)) return;
+  const project = projects.find((p) => p.id === entry.projectId);
+  const me = people.find((p) => p.id === selectedPersonId);
+  if (!project?.pmPersonId || project.pmPersonId === selectedPersonId) return;
+  notify({
+    to: project.pmPersonId, by: selectedPersonId, projectId: project.id,
+    text: `${me?.name || "Someone"} changed approved hours on ${projectShortName(project)} (${entryDate(entry.date)}). It needs your approval again.`,
+    link: "approvals.html",
+  });
+}
+
+const entryErrors = document.createElement("div");
+entryErrors.className = "entry-errors";
+existingHint.before(entryErrors);
+
 submitEntry.addEventListener("click", async () => {
   const projectId = selectedProjectId;
   const taskId = selectedTaskId;
@@ -645,46 +653,47 @@ submitEntry.addEventListener("click", async () => {
   const hours = Number(entryHours.value);
   const note = entryNote.value.trim();
 
+  clearFieldErrors(entryForm);
+  entryErrors.innerHTML = "";
   if (!projectId || !taskId) return showToast("Choose a task first.");
-  if (!hours || hours <= 0) return showToast("Enter hours worked.");
-  if (!note) return showToast("Add a note describing what you worked on.");
-  if (editConflict()) return showToast("You already have hours on that task this day — edit that entry instead.");
+  const errors = [];
+  if (!hours || hours <= 0) errors.push([entryHours, "Enter hours worked."]);
+  else if (otherHoursOn(date, formEditId) + hours > 24) errors.push([entryHours, "That's more than 24 hours for this day."]);
+  if (!note) errors.push([entryNote, "Add a note describing what you worked on."]);
+  if (showFieldErrors(errors, { into: entryErrors })) return;
 
-  const existing = existingEntry();
-  if (existing && (existing.invoiced || existing.paid)) {
-    return showToast("This day/task has already been invoiced and can't be changed here.");
-  }
-  if (otherHoursOn(date, formEditId || existing?.id) + hours > 24) {
-    return showToast("That's more than 24 hours for this day — check the hours.");
-  }
-
+  const editing = formEditId && timeEntries.find((e) => e.id === formEditId);
+  if (editing && !(await confirmReapproval(editing))) return;
   try {
-    const editing = formEditId && timeEntries.find((e) => e.id === formEditId);
-    if (editing) {
-      // Can move the entry to another task or project on the same day. Undo
-      // puts the old values (and any decline) back; an entry that was
-      // approved stays sent for approval again.
-      const before = {
-        projectId: editing.projectId, taskId: editing.taskId, hours: Number(editing.hours || 0), note: editing.note || "",
-        declined: !!editing.declined, declineReason: editing.declineReason || null,
-      };
-      await TimeEntries.update(editing.id, { projectId, taskId, hours, note, ...approvalFields(projectId, taskId) });
-      showToast("Entry updated.", {
-        action: "Undo",
-        onAction: () => TimeEntries.update(editing.id, before).catch((err) => showToast("Error: " + err.message)),
-      });
-    } else if (existing) {
-      await TimeEntries.update(existing.id, { hours, note, ...approvalFields(projectId, taskId) });
-      showToast("Entry updated.");
-    } else {
-      const person = people.find((p) => p.id === selectedPersonId);
-      await TimeEntries.add({
-        personId: selectedPersonId, projectId, taskId, date, hours, note,
-        rate: person ? person.rate : 0, ...approvalFields(projectId, taskId),
-      });
-      showToast("Hours logged.");
-    }
+    let undo = null;
+    let message;
+    const out = await saveWith(submitEntry, async () => {
+      if (editing) {
+        // Can move the entry to another task or project on the same day. Undo
+        // puts the old values back (an approved entry stays sent for approval
+        // again).
+        const before = {
+          projectId: editing.projectId, taskId: editing.taskId, hours: Number(editing.hours || 0), note: editing.note || "",
+          declined: !!editing.declined, declineReason: editing.declineReason || null,
+        };
+        await TimeEntries.update(editing.id, { projectId, taskId, hours, note, ...approvalFields(projectId, taskId) });
+        tellPm(editing);
+        message = "Entry updated.";
+        undo = () => TimeEntries.update(editing.id, before);
+      } else {
+        // A task that already has hours this day gets a second entry.
+        const person = people.find((p) => p.id === selectedPersonId);
+        const ref = await TimeEntries.add({
+          personId: selectedPersonId, projectId, taskId, date, hours, note,
+          rate: person ? person.rate : 0, ...approvalFields(projectId, taskId),
+        });
+        message = "Hours logged.";
+        if (ref?.id) undo = () => TimeEntries.remove(ref.id);
+      }
+    });
     clearForm();
+    if (out.queued) return showToast(QUEUED_MESSAGE);
+    showToast(message, undo ? { action: "Undo", onAction: () => undo().catch((err) => showToast("Error: " + err.message)) } : {});
   } catch (err) {
     showToast("Error: " + err.message);
   }
@@ -837,11 +846,6 @@ async function commitListEdit(el) {
   } else {
     key = "taskId";
     if (value === entry.taskId) return renderList(true);
-    // One entry per task and day.
-    if (myEntriesOn(entry.date).some((x) => x.id !== entry.id && x.taskId === value)) {
-      renderList(true);
-      return showToast("You already have hours on that task that day. Edit that entry instead.");
-    }
     message = `Moved to ${tasks.find((t) => t.id === value)?.name || "that task"}.`;
   }
   const before = {
@@ -850,8 +854,10 @@ async function commitListEdit(el) {
     declined: !!entry.declined, declineReason: entry.declineReason || null,
   };
   renderList(true);
+  if (!(await confirmReapproval(entry))) return;
   try {
     await TimeEntries.update(id, { [key]: value, ...approvalFields(entry.projectId, key === "taskId" ? value : entry.taskId) });
+    tellPm(entry);
     showToast(message, {
       action: "Undo",
       onAction: () => TimeEntries.update(id, before).catch((err) => showToast("Error: " + err.message)),

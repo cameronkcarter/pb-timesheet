@@ -146,15 +146,17 @@ function render() {
     ...myOpenExpenses.map((e) => e.projectId),
   ])].filter((id) => {
     const p = projects.find((x) => x.id === id);
-    return p && (!isInternal(p) || myItems.some((d) => d.projectId === id)
-      || myOpenExpenses.some((e) => e.projectId === id && !e.paid && !e.declined && !trackedOnly(e, projects)));
+    const owed = myOpenExpenses.some((e) => e.projectId === id && !e.paid && !e.declined && !trackedOnly(e, projects));
+    // An archived project stays only while you're still owed for an expense.
+    if (p && !isInternal(p) && p.closed) return owed;
+    return p && (!isInternal(p) || myItems.some((d) => d.projectId === id) || owed);
   });
   // Same order as everywhere else: newest projects first.
   const order = sortProjects(projects).map((p) => p.id);
   myProjectIds.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 
   if (myProjectIds.length === 0) {
-    projectSummaryCards.innerHTML = '<div class="card empty">No projects yet. Ask your PM to assign you to a task.</div>';
+    projectSummaryCards.innerHTML = '<div class="card empty">No projects yet.</div>';
     return;
   }
 
@@ -505,9 +507,9 @@ const itemEditor = createItemEditor({
   getData: () => ({ people, tasks, projects, assignments }),
   sessionPersonId: selectedPersonId,
   // Projects you're on, plus internal ones (open to all); newest first.
-  projectChoices: () => sortProjects(projects.filter((p) => isInternal(p) || (
+  projectChoices: () => sortProjects(projects.filter((p) => !p.closed && (isInternal(p) || (
     assignments.some((a) => a.projectId === p.id && a.personId === selectedPersonId)
-    || dueDates.some((d) => d.projectId === p.id && (d.personIds || []).includes(selectedPersonId))))),
+    || dueDates.some((d) => d.projectId === p.id && (d.personIds || []).includes(selectedPersonId)))))),
   canManage,
 });
 
@@ -515,9 +517,9 @@ const expenseEditor = createExpenseEditor({
   getData: () => ({ people, projects }),
   sessionPersonId: selectedPersonId,
   // Billable projects you're on, and open Pursuits.
-  projectChoices: () => sortProjects(projects.filter((p) => (isInternal(p) ? !p.closed : (
-    assignments.some((a) => a.projectId === p.id && a.personId === selectedPersonId)
-    || p.pmPersonId === selectedPersonId)))),
+  projectChoices: () => sortProjects(projects.filter((p) => !p.closed && (isInternal(p)
+    || assignments.some((a) => a.projectId === p.id && a.personId === selectedPersonId)
+    || p.pmPersonId === selectedPersonId))),
   canPickPayer: () => false,
 });
 

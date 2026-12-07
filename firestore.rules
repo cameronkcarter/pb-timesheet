@@ -166,7 +166,9 @@ service cloud.firestore {
       allow create: if isStaff()
         && request.resource.data.byPersonId == myPersonId()
         && request.resource.data.read == false
-        && (isAdmin() || isPmOf(request.resource.data.projectId));
+        && (isAdmin() || isPmOf(request.resource.data.projectId)
+          // anyone can tell a project's PM that hours need approval again
+          || request.resource.data.personId == get(/databases/$(database)/documents/projects/$(request.resource.data.projectId)).data.get("pmPersonId", null));
       allow update: if isStaff() && resource.data.personId == myPersonId()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read"]);
       allow delete: if isStaff()

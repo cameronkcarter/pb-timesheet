@@ -2,7 +2,7 @@
 // budgets and dates, its expenses budget and subconsultants. Markup lives in
 // projects.html (#projectModal). A project's details are in Setup, which also
 // adds and removes projects (removeProject below).
-import { Projects, Tasks, Assignments, TimeEntries, DueDates, Expenses } from "./db.js";
+import { Projects, Tasks, Assignments, TimeEntries, DueDates, Expenses, removeMany } from "./db.js";
 import { formatCurrency, showToast, closeOnBackdropClick, esc, alertDialog, confirmDialog } from "./util.js";
 import { sheetSyncEnabled, buildBudgets, postToSheet } from "./sheets.js";
 
@@ -14,40 +14,53 @@ export function syncBudgetsToSheet({ tasks, projects }) {
     .catch((err) => console.warn("Sheet budget sync failed:", err));
 }
 
-// Removes a project and everything that belongs to it (tasks, assignments,
-// subtasks and events, logged hours, expenses). Refuses if anything was ever
-// invoiced, since that history is part of the invoice paper trail.
+// A project with anything logged, spent or invoiced on it is archived, not
+// deleted (hasHistory): it leaves the everyday lists and keeps everything.
+// Only a project with none of that can be deleted, with its tasks,
+// assignments and subtasks, in one batched write.
+export function hasHistory(projectId, { timeEntries, expenses, invoices }) {
+  return timeEntries.some((e) => e.projectId === projectId)
+    || expenses.some((e) => e.projectId === projectId)
+    || invoices.some((i) => i.projectId === projectId);
+}
+
+export async function archiveProject(project, archive = true) {
+  if (archive && !(await confirmDialog("It leaves the Timesheet, Dashboard and project lists. Its hours, expenses and invoices are kept.",
+    { title: `Archive "${project.name}"?`, confirmText: "Archive Project" }))) return false;
+  try {
+    await Projects.update(project.id, { closed: archive });
+    showToast(archive ? `"${project.name}" archived.` : `"${project.name}" restored.`, {
+      action: "Undo",
+      onAction: () => Projects.update(project.id, { closed: !archive }).catch((err) => showToast("Error: " + err.message)),
+    });
+    return true;
+  } catch (err) {
+    showToast("Error: " + err.message);
+    return false;
+  }
+}
+
 export async function removeProject(projectId, { projects, tasks, assignments, dueDates, timeEntries, invoices, expenses }) {
   const project = projects.find((p) => p.id === projectId);
   if (!project) return false;
+  if (hasHistory(projectId, { timeEntries, expenses, invoices })) return archiveProject(project);
   const projectTasks = tasks.filter((t) => t.projectId === projectId);
   const projectAssignments = assignments.filter((a) => a.projectId === projectId);
   const projectDueDates = dueDates.filter((d) => d.projectId === projectId);
-  const projectEntries = timeEntries.filter((e) => e.projectId === projectId);
-  const projectExpenses = expenses.filter((e) => e.projectId === projectId);
-
-  if (projectEntries.some((e) => e.invoiced) || projectExpenses.some((e) => e.invoiced) ||
-    invoices.some((i) => i.projectId === projectId)) {
-    await alertDialog("Removing it would break the invoice history.", `"${project.name}" has been invoiced`);
-    return false;
-  }
-
   const counts = [
-    [projectTasks.length, "task"], [projectAssignments.length, "assignment"],
-    [projectDueDates.length, "subtask/event"], [projectEntries.length, "logged time entry"],
-    [projectExpenses.length, "expense"],
+    [projectTasks.length, "task"], [projectDueDates.length, "subtask/event"],
   ].filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}${n === 1 ? "" : "s"}`);
-  const detail = counts.length ? `This also permanently deletes its ${counts.join(", ")}.\n\n` : "";
-  if (!(await confirmDialog(`${detail}This can't be undone.`, { title: `Remove "${project.name}"?`, confirmText: "Remove Project", danger: true }))) return false;
+  const detail = counts.length ? `This also deletes its ${counts.join(" and ")}. ` : "";
+  if (!(await confirmDialog(`${detail}This can't be undone.`, { title: `Delete "${project.name}"?`, confirmText: "Delete Project", danger: true }))) return false;
 
   try {
-    for (const e of projectEntries) await TimeEntries.remove(e.id);
-    for (const e of projectExpenses) await Expenses.remove(e.id);
-    for (const d of projectDueDates) await DueDates.remove(d.id);
-    for (const a of projectAssignments) await Assignments.remove(a.id);
-    for (const t of projectTasks) await Tasks.remove(t.id);
-    await Projects.remove(projectId);
-    showToast(`"${project.name}" removed.`);
+    await removeMany([
+      ...projectDueDates.map((d) => ["dueDates", d.id]),
+      ...projectAssignments.map((a) => ["assignments", a.id]),
+      ...projectTasks.map((t) => ["tasks", t.id]),
+      ["projects", projectId],
+    ]);
+    showToast(`"${project.name}" deleted.`);
     syncBudgetsToSheet({ tasks: tasks.filter((t) => t.projectId !== projectId), projects: projects.filter((p) => p.id !== projectId) });
     return true;
   } catch (err) {

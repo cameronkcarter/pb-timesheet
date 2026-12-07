@@ -1,5 +1,5 @@
 import { People, Projects, Tasks, TimeEntries, Invoices, Expenses, Settings } from "./db.js";
-import { requireSession, wireLogout, enforceAdmin, renderNavUserName } from "./session.js";
+import { requireSession, wireLogout, enforceAdmin, renderNavUserName, IS_STAGING } from "./session.js";
 import {
   formatCurrency, showToast, fmtHrs, confirmDialog,
   lastDayOfMonth, formatShortMDY, toISODate, sortProjects, esc, projectColor, projectShortName, personHtml,
@@ -1032,10 +1032,10 @@ async function buildPdf(data) {
   doc.setTextColor(...PURPLE);
   doc.text("INVOICE", marginX, 24);
 
-  if (data.isPreview) {
+  if (data.isPreview || IS_STAGING) {
     doc.setFontSize(10);
     doc.setTextColor(200, 40, 40);
-    doc.text("PREVIEW - not yet invoiced", marginX, 31);
+    doc.text(IS_STAGING ? "STAGING TEST - not a real invoice" : "PREVIEW - not yet invoiced", marginX, 31);
   }
 
   try {
@@ -1246,7 +1246,7 @@ async function buildPdf(data) {
   }
 
   const periodKey = `${data.invoiceDate.getFullYear()}.${String(data.invoiceDate.getMonth() + 1).padStart(2, "0")}`;
-  return { doc, filename: `${data.isPreview ? "PREVIEW_" : ""}Place Builders Invoice_${data.project.name}_${periodKey}.pdf` };
+  return { doc, filename: `${IS_STAGING ? "STAGING_" : data.isPreview ? "PREVIEW_" : ""}Place Builders Invoice_${data.project.name}_${periodKey}.pdf` };
 }
 
 // Shows an invoice PDF in a popup on the page (Preview PDF, View PDF), with
@@ -1281,9 +1281,12 @@ function showPdfPreview(doc, filename, { title, note }) {
 // Preview PDF: the invoice in a popup, marked PREVIEW; nothing is saved.
 // Generate Invoice: saves it (under Sent Invoices), locks its hours and
 // expenses, and downloads the PDF.
+let generating = false; // one invoice at a time, so a double click can't make two
+
 async function generate(row, isPreview) {
   const { project, entries, exps } = row;
   if (!project || (entries.length === 0 && exps.length === 0)) return;
+  if (!isPreview && generating) return;
   const periodLabel = periodLabelFor(row.from, row.to);
   const invoiceNumber = row.number.trim() || nextInvoiceNumber();
   if (!isPreview && invoices.some((i) => i.invoiceNumber === invoiceNumber) &&
@@ -1301,6 +1304,7 @@ async function generate(row, isPreview) {
 
   const buttons = [...invoiceBody.querySelectorAll(".inv-actions button")];
   buttons.forEach((x) => { x.disabled = true; });
+  if (!isPreview) generating = true;
   try {
     const computed = computeInvoiceData(project, entries, exps);
     const invoiceDate = new Date();
@@ -1311,6 +1315,7 @@ async function generate(row, isPreview) {
   } catch (err) {
     showToast("Error: " + err.message);
   } finally {
+    if (!isPreview) generating = false;
     buttons.forEach((x) => { x.disabled = false; });
   }
 }
@@ -1320,7 +1325,11 @@ async function generate(row, isPreview) {
 async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLabel, computed }) {
   const { project, entries, exps } = row;
   try {
-    const ref = await Invoices.add({
+    const closing = [...entries, ...row.unbilled];
+    // Lock in today's rates: what was billed, and what each person is paid.
+    const billRates = Object.fromEntries(closing.map((e) => [e.id, entryRate(e)]));
+    const payRates = Object.fromEntries(closing.map((e) => [e.id, payRateOf(e, { projects, people })]));
+    const ref = await Invoices.create({
       projectId: project.id,
       projectName: project.name,
       invoiceNumber,
@@ -1342,13 +1351,7 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
       expenseTotal: computed.expenseTotal,
       total: Math.round((computed.laborTotal + computed.expenseTotal) * 100) / 100,
       sheetSynced: false,
-    });
-    const closing = [...entries, ...row.unbilled];
-    // Lock in today's rates: what was billed, and what each person is paid.
-    const billRates = Object.fromEntries(closing.map((e) => [e.id, entryRate(e)]));
-    const payRates = Object.fromEntries(closing.map((e) => [e.id, payRateOf(e, { projects, people })]));
-    if (closing.length) await TimeEntries.markInvoiced(closing.map((e) => e.id), ref.id, billRates, payRates);
-    if (exps.length) await Expenses.markInvoiced(exps.map((e) => e.id), ref.id);
+    }, { entryIds: closing.map((e) => e.id), billRates, payRates, expenseIds: exps.map((e) => e.id) });
     notifyEntries([...closing, ...exps.map((e) => ({ ...e, isExpense: true }))], { by: sessionPersonId, data: { people, projects }, verb: "invoiced" });
     delete drafts[project.id];
     openRow = `inv:${ref.id}`;

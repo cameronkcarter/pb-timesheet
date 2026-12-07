@@ -5284,3 +5284,9 @@ table.exp-table { min-width: 820px; }
 .card.picker-tinted .project-picker { background: #f6f2f8; }
 .card.picker-tinted .project-picker .chip-label { display: none; }
 .card.picker-tinted .project-picker .project-chips { margin-top: 12px; }
+
+/* Field errors (showFieldErrors in util.js) and the "Can't load" bar. */
+[aria-invalid="true"] { border-color: var(--red) !important; box-shadow: 0 0 0 1px var(--red); }
+.field-error { color: var(--red); font-size: 13px; margin-top: 4px; }
+.load-error { background: #fdecea; color: var(--red); text-align: center; padding: 8px; font-size: 14px; font-weight: 600; }
+.load-error .link-btn { color: var(--red); text-decoration: underline; font-weight: 600; margin: 0 0 0 6px; }

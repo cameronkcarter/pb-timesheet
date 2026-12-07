@@ -21,7 +21,7 @@ import {
 } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { isInternal, payRateOf, personPayRate } from "./rates.js";
-import { removeProject } from "./project-editor.js";
+import { removeProject, hasHistory } from "./project-editor.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseLabel, expenseStatus } from "./expenses.js";
 
@@ -75,7 +75,7 @@ const pursuitExpenses = (p) => expenses.filter((e) => e.projectId === p.id && !e
 const money = (n) => "$" + Math.round(n || 0).toLocaleString("en-US");
 // What hours cost at pay rate: locked once paid, else the current rate.
 const costOf = (list) => list.reduce((s, e) => s + Number(e.hours || 0)
-  * (e.paid && e.rate != null ? Number(e.rate) : personPayRate(people.find((x) => x.id === e.personId))), 0);
+  * (e.paid && e.rate != null ? Number(e.rate) : personPayRate(people.find((x) => x.id === e.personId), e.date)), 0);
 // Budget used, as a bar with "$880 left"; over budget turns red.
 const leftText = (cost, budget) => (cost > budget ? `${money(cost - budget)} over` : `${money(budget - cost)} left`);
 function budgetBarHtml(cost, budget) {
@@ -489,7 +489,8 @@ function openPursuitModal(p, { payable: pay = null } = {}) {
   pickedColor = p ? projectColor(p.id) : firstFreeColor(null);
   renderSwatches();
   $("pursuitSave").textContent = p ? "Save" : "Create Pursuit";
-  $("pursuitRemove").hidden = !p || !isAdmin();
+  // Delete only a Pursuit with nothing logged on it; others are closed.
+  $("pursuitRemove").hidden = !p || !isAdmin() || hasHistory(p.id, { timeEntries, expenses, invoices });
   modal.style.display = "flex";
   (pay ? $("pursuitPm") : $("pursuitName")).focus();
 }
