@@ -5174,7 +5174,7 @@ table.exp-table { min-width: 820px; }
 .exp-table col.c-amt { width: 84px; }
 .exp-table col.c-rcpt { width: 88px; }
 .exp-table col.c-payer { width: 120px; }
-.exp-table col.c-state { width: 92px; }
+.exp-table col.c-state { width: 104px; }
 .exp-table.has-actions col.c-state { width: 156px; }
 .exp-table col.c-edit { width: 36px; }
 .exp-table tbody tr.appr-entry td.exp-rcpt { padding-left: 12px; padding-right: 12px; }
@@ -5182,7 +5182,7 @@ table.exp-table { min-width: 820px; }
 .exp-table th.exp-state { padding-left: 6px; padding-right: 6px; }
 .exp-table .exp-state { text-align: center; }
 .exp-table td.exp-state { white-space: nowrap; }
-.exp-table td.exp-state .pay-status { display: inline-block; max-width: 100%; padding: 3px 7px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.exp-table td.exp-state .pay-status { display: inline-block; padding: 3px 7px; white-space: nowrap; vertical-align: middle; }
 .exp-status { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
 .exp-status button.appr-unapprove { margin: 0; }
 .exp-table tbody tr.appr-entry td.exp-edit { text-align: center; padding-left: 0; padding-right: 6px; }
@@ -5206,7 +5206,7 @@ table.exp-table { min-width: 820px; }
 /* Expenses: the PM's Approved pill. Hover or focus swaps it to Unapprove,
    same size, so the row doesn't move. */
 .exp-table button.exp-pill-unapprove {
-  display: inline-grid; margin: 0; padding: 3px 7px; border: 1px solid transparent;
+  display: inline-grid; margin: 0; padding: 3px 7px; border: 1px solid transparent; overflow: visible; white-space: nowrap;
   font: inherit; font-size: 11px; font-weight: 600; line-height: inherit; cursor: pointer; vertical-align: middle;
 }
 .exp-pill-unapprove > span { grid-area: 1 / 1; text-align: center; }

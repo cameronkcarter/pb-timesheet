@@ -166,8 +166,11 @@ const pill = (e) => {
     // Numbers are often the invoice date (2026-11-30, 2026-11-30-2): show 11/30.
     const m = String(inv.invoiceNumber).match(/^\d{4}-(\d{2})-(\d{2})(-\d+)?$/);
     const num = m ? `${Number(m[1])}/${Number(m[2])}${m[3] || ""}` : `#${inv.invoiceNumber}`;
-    if (label === "Invoiced") label = `Inv ${num}`;
-    else if (label === "Paid") label = `Paid ${num}`;
+    // A long custom number stays in the hover so the pill never gets cut.
+    if (num.length <= 7) {
+      if (label === "Invoiced") label = `Inv ${num}`;
+      else if (label === "Paid") label = `Paid ${num}`;
+    }
     const d = inv.date ? new Date(String(inv.date).slice(0, 10) + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
     tip = [`Invoice ${inv.invoiceNumber}`, d, status === "Invoiced" ? "" : status].filter(Boolean).join(" · ");
   }
