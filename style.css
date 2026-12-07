@@ -4985,7 +4985,8 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 .exp-edit-icon { flex: none; display: inline-flex; color: var(--text-muted); }
 .exp-edit-field:hover .exp-edit-icon { color: var(--navy); }
 .exp-edit-icon svg, .exp-lock-icon svg { width: 15px; height: 15px; display: block; }
-.exp-locked { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+/* Lines the lock up with the pencil inside the bordered field. */
+.exp-locked { display: flex; align-items: center; gap: 8px; padding: 6px 9px; }
 .exp-lock-icon { flex: none; display: inline-flex; color: var(--text-muted); }
 .appr-exp-foot { padding: 4px 20px 14px; }
 
@@ -5062,10 +5063,69 @@ a.stat-link:hover { color: var(--navy); }
 .exp-rcpt-btn:hover { background: #f3e9f6; border-color: #ddc8e7; }
 .exp-rcpt-btn svg { display: block; }
 .exp-rcpt-warn { display: inline-flex; color: #8a4f10; vertical-align: middle; }
-.exp-rcpt-add { font-size: 13px; }
 .exp-head-actions { display: flex; align-items: center; gap: 8px; }
 .exp-head-actions button { margin: 0; }
 /* Download receipts */
 .rcpt-dl-label { margin: 0 0 5px; font-size: 12px; font-weight: 600; }
 .rcpt-dl-range { margin-top: 14px; }
 .rcpt-dl-range[hidden] { display: none; }
+
+/* ---------- Expenses tab tables ---------- */
+/* Fixed columns, Description takes the rest. A shaded header, light
+   banding instead of lines between rows, and a shaded Total row. */
+table.exp-table { min-width: 860px; }
+.exp-table col.c-date { width: 104px; }
+.exp-table col.c-who { width: 132px; }
+.exp-table col.c-amt { width: 96px; }
+.exp-table col.c-rcpt { width: 84px; }
+.exp-table col.c-payer { width: 140px; }
+.exp-table col.c-state { width: 112px; }
+.exp-table.has-actions col.c-state { width: 236px; }
+.exp-table thead th {
+  background: #f4eff6;
+  color: #5b4b63;
+  padding: 9px 10px;
+  border-bottom: 2px solid #d9cce0;
+}
+.exp-table tbody tr.appr-entry td {
+  background: #fff;
+  border-bottom: none;
+  padding: 10px;
+  vertical-align: middle;
+}
+.exp-table tbody tr.appr-entry:nth-child(even) td { background: #faf7fb; }
+.exp-table tbody tr.appr-entry:hover td { background: #f3ecf6; }
+.exp-table th:first-child,
+.exp-table tr.appr-entry td:first-child,
+.exp-table tr.exp-total-row td:first-child { padding-left: 20px; }
+.exp-table th:last-child,
+.exp-table tr.appr-entry td:last-child,
+.exp-table tr.exp-total-row td:last-child { padding-right: 20px; }
+.exp-table td.appr-who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exp-table td.num { font-variant-numeric: tabular-nums; }
+.exp-table tr.exp-total-row td {
+  font-weight: 700;
+  padding: 10px;
+  background: #f4eff6;
+  border-top: 2px solid #d9cce0;
+  border-bottom: none;
+}
+/* Description: category on its own line, the text under it. */
+.exp-cat-line { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--civic-purple); }
+.exp-cat-icon { display: inline-flex; flex: none; }
+.exp-cat-icon svg { width: 14px; height: 14px; display: block; }
+.exp-desc-line { display: block; margin-top: 2px; font-size: 13px; color: var(--text); line-height: 1.35; }
+.exp-edit-text { display: block; }
+.exp-locked > span:last-child { min-width: 0; }
+/* Missing receipt: the warning is the Add button. */
+.exp-table button.exp-rcpt-missing {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin: 0; padding: 3px 8px;
+  border: 1px solid #f3d3a6; border-radius: 6px;
+  background: #fdf0de; color: #8a4f10;
+  font: inherit; font-size: 12px; font-weight: 600;
+  cursor: pointer;
+}
+.exp-table button.exp-rcpt-missing:hover { border-color: #c98a3c; }
+.exp-table button.exp-rcpt-missing:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.exp-rcpt-missing svg { width: 14px; height: 14px; display: block; }

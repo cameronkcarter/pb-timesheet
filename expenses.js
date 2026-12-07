@@ -128,7 +128,7 @@ export const ICONS = {
 };
 
 // A category's icon, from its name; categories added in Staff get a receipt.
-function categoryIcon(name) {
+export function categoryIcon(name) {
   const n = String(name || "").toLowerCase();
   if (/mile|car|drive|gas|fuel/.test(n)) return ICONS.car;
   if (/transit|bus|train|fare|parking|flight|air|taxi|uber|lyft/.test(n)) return ICONS.bus;

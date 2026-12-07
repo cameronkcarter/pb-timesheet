@@ -16,7 +16,7 @@ import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./d
 import { esc, formatCurrency, showToast, sortProjects, entryDate } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
-import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, ICONS } from "./expenses.js";
+import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, ICONS } from "./expenses.js";
 import { openReceiptsDialog } from "./receipts-pdf.js";
 import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, openReceipt, ReceiptError } from "./receipts.js";
 import { isInternal } from "./rates.js";
@@ -185,13 +185,16 @@ function actionsHtml(e) {
 
 function descHtml(e) {
   const project = projectOf(e.projectId);
+  // Category (with its icon) on its own line, the description under it.
   const what = e.kind === "sub"
     ? `<span class="exp-sub-tag">Sub</span> ${esc((project?.subconsultants || []).find((s) => s.id === e.subId)?.name || "Subconsultant")}`
     : esc(e.category || "Expense");
-  const text = `<span class="appr-exp-cat">${what}</span>${e.description ? ` · ${esc(e.description)}` : ""}`;
+  const icon = e.kind === "sub" ? ICONS.sub : categoryIcon(e.category);
+  const text = `<span class="exp-cat-line"><span class="exp-cat-icon">${icon}</span>${what}</span>`
+    + (e.description ? `<span class="exp-desc-line">${esc(e.description)}</span>` : "");
   const reason = e.declined && e.declineReason ? `<div class="exp-reason">“${esc(e.declineReason)}”</div>` : "";
   if (canEdit(e)) {
-    return `<button type="button" class="exp-edit-field" data-action="edit" data-id="${e.id}"><span class="exp-edit-text">${text}</span><span class="exp-edit-icon">${ICONS.pencil}</span><span class="sr-only">Edit</span></button>${reason}`;
+    return `<button type="button" class="exp-edit-field" data-action="edit" data-id="${e.id}"><span class="exp-edit-icon">${ICONS.pencil}</span><span class="exp-edit-text">${text}</span><span class="sr-only">Edit</span></button>${reason}`;
   }
   // Locked once it's on an invoice (or paid).
   const locked = e.invoiced || e.reimbursed || e.paid || stageOf(e) === "paid";
@@ -207,8 +210,11 @@ function receiptCell(e) {
     return `<td class="exp-rcpt"><span class="exp-rcpt-na">N/A</span></td>`;
   }
   if (!missingReceipt(e)) return `<td class="exp-rcpt"></td>`;
-  const add = canAddReceipt(e) ? ` <button type="button" class="link-btn exp-rcpt-add" data-action="add-receipt" data-id="${e.id}">Add receipt</button>` : "";
-  return `<td class="exp-rcpt"><span class="exp-rcpt-warn" title="Missing receipt">${ICONS.warn}<span class="sr-only">Missing receipt</span></span>${add}</td>`;
+  // Missing: the warning is the button to add one, for those who can.
+  if (canAddReceipt(e)) {
+    return `<td class="exp-rcpt"><button type="button" class="exp-rcpt-missing" data-action="add-receipt" data-id="${e.id}" title="Missing receipt: add one">${ICONS.warn}<span>Add</span></button></td>`;
+  }
+  return `<td class="exp-rcpt"><span class="exp-rcpt-warn" title="Missing receipt">${ICONS.warn}<span class="sr-only">Missing receipt</span></span></td>`;
 }
 
 function rowHtml(e) {
@@ -233,9 +239,11 @@ function rowHtml(e) {
 const colCount = () => 6 + (receiptsEnabled ? 1 : 0);
 
 // One table, with a total row (declined ones don't count).
-function tableHtml(list, opts = {}) {
+function tableHtml(list) {
   const counted = list.filter((e) => !e.declined);
-  return `<div class="pay-scroll"><table class="appr-table appr-exp-table exp-table">
+  // Room for Decline / Approve only where a row has them.
+  const actions = list.some((e) => declining === e.id || actionsHtml(e));
+  return `<div class="pay-scroll"><table class="appr-table appr-exp-table exp-table${actions ? " has-actions" : ""}">
     <colgroup><col class="c-date" /><col class="c-who" /><col class="c-amt" />${receiptsEnabled ? '<col class="c-rcpt" />' : ""}<col class="c-payer" /><col /><col class="c-state" /></colgroup>
     <thead><tr><th>Date</th><th>Person</th><th class="num">Amount</th>${receiptsEnabled ? "<th>Receipt</th>" : ""}<th>Paid by</th><th>Description</th><th class="num">Status</th></tr></thead>
     <tbody>${list.map(rowHtml).join("")}</tbody>
