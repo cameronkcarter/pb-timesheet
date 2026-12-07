@@ -10,6 +10,7 @@
 // own sheet.
 import { esc, closeOnBackdropClick, projectShortName } from "./util.js";
 import { loadPdfLib, getReceiptBlob } from "./receipts.js";
+import { categoryInfo } from "./expenses.js";
 
 const LETTER = [612, 792];   // points
 const MARGIN = 36;
@@ -47,7 +48,9 @@ export async function buildReceiptsPdf({ title, expenses, perPage = 2 }) {
   const items = [];
   for (const e of expenses) {
     let src = null;
-    let status = e.receipt ? "" : "No receipt";
+    // Mileage and the like need no receipt, so aren't flagged.
+    const needs = !categoryInfo(e.category) || categoryInfo(e.category).receipt;
+    let status = e.receipt || !needs ? "" : "No receipt";
     if (e.receipt) {
       try {
         const bytes = new Uint8Array(await (await getReceiptBlob(e.receipt.path)).arrayBuffer());
@@ -79,8 +82,16 @@ export async function buildReceiptsPdf({ title, expenses, perPage = 2 }) {
   };
   newListPage(true);
   let total = 0;
+  let group = null;
   for (const { e, status } of items) {
     if (y < MARGIN + 40) newListPage(false);
+    // Several invoices in one file: a heading over each one's expenses.
+    if (e.groupLabel && e.groupLabel !== group) {
+      group = e.groupLabel;
+      if (y < MARGIN + 60) newListPage(false);
+      page.drawText(fit(group, bold, 10, LETTER[0] - 2 * MARGIN), { x: cols[0], y: y - 2, size: 10, font: bold, color: rgb(0.38, 0.19, 0.42) });
+      y -= 20;
+    }
     total += Number(e.amount) || 0;
     const what = [e.category || "Expense", e.description].filter(Boolean).join(" - ");
     const amt = money(e.amount);
@@ -165,48 +176,86 @@ export function downloadBlob(blob, fileName) {
 }
 
 // The expenses that go in: project expenses (not subs, not declined), oldest
-// first. which: { invoiceId } | { notInvoiced: true } | { from, to }.
-export function pickExpenses(all, projectId, which) {
+// first. which: { invoiceId } | { notInvoiced: true } | { otherInvoiced: true }
+// | { from, to }.
+export function pickExpenses(all, projectId, which, invoiceIds = null) {
   return all.filter((e) => e.projectId === projectId && e.kind !== "sub" && !e.declined)
     .filter((e) => (which.invoiceId ? e.invoiceId === which.invoiceId
       : which.notInvoiced ? !e.invoiced
-        : (!which.from || e.date >= which.from) && (!which.to || e.date <= which.to)))
+        : which.otherInvoiced ? e.invoiced && !invoiceIds?.has(e.invoiceId)
+          : (!which.from || e.date >= which.from) && (!which.to || e.date <= which.to)))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 const invoiceLabel = (inv) => `Invoice ${inv.invoiceNumber || ""}`.trim();
+const invoiceDate = (inv) => (inv.date ? shortDate(String(inv.date).slice(0, 10)) : "");
 
-// Builds and downloads; returns a message for a toast.
-export async function downloadReceipts({ project, invoice = null, which, expenses, people, perPage = 2 }) {
+// The download groups for a project: each of its invoices that has expenses
+// (oldest first, after any invoiced expenses whose invoice is gone), then
+// the ones not invoiced yet. Each: { key, label, date, list, receipts, total }.
+export function receiptGroups(project, invoices, expenses) {
+  const mine = invoices.filter((i) => i.projectId === project.id && !i.void)
+    .sort((a, b) => ((a.date || "") < (b.date || "") ? -1 : (a.date || "") > (b.date || "") ? 1 : 0));
+  const ids = new Set(mine.map((i) => i.id));
+  const make = (key, label, date, list) => ({
+    key, label, date, list,
+    receipts: list.filter((e) => e.receipt).length,
+    // Receipts expected: mileage and the like need none.
+    needed: list.filter((e) => e.receipt || !categoryInfo(e.category) || categoryInfo(e.category).receipt).length,
+    total: list.reduce((t, e) => t + (Number(e.amount) || 0), 0),
+  });
+  const groups = [make("other", "Earlier invoices", "", pickExpenses(expenses, project.id, { otherInvoiced: true }, ids)),
+    ...mine.map((inv) => make(`inv:${inv.id}`, invoiceLabel(inv), invoiceDate(inv), pickExpenses(expenses, project.id, { invoiceId: inv.id })))];
+  groups.push(make("open", "Not invoiced", "", pickExpenses(expenses, project.id, { notInvoiced: true })));
+  return groups.filter((g) => g.list.length);
+}
+
+// Builds and downloads; returns a message for a toast. Either one invoice
+// (the Invoices tab), which (a pickExpenses filter), or groups (from
+// receiptGroups, downloaded together in that order).
+export async function downloadReceipts({ project, invoice = null, which = null, groups = null, expenses, people, perPage = 2 }) {
   const nameOf = (id) => people.find((p) => p.id === id)?.name || "";
-  const list = pickExpenses(expenses, project.id, invoice ? { invoiceId: invoice.id } : which)
-    .map((e) => ({ ...e, personName: e.personId ? nameOf(e.personId) : "Company" }));
+  let list;
+  let what;
+  if (groups) {
+    const many = groups.length > 1;
+    list = groups.flatMap((g) => g.list.map((e) => ({ ...e, groupLabel: many ? [g.label, g.date].filter(Boolean).join(" - ") : "" })));
+    what = !many ? groups[0]?.label : groups.length <= 3 ? groups.map((g) => g.label.replace(/^Invoice /, "")).join(", ") : `${groups.length} groups`;
+    if (many && groups.length <= 3 && groups.some((g) => g.key.startsWith("inv:"))) what = `Invoices ${what}`;
+  } else {
+    list = pickExpenses(expenses, project.id, invoice ? { invoiceId: invoice.id } : which);
+    what = invoice ? invoiceLabel(invoice)
+      : which.notInvoiced ? "Not invoiced"
+        : [which.from, which.to].filter(Boolean).join(" to ") || "All";
+  }
+  list = list.map((e) => ({ ...e, personName: e.personId ? nameOf(e.personId) : "Company" }));
   if (!list.length) return { ok: false, message: "No expenses in that set." };
-  const what = invoice ? invoiceLabel(invoice)
-    : which.notInvoiced ? "Not invoiced"
-      : [which.from, which.to].filter(Boolean).join(" to ") || "All";
   const { blob, missing } = await buildReceiptsPdf({ title: `${project.name} - Receipts - ${what}`, expenses: list, perPage });
   downloadBlob(blob, `${projectShortName(project)} - Receipts - ${what}.pdf`);
   return { ok: true, message: missing ? `Downloaded. ${missing} without a receipt ${missing === 1 ? "is" : "are"} listed on the first page.` : "Downloaded." };
 }
 
 // ---------- The dialog (Expenses tab) ----------
+// A table of the project's invoices (and Not invoiced), each with its
+// expense count, receipts and total. Tick one or more to download together.
 const MARKUP = `
 <div id="rcptDlModal" class="modal-overlay" style="display:none;">
-  <div class="modal sheet-modal sheet-small" role="dialog" aria-modal="true" aria-labelledby="rcptDlTitle">
+  <div class="modal sheet-modal rcpt-dl-modal" role="dialog" aria-modal="true" aria-labelledby="rcptDlTitle">
     <div class="sheet-head">
       <div><h2 id="rcptDlTitle">Download receipts</h2><div class="sheet-sub" id="rcptDlProject"></div></div>
       <button type="button" class="icon-btn sheet-close" id="rcptDlClose" aria-label="Close">&times;</button>
     </div>
     <div class="sheet-body">
-      <div class="field" style="margin-top:0;">
-        <label for="rcptDlWhich">Which expenses</label>
-        <select id="rcptDlWhich"></select>
-      </div>
-      <div class="field-grid rcpt-dl-range" id="rcptDlRange" hidden>
-        <div class="field"><label for="rcptDlFrom">From</label><input type="date" id="rcptDlFrom" /></div>
-        <div class="field"><label for="rcptDlTo">To</label><input type="date" id="rcptDlTo" /></div>
-      </div>
+      <table class="rcpt-dl-table">
+        <thead><tr>
+          <th class="rcpt-dl-check"><input type="checkbox" id="rcptDlAll" aria-label="Select all" /></th>
+          <th>Invoice</th><th>Date</th><th class="num">Expenses</th><th class="num">Receipts</th><th class="num">Total</th>
+        </tr></thead>
+        <tbody id="rcptDlRows"></tbody>
+        <tfoot><tr class="rcpt-dl-sum">
+          <td></td><td colspan="2" id="rcptDlSumLabel"></td><td class="num" id="rcptDlSumCount"></td><td class="num" id="rcptDlSumRcpt"></td><td class="num" id="rcptDlSumTotal"></td>
+        </tr></tfoot>
+      </table>
       <div class="field">
         <div class="rcpt-dl-label" id="rcptDlLayoutLabel">Layout</div>
         <div class="segmented" role="radiogroup" aria-labelledby="rcptDlLayoutLabel" id="rcptDlLayout">
@@ -223,19 +272,55 @@ const MARKUP = `
   </div>
 </div>`;
 
+// "4", or "3 of 4" in amber when some are missing.
+const receiptsText = (g) => (g.receipts >= g.needed ? String(g.receipts)
+  : `<span class="rcpt-dl-missing" title="${g.needed - g.receipts} missing">${g.receipts} of ${g.needed}</span>`);
+
 let dlg = null;
 export function openReceiptsDialog({ project, invoices, expenses, people, onDone }) {
   if (!dlg) {
     document.body.insertAdjacentHTML("beforeend", MARKUP);
     const $ = (id) => document.getElementById(id);
-    dlg = { $, modal: $("rcptDlModal"), per: 2, ctx: null, opener: null };
+    dlg = { $, modal: $("rcptDlModal"), per: 2, ctx: null, opener: null, groups: [] };
     const close = () => { dlg.modal.style.display = "none"; dlg.opener?.focus?.(); };
     dlg.close = close;
     $("rcptDlClose").addEventListener("click", close);
     $("rcptDlCancel").addEventListener("click", close);
     closeOnBackdropClick(dlg.modal, close);
     dlg.modal.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
-    $("rcptDlWhich").addEventListener("change", () => { $("rcptDlRange").hidden = $("rcptDlWhich").value !== "range"; });
+    const boxFor = (key) => [...$("rcptDlRows").querySelectorAll("input[data-key]")].find((b) => b.dataset.key === key);
+    dlg.boxFor = boxFor;
+    const picked = () => dlg.groups.filter((g) => boxFor(g.key)?.checked);
+    // The footer row sums what's ticked.
+    const sum = () => {
+      const sel = picked();
+      const boxes = [...$("rcptDlRows").querySelectorAll("input[type=checkbox]")];
+      $("rcptDlRows").querySelectorAll("tr").forEach((tr) => tr.classList.toggle("on", !!tr.querySelector("input")?.checked));
+      const all = $("rcptDlAll");
+      all.checked = sel.length > 0 && sel.length === boxes.length;
+      all.indeterminate = sel.length > 0 && sel.length < boxes.length;
+      const n = sel.reduce((t, g) => t + g.list.length, 0);
+      const r = sel.reduce((t, g) => t + g.receipts, 0);
+      $("rcptDlSumLabel").textContent = sel.length ? `${sel.length} selected` : "None selected";
+      $("rcptDlSumCount").textContent = sel.length ? n : "";
+      $("rcptDlSumRcpt").innerHTML = sel.length ? receiptsText({ receipts: r, needed: sel.reduce((t, g) => t + g.needed, 0) }) : "";
+      $("rcptDlSumTotal").textContent = sel.length ? money(sel.reduce((t, g) => t + g.total, 0)) : "";
+      $("rcptDlGo").disabled = !sel.length;
+      $("rcptDlError").hidden = true;
+    };
+    dlg.sum = sum;
+    $("rcptDlRows").addEventListener("change", sum);
+    // Clicking anywhere on a row ticks it.
+    $("rcptDlRows").addEventListener("click", (e) => {
+      if (e.target.closest("input, label")) return;
+      const box = e.target.closest("tr")?.querySelector("input");
+      if (box) { box.checked = !box.checked; sum(); }
+    });
+    $("rcptDlAll").addEventListener("change", () => {
+      const on = $("rcptDlAll").checked;
+      $("rcptDlRows").querySelectorAll("input[type=checkbox]").forEach((b) => { b.checked = on; });
+      sum();
+    });
     const layout = $("rcptDlLayout");
     const setPer = (n) => {
       dlg.per = n;
@@ -255,22 +340,16 @@ export function openReceiptsDialog({ project, invoices, expenses, people, onDone
       layout.querySelector(`[data-per="${dlg.per}"]`).focus();
     });
     $("rcptDlGo").addEventListener("click", async () => {
-      const { project: p, expenses: all, people: ppl, invoices: invs, onDone: done } = dlg.ctx;
-      const v = $("rcptDlWhich").value;
+      const { project: p, expenses: all, people: ppl, onDone: done } = dlg.ctx;
+      const groups = picked();
       const err = $("rcptDlError");
       err.hidden = true;
-      const which = v === "open" ? { notInvoiced: true } : v === "range" ? { from: $("rcptDlFrom").value, to: $("rcptDlTo").value } : {};
-      if (v === "range" && which.from && which.to && which.from > which.to) {
-        err.textContent = "The From date is after the To date.";
-        err.hidden = false;
-        return;
-      }
-      const invoice = v.startsWith("inv:") ? invs.find((i) => i.id === v.slice(4)) : null;
+      if (!groups.length) return;
       const go = $("rcptDlGo");
       go.disabled = true;
       go.textContent = "Building…";
       try {
-        const res = await downloadReceipts({ project: p, invoice, which, expenses: all, people: ppl, perPage: dlg.per });
+        const res = await downloadReceipts({ project: p, groups, expenses: all, people: ppl, perPage: dlg.per });
         if (!res.ok) { err.textContent = res.message; err.hidden = false; return; }
         close();
         done?.(res.message);
@@ -288,13 +367,27 @@ export function openReceiptsDialog({ project, invoices, expenses, people, onDone
   dlg.ctx = { project, invoices, expenses, people, onDone };
   dlg.opener = document.activeElement;
   $("rcptDlProject").textContent = project.name;
-  const mine = invoices.filter((i) => i.projectId === project.id && !i.void)
-    .sort((a, b) => ((a.date || "") < (b.date || "") ? 1 : -1));
-  $("rcptDlWhich").innerHTML = mine.map((i) => `<option value="inv:${esc(i.id)}">${esc(invoiceLabel(i))}${i.date ? ` · ${esc(shortDate(String(i.date).slice(0, 10)))}` : ""}</option>`).join("")
-    + '<option value="open">Not invoiced yet</option><option value="range">Date range</option>';
-  $("rcptDlRange").hidden = $("rcptDlWhich").value !== "range";
-  $("rcptDlError").hidden = true;
+  // Newest first in the table; downloaded oldest first.
+  dlg.groups = receiptGroups(project, invoices, expenses);
+  const shown = [...dlg.groups].reverse();
+  const open = shown.findIndex((g) => g.key === "open");
+  if (open > 0) shown.unshift(...shown.splice(open, 1));
+  $("rcptDlRows").innerHTML = shown.length ? shown.map((g, i) => {
+    const id = `rcptDlRow${i}`;
+    return `<tr>
+      <td class="rcpt-dl-check"><input type="checkbox" id="${id}" data-key="${esc(g.key)}" /></td>
+      <td><label for="${id}">${esc(g.label)}</label></td>
+      <td>${esc(g.date)}</td>
+      <td class="num">${g.list.length}</td>
+      <td class="num">${receiptsText(g)}</td>
+      <td class="num">${money(g.total)}</td>
+    </tr>`;
+  }).join("") : '<tr><td colspan="6" class="rcpt-dl-empty">No expenses on this project yet.</td></tr>';
+  // Start with the newest invoice ticked (or Not invoiced, if that's all).
+  const first = shown.find((g) => g.key !== "open") || shown[0];
+  if (first) dlg.boxFor(first.key).checked = true;
+  dlg.sum();
   dlg.setPer(2);
   dlg.modal.style.display = "flex";
-  $("rcptDlWhich").focus();
+  ($("rcptDlRows").querySelector("input") || $("rcptDlCancel")).focus();
 }

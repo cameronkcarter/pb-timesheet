@@ -158,7 +158,19 @@ const pill = (e) => {
   let label = { "Pending approval": "Waiting", "Staff paid": "Paid", "Not paid back": "Tracked" }[status] || (/^Paid /.test(status) ? "Paid" : status);
   let c = cls;
   if (label === "Client paid" && stageOf(e) === "paid") { label = "Paid"; c = "paid"; }
-  return `<span class="pay-status ${c}">${esc(label)}</span>`;
+  // On an invoice: the pill names it (Inv #12, Paid #12); hover for the date.
+  const inv = e.invoiceId && invoices.find((i) => i.id === e.invoiceId);
+  let tip = "";
+  if (inv && inv.invoiceNumber && e.kind !== "sub") {
+    // Numbers are often the invoice date (2026-11-30, 2026-11-30-2): show 11/30.
+    const m = String(inv.invoiceNumber).match(/^\d{4}-(\d{2})-(\d{2})(-\d+)?$/);
+    const num = m ? `${Number(m[1])}/${Number(m[2])}${m[3] || ""}` : `#${inv.invoiceNumber}`;
+    if (label === "Invoiced") label = `Inv ${num}`;
+    else if (label === "Paid") label = `Paid ${num}`;
+    const d = inv.date ? new Date(String(inv.date).slice(0, 10) + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+    tip = [`Invoice ${inv.invoiceNumber}`, d, status === "Invoiced" ? "" : status].filter(Boolean).join(" · ");
+  }
+  return `<span class="pay-status ${c}"${tip ? ` title="${esc(tip)}"` : ""}>${esc(label)}</span>`;
 };
 
 function payerHtml(e) {

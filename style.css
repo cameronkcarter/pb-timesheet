@@ -5044,8 +5044,26 @@ a.stat-link:hover { color: var(--navy); }
 .exp-head-actions button { margin: 0; }
 /* Download receipts */
 .rcpt-dl-label { margin: 0 0 5px; font-size: 12px; font-weight: 600; }
-.rcpt-dl-range { margin-top: 14px; }
-.rcpt-dl-range[hidden] { display: none; }
+.modal.sheet-modal.rcpt-dl-modal { max-width: 600px; }
+/* The groups to pick: tick one or more; the footer sums what's ticked. */
+.rcpt-dl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rcpt-dl-table th {
+  text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.4px;
+  text-transform: uppercase; color: var(--text-muted);
+  padding: 6px 10px; border-bottom: 1px solid #a99fb3;
+}
+.rcpt-dl-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.rcpt-dl-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rcpt-dl-table th.rcpt-dl-check, .rcpt-dl-table td.rcpt-dl-check { width: 20px; padding-right: 0; }
+.rcpt-dl-table input[type=checkbox] { margin: 0; width: 16px; height: 16px; vertical-align: middle; cursor: pointer; }
+.rcpt-dl-table tbody tr { cursor: pointer; }
+.rcpt-dl-table tbody tr:hover td { background: #faf7fc; }
+.rcpt-dl-table tbody tr.on td { background: #f3e9f6; }
+.rcpt-dl-table tbody label { font-weight: 600; cursor: pointer; }
+.rcpt-dl-table tfoot td { font-weight: 700; background: #faf8fb; border-top: 2px solid #cfc4d6; border-bottom: none; }
+.rcpt-dl-missing { color: #8a4f10; font-weight: 600; }
+.rcpt-dl-empty { color: var(--text-muted); text-align: center; }
+.rcpt-dl-modal .field { margin-top: 16px; }
 
 /* ---------- Expenses tab tables ---------- */
 /* Panels and tables match Projects and Invoices: the project tag beside
@@ -5102,13 +5120,13 @@ table.exp-table { min-width: 820px; }
 /* Edit (pencil) or locked, at the end of each row beside the status. */
 .exp-table button.exp-row-edit {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; padding: 0; margin: 0;
+  width: 28px; height: 28px; padding: 0; margin: 0;
   border: 1px solid #b9a8c4; border-radius: 6px;
   background: #fff; color: var(--navy); cursor: pointer;
 }
 .exp-table button.exp-row-edit:hover { border-color: var(--navy); background: #f3e9f6; }
 .exp-table button.exp-row-edit:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.exp-row-lock { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; color: var(--text-muted); }
+.exp-row-lock { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--text-muted); }
 .exp-row-edit svg, .exp-row-lock svg { width: 16px; height: 16px; display: block; }
 .exp-table col.c-state { width: 150px; }
 .exp-table.has-actions col.c-state { width: 270px; }
@@ -5143,18 +5161,22 @@ table.exp-table { min-width: 820px; }
    centered under its header; the pencil or lock has its own narrow column
    at the end. */
 .exp-table col.c-date { width: 96px; }
-.exp-table col.c-who { width: 160px; }
+.exp-table col.c-who { width: 156px; }
 .exp-table col.c-amt { width: 84px; }
-.exp-table col.c-rcpt { width: 76px; }
+.exp-table col.c-rcpt { width: 88px; }
 .exp-table col.c-payer { width: 120px; }
-.exp-table col.c-state { width: 100px; }
+.exp-table col.c-state { width: 92px; }
 .exp-table.has-actions col.c-state { width: 156px; }
-.exp-table col.c-edit { width: 46px; }
+.exp-table col.c-edit { width: 36px; }
+.exp-table tbody tr.appr-entry td.exp-rcpt { padding-left: 12px; padding-right: 12px; }
+.exp-table tbody tr.appr-entry td.exp-state { padding-left: 6px; padding-right: 6px; }
+.exp-table th.exp-state { padding-left: 6px; padding-right: 6px; }
 .exp-table .exp-state { text-align: center; }
 .exp-table td.exp-state { white-space: nowrap; }
+.exp-table td.exp-state .pay-status { display: inline-block; max-width: 100%; padding: 3px 7px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .exp-status { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
 .exp-status button.appr-unapprove { margin: 0; }
-.exp-table td.exp-edit { text-align: center; padding-left: 4px; padding-right: 8px; }
+.exp-table tbody tr.appr-entry td.exp-edit { text-align: center; padding-left: 0; padding-right: 6px; }
 .exp-table th.exp-edit { padding: 0; }
 .exp-table td.exp-state .appr-btns { justify-content: center; }
 .exp-table tr.appr-entry.editing td.exp-state .appr-btns { justify-content: flex-end; }
