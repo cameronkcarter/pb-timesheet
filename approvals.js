@@ -243,21 +243,14 @@ export function createApprovals({ getData, sessionPersonId }) {
     const rows = g.rows.map((r) => {
       const open = !fold.has(r.key);
       const over = !byTask() && r.entries.some((e) => isOver(e.personId, e.taskId));
-      const unbilled = sumHours(r.entries.filter((e) => !isBillable(e)));
-      const people = byTask() ? new Set(r.entries.map((e) => e.personId)).size : 0;
       const rates = [...new Set(r.entries.filter((e) => isBillable(e)).map(rateOf).filter((x) => x != null))];
-      const detail = [
-        `${r.entries.length} ${r.entries.length === 1 ? "entry" : "entries"}`,
-        people > 1 ? `${people} people` : "",
-        unbilled ? `${fmtHrs(unbilled)} hrs no charge` : "",
-      ].filter(Boolean).join(" · ");
       const who = byTask() ? `<span class="appr-task-head">${esc(r.name)}</span>`
         : whoHtml(r.id, r.name, money() ? (rates.length === 1 ? `${formatCurrency(rates[0])}/hr` : rates.length > 1 ? "Rates vary" : "") : "");
       return `<tr class="appr-row ${open ? "open" : ""} ${r.closed ? "appr-closed" : ""}" data-key="${esc(r.key)}" title="${open ? "Hide" : "Show"} entries">
           <td colspan="2" class="appr-who"><span class="chev ${open ? "up" : ""}" aria-hidden="true">&#9662;</span>${who}${r.closed ? ' <span class="pill">Closed</span>' : ""}</td>
           <td class="num ${over ? "appr-over" : ""}" ${over ? 'title="More than their assigned hours on a task (or none were assigned)"' : ""}>${fmtHrs(r.hours)}</td>
           ${billedCell(billedSum(r.entries))}
-          <td class="appr-muted">${detail}</td>
+          <td></td>
           ${hasActions() ? `<td class="num appr-actions">${view === "pending" && manages(g.projectId) ? `<button type="button" class="small btn-approve-project" data-action="approve-person" data-key="${esc(r.key)}">Approve all (${r.entries.length})</button>` : ""}</td>` : ""}
         </tr>
         ${open ? rowEntries(r).map(entryRowHtml).join("") : ""}`;
