@@ -4223,7 +4223,7 @@ h3 { font-size: 15px; margin: 0 0 8px; }
 
 /* ---------- Nav: Approvals and the admin tabs in a tinted group ---------- */
 /* Groups: Dashboard, Timesheet, Expenses | Projects, Pursuits, then the
-   manage tabs on the right beside your name. */
+   manage tabs. Your name and the bell sit at the right. */
 nav .nav-sep {
   width: 1px;
   height: 20px;
@@ -4235,7 +4235,7 @@ nav .nav-manage {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-right: 8px;
+  margin-left: 12px;
   padding: 3px;
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.08);
@@ -4246,7 +4246,7 @@ nav .nav-manage a { padding: 5px 11px; }
   nav a { padding: 8px 10px; }
 }
 @media (max-width: 700px) {
-  nav .nav-manage { flex-wrap: wrap; }
+  nav .nav-manage { margin-left: 0; flex-wrap: wrap; }
 }
 
 /* ---------- Project picker (Projects, Setup) ---------- */
@@ -5038,3 +5038,38 @@ a.exp-open-link { display: inline-block; margin: 4px 0 0 16px; padding: 4px 0; f
 a.exp-open-link:hover { text-decoration: underline; }
 a.stat-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 a.stat-link:hover { color: var(--navy); }
+
+/* ---------- Receipts ---------- */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+/* In the expense popup: the file, Open, Replace and Remove. Drop a file on
+   the popup to add one. */
+.exp-receipt-box {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.exp-receipt-box[hidden] { display: none !important; }
+.exp-receipt-box.warn { background: #fdf0de; border-color: #f3d3a6; }
+.exp-receipt-box.drop { border-color: var(--navy); background: #f3e9f6; }
+.exp-receipt-box svg { flex: none; display: block; }
+.exp-receipt-icon { color: var(--text-muted); display: inline-flex; }
+.exp-receipt-warn { color: #8a4f10; display: inline-flex; }
+.exp-receipt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exp-receipt-box .link-btn { margin: 0; }
+/* On the Expenses tab: the Receipt column. */
+.exp-table td.exp-rcpt { white-space: nowrap; }
+.exp-rcpt-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; padding: 0;
+  border: 1px solid transparent; border-radius: 6px;
+  background: none; color: var(--navy); cursor: pointer;
+}
+.exp-rcpt-btn:hover { background: #f3e9f6; border-color: #ddc8e7; }
+.exp-rcpt-btn svg { display: block; }
+.exp-rcpt-warn { display: inline-flex; color: #8a4f10; vertical-align: middle; }
+.exp-rcpt-add { font-size: 13px; }
