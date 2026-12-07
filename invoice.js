@@ -600,7 +600,7 @@ const num = (html) => `<td class="num">${html}</td>`;
 function projectCell(row, extra = "") {
   const name = row.project ? row.project.name : (row.inv && row.inv.projectName) || "Project";
   const short = row.project ? projectShortName(row.project) : name;
-  return `<td class="proj" title="${esc(name)}"><span class="pay-dot" style="--c:${row.project ? projectColor(row.project.id) : "#c9c2cf"};"></span>${esc(short)}${extra}</td>`;
+  return `<td class="proj" title="${esc(name)}"><span class="pay-dot" style="--c:${row.project ? projectColor(row.project.id) : "var(--grey-light)"};"></span>${esc(short)}${extra}</td>`;
 }
 // Total row from [{ hours, amount, pay }]; Hours/Staff Pay left blank when
 // none of the rows have them.

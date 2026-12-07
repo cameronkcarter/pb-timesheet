@@ -267,7 +267,7 @@ function renderSheetRow() {
   const state = st.staging ? "Off on staging"
     : st.syncing ? "Syncing…"
       : st.error ? `<span style="color:var(--red);" title="${esc(st.error)}">Last sync failed</span>`
-        : st.unsynced ? `<span style="color:#9a5a16; font-weight:600;">${st.unsynced} invoice${st.unsynced === 1 ? "" : "s"} not logged yet</span>`
+        : st.unsynced ? `<span class="warn-text">${st.unsynced} invoice${st.unsynced === 1 ? "" : "s"} not logged yet</span>`
           : `All ${st.total} invoices logged`;
   sheetSyncStatus.innerHTML = `${state} · Last synced ${whenText(settings.lastSheetSync)}`;
 }

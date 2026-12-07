@@ -238,7 +238,7 @@ export function createApprovals({ getData, sessionPersonId }) {
   function projectHtml(g) {
     const fold = folded[view];
     const head = `<div class="ts-proj-head appr-proj-head">
-        <h3><span class="pay-dot ${g.project ? markClass(g.project.id) : ""}" style="--c:${g.project ? projectColor(g.project.id) : "#c9c2cf"};"></span>${g.project ? esc(g.project.name) : "—"}</h3>
+        <h3><span class="pay-dot ${g.project ? markClass(g.project.id) : ""}" style="--c:${g.project ? projectColor(g.project.id) : "var(--grey-light)"};"></span>${g.project ? esc(g.project.name) : "—"}</h3>
         <div class="appr-proj-side">
           <span class="ts-proj-hrs">${fmtHrs(g.hours)} hrs${money() ? ` · ${formatCurrency(billedSum(g.entries))}` : ""}</span>
         </div>

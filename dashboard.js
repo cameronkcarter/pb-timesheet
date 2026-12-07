@@ -355,7 +355,7 @@ function renderPay(myEntries) {
       return `<tr>
         <td class="col-num ${r.date ? "" : "blank"}">${r.date ? shortDate(r.date) : "—"}</td>
         <td class="col-num ${r.number ? "" : "blank"}">${r.number ? esc(r.number) : "—"}</td>
-        <td class="proj"><span class="pay-dot ${project ? markClass(project.id) : ""}" style="--c:${project ? projectColor(project.id) : "#c9c2cf"};"></span>${esc(project ? project.name : r.projectName || "Project")}</td>
+        <td class="proj"><span class="pay-dot ${project ? markClass(project.id) : ""}" style="--c:${project ? projectColor(project.id) : "var(--grey-light)"};"></span>${esc(project ? project.name : r.projectName || "Project")}</td>
         <td class="num">${r.entries.length ? fmtHrs(hoursOf(r.entries)) : "—"}</td>
         <td class="num ${r.exps.length ? "" : "blank"}">${r.exps.length ? formatCurrency(expSum(r.exps)) : "—"}</td>
         <td class="num"><strong>${formatCurrency(paidAmount(r.entries, ctx) + expSum(r.exps))}</strong></td>
