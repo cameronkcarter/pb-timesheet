@@ -693,7 +693,8 @@ submitEntry.addEventListener("click", async () => {
 // ---------- Your entries ----------
 // The month the calendar shows (or one picked with the arrows), for client
 // projects or Pursuits: a table per project, laid out like the Expenses
-// tables (Date | Task | Hours | Notes | Status), newest first, with a total.
+// tables (Date | Task | Hours | Notes | Status) under the project's name,
+// newest first, with a total.
 // Click an entry's task, hours or note to change it in place (Enter or
 // clicking away saves, Escape cancels); x deletes. A change sends the entry
 // for approval again. Invoiced and paid entries are locked.
@@ -770,7 +771,10 @@ function renderList(force = false) {
     const project = projects.find((p) => p.id === pid);
     const pEntries = month.filter((e) => e.projectId === pid).sort(newestFirst);
     return `<div class="ts-proj">
-      <div class="ts-proj-head"><span class="panel-project-tag" style="--c:${projectColor(pid)};">${project ? esc(project.name) : "—"}</span></div>
+      <div class="ts-proj-head">
+        <h3><span class="pay-dot ${markClass(pid)}" style="--c:${projectColor(pid)};"></span>${project ? esc(project.name) : "—"}</h3>
+        <span class="ts-proj-hrs">${fmtHrs(sumHrs(pEntries))} hrs</span>
+      </div>
       <div class="pay-scroll"><table class="appr-table exp-table ts-entries">
         <colgroup><col class="c-date" /><col class="c-task" /><col class="c-hrs" /><col />${showStatus ? '<col class="c-state" />' : ""}<col class="c-edit" /></colgroup>
         <thead><tr><th>Date</th><th>Task</th><th class="num">Hours</th><th>Notes</th>${showStatus ? '<th class="exp-state">Status</th>' : ""}<th class="exp-edit"><span class="sr-only">Delete</span></th></tr></thead>

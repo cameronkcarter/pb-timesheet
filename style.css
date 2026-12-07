@@ -5251,8 +5251,11 @@ table.exp-table { min-width: 820px; }
    tag. Task, hours and notes change in place; x deletes. */
 .ts-list-tools { display: flex; align-items: center; gap: 10px; }
 .ts-list-tools .segmented { margin: 0; }
-.ts-proj + .ts-proj { margin-top: 22px; }
-.ts-proj-head { margin: 4px 0 8px; }
+.ts-proj + .ts-proj { margin-top: 28px; }
+.ts-proj-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 6px 0 10px; }
+.ts-proj-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+.ts-proj-head .pay-dot { vertical-align: 1px; }
+.ts-proj-hrs { font-size: 13px; font-weight: 600; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ts-entries col.c-date { width: 104px; }
 .ts-entries col.c-task { width: 30%; }
 .ts-entries col.c-hrs { width: 72px; }
