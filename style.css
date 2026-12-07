@@ -5033,9 +5033,10 @@ a.stat-link:hover { color: var(--navy); }
 .exp-rcpt-na { color: #6f6878; font-size: 13px; }
 .exp-rcpt-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; padding: 0;
+  width: 30px; height: 30px; padding: 0; margin: 0;
   border: 1px solid transparent; border-radius: 6px;
   background: none; color: var(--navy); cursor: pointer;
+  vertical-align: middle;
 }
 .exp-rcpt-btn:hover { background: #f3e9f6; border-color: #ddc8e7; }
 .exp-rcpt-btn svg { display: block; }
