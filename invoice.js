@@ -1,4 +1,4 @@
-import { People, Projects, Tasks, TimeEntries, Invoices, Expenses } from "./db.js";
+import { People, Projects, Tasks, TimeEntries, Invoices, Expenses, Settings } from "./db.js";
 import { requireSession, wireLogout, enforceAdmin, renderNavUserName } from "./session.js";
 import {
   formatCurrency, showToast, fmtHrs, confirmDialog,
@@ -9,6 +9,8 @@ import { createSheetSync } from "./sheet-sync.js";
 import { billRateOf, payRateOf, paidAmount, isBillable } from "./rates.js";
 import { expenseLabel, expenseQtyText, createExpenseEditor, categoryGroup } from "./expenses.js";
 import { notifyEntries } from "./notifications.js";
+import { receiptsOn } from "./receipts.js";
+import { downloadReceipts } from "./receipts-pdf.js";
 
 const sessionPersonId = requireSession();
 
@@ -31,6 +33,7 @@ let timeEntries = [];
 let invoices = [];
 let expenses = [];
 let adminCheckDone = false;
+let receiptsEnabled = false;   // Staff > Features → Receipt uploads
 
 const invoiceBody = document.getElementById("invoiceBody");
 const nextBody = document.getElementById("nextBody");
@@ -62,6 +65,7 @@ if (sessionPersonId) {
   TimeEntries.listen((d) => { timeEntries = d; render(); });
   Invoices.listen((d) => { invoices = d; render(); });
   Expenses.listen((d) => { expenses = d; render(); });
+  Settings.listen((s) => { receiptsEnabled = receiptsOn(s); render(); });
 }
 
 // Invoices charge each person's bill rate; hours already invoiced keep the
@@ -519,6 +523,7 @@ function detailHtml(row) {
     <div class="inv-actions">
       ${back}
       ${canPdf ? '<button type="button" class="secondary" data-action="pdf">View PDF</button>' : ""}
+      ${receiptsEnabled && expenses.some((e) => e.invoiceId === inv.id && e.kind !== "sub") ? '<button type="button" class="secondary" data-action="receipts">Receipts PDF</button>' : ""}
       ${next}
     </div>`;
 }
@@ -812,6 +817,7 @@ invoiceBody.addEventListener("click", async (e) => {
   }
   if (action === "record-sub") return subEditor.open(null, { kind: "sub", projectId: row.project.id, subId: btn.dataset.sub });
   if (action === "pdf") return viewPdf(row.inv);
+  if (action === "receipts") return receiptsPdf(row, btn);
   if (action === "mark-paid") return markPaid(row.inv);
   if (action === "mark-unpaid") return markUnpaid(row.inv);
   if (action === "void") return voidInvoice(row.inv);
@@ -1356,6 +1362,23 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
 }
 
 // A past invoice's PDF, rebuilt from what was saved when it was made.
+// The invoice's receipts as one PDF, two per page.
+async function receiptsPdf(row, btn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Building…";
+  try {
+    const res = await downloadReceipts({ project: row.project, invoice: row.inv, expenses, people });
+    showToast(res.message);
+  } catch (err) {
+    console.warn(err);
+    showToast("Couldn't build the receipts PDF. Check your connection and try again.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
 async function viewPdf(inv) {
   const project = projects.find((p) => p.id === inv.projectId) || { name: inv.projectName || "Project" };
   try {

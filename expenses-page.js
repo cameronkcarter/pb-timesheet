@@ -17,6 +17,7 @@ import { esc, formatCurrency, showToast, projectColor, markClass, sortProjects, 
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, ICONS } from "./expenses.js";
+import { openReceiptsDialog } from "./receipts-pdf.js";
 import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, openReceipt, ReceiptError } from "./receipts.js";
 import { isInternal } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
@@ -320,7 +321,10 @@ function renderOthers(all, project) {
     const n = manages(projectId) ? waitingOn(projectId).length : 0;
     return n ? `<button type="button" class="small btn-approve-project" data-action="approve-all" data-id="${projectId}">Approve all waiting (${n})</button>` : "";
   };
-  actions.innerHTML = project ? approveAll(project.id) : "";
+  // The project's receipts as one PDF: its PM, and admins.
+  const download = project && receiptsEnabled && (isAdmin() || project.pmPersonId === me)
+    ? '<button type="button" class="small secondary" data-action="download-receipts">Download receipts</button>' : "";
+  actions.innerHTML = project ? download + approveAll(project.id) : "";
   if (!list.length) {
     body.innerHTML = `<div class="empty">${all.some((e) => !isMine(e) && listed(e)) ? "None with these filters." : "No expenses from anyone else yet."}</div>`;
     return;
@@ -451,6 +455,11 @@ $("expPage").addEventListener("click", async (ev) => {
     try { await openReceipt(exp.receipt); } catch (err) {
       showToast(err instanceof ReceiptError ? err.message : "Couldn't open the receipt. Try again.");
     }
+    return;
+  }
+  if (action === "download-receipts") {
+    const project = projectOf(selectedId);
+    if (project) openReceiptsDialog({ project, invoices, expenses, people, onDone: showToast });
     return;
   }
   if (action === "add-receipt") {

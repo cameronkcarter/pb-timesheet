@@ -5073,3 +5073,9 @@ a.stat-link:hover { color: var(--navy); }
 .exp-rcpt-btn svg { display: block; }
 .exp-rcpt-warn { display: inline-flex; color: #8a4f10; vertical-align: middle; }
 .exp-rcpt-add { font-size: 13px; }
+.exp-head-actions { display: flex; align-items: center; gap: 8px; }
+.exp-head-actions button { margin: 0; }
+/* Download receipts */
+.rcpt-dl-label { margin: 0 0 5px; font-size: 12px; font-weight: 600; }
+.rcpt-dl-range { margin-top: 14px; }
+.rcpt-dl-range[hidden] { display: none; }
