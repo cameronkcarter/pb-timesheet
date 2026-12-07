@@ -5154,7 +5154,7 @@ table.exp-table { min-width: 820px; }
 .appr-proj-side button { margin: 0; }
 /* Fits the card: no sideways scroll; task and notes wrap. */
 table.appr-hours-table, table.appr-hours-table.appr-no-money { width: 100%; min-width: 0; }
-.appr-hours-table col.c-date { width: 96px; }
+.appr-hours-table col.c-date { width: 72px; }
 .appr-hours-table col.c-task { width: 26%; }
 .appr-hours-table col.c-hours { width: 60px; }
 .appr-hours-table col.c-billed { width: 92px; }

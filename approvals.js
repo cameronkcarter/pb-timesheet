@@ -142,6 +142,9 @@ export function createApprovals({ getData, sessionPersonId }) {
   }
 
   const billedCell = (amount, extra = "", tip = "") => (money() ? `<td class="num appr-billed"${tip ? ` title="${esc(tip)}"` : ""}>${formatCurrency(amount)}${extra}</td>` : "");
+  // Month and day only ("Nov 24"): the weekday made the date column too narrow.
+  const monthDay = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
   // A person: their circle, name, and their rate on a line under it.
   const whoHtml = (id, name, sub) => (sub
     ? `<span class="pb-person appr-person">${avatarHtml(id, name, getData().people)}<span class="appr-person-text"><span class="pb-person-name">${esc(name)}</span><span class="appr-person-rate">${esc(sub)}</span></span></span>`
@@ -150,7 +153,7 @@ export function createApprovals({ getData, sessionPersonId }) {
   function entryRowHtml(e, i) {
     const { tasks, people } = getData();
     const stripe = i % 2 ? "stripe" : "";
-    const lead = `<td class="appr-date">${entryDate(e.date)}</td>`;
+    const lead = `<td class="appr-date" title="${esc(entryDate(e.date))}">${monthDay(e.date)}</td>`;
     const mode = editing && editing.id === e.id ? editing.mode : null;
     const field = editing && editing.id === e.id ? editing.field : null;
     const taskName = tasks.find((t) => t.id === e.taskId)?.name || "—";
