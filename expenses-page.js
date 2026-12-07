@@ -13,7 +13,7 @@
 //   - Admins invoice them and mark them paid on Invoices.
 // Subconsultant invoices are listed for PMs and admins, marked "Sub".
 import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./db.js";
-import { esc, formatCurrency, showToast, sortProjects, entryDate, projectColor, projectShortName } from "./util.js";
+import { esc, personHtml, formatCurrency, showToast, sortProjects, entryDate, projectColor, projectShortName } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, ICONS } from "./expenses.js";
@@ -242,26 +242,11 @@ function receiptCell(e) {
   return `<td class="exp-rcpt"><span class="exp-rcpt-warn" title="Missing receipt">${ICONS.warn}<span class="sr-only">Missing receipt</span></span></td>`;
 }
 
-// A person: an initials circle in their own steady color, then their name.
-// Colors go round the active staff list in name order, so everyone on it
-// has their own (up to 12 people); anyone else falls back to their id.
-const AVATAR_TINTS = 12;
-const initials = (name) => String(name).split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-function tintOf(id) {
-  const order = people.filter((p) => !p.inactive).sort((a, b) => a.name.localeCompare(b.name));
-  const i = order.findIndex((p) => p.id === id);
-  if (i >= 0) return i % AVATAR_TINTS;
-  let h = 0;
-  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h % AVATAR_TINTS;
-}
-function personHtml(id) {
-  const name = nameOf(id);
-  return `<span class="exp-person"><span class="exp-avatar t${tintOf(id)}" aria-hidden="true">${esc(initials(name))}</span><span class="exp-person-name">${esc(name)}</span></span>`;
-}
+// A person: their initials circle (same color on every page), then the name.
+const personTag = (id) => personHtml(id, nameOf(id), people);
 
 function rowHtml(e) {
-  const who = e.kind === "sub" ? "—" : personHtml(ownerOf(e));
+  const who = e.kind === "sub" ? "—" : personTag(ownerOf(e));
   const lead = `<td class="appr-date">${entryDate(e.date)}</td><td class="appr-who">${who}</td>`;
   if (declining === e.id) {
     return `<tr class="appr-entry editing" data-id="${e.id}">${lead}

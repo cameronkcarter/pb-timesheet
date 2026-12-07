@@ -6,7 +6,7 @@
 //     projects that's the usual consulting "utilization" number.
 // Counts every hour logged except declined ones (pending hours included).
 // Colors were checked for color-blind separation and contrast on white.
-import { esc, fmtHrs, formatCurrency, sortProjects } from "./util.js";
+import { esc, personHtml, fmtHrs, formatCurrency, sortProjects } from "./util.js";
 import { isInternal, isBillable, billedAmount } from "./rates.js";
 
 const KINDS = [
@@ -141,12 +141,12 @@ export function createAnalytics({ getData }) {
     }).join("");
 
     // Hours by person (horizontal stacked bars), most hours first.
-    const rows = [...byPerson].map(([pid, s]) => ({ name: people.find((p) => p.id === pid)?.name || "—", s }))
+    const rows = [...byPerson].map(([pid, s]) => ({ id: pid, name: people.find((p) => p.id === pid)?.name || "—", s }))
       .sort((a, b) => total(b.s) - total(a.s));
     const personMax = Math.max(1, ...rows.map((r) => total(r.s)));
     const showShare = !project || !isInternal(project);
     const personBars = rows.map((r) => `<div class="p-row" data-tip="${esc(tipText(r.name, r.s, kinds))}">
-        <span class="p-name">${esc(r.name)}</span>
+        <span class="p-name">${personHtml(r.id, r.name, people, "sm")}</span>
         <div class="p-track">${segmentsHtml(r.s, personMax, kinds, false)}</div>
         <span class="p-value">${fmtHrs(total(r.s))}${showShare ? ` <span class="appr-muted">· ${billedShare(r.s)}%</span>` : ""}</span>
       </div>`).join("");

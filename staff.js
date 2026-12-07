@@ -3,7 +3,7 @@
 // are on. A project can bill someone
 // (or an expense) at its own rate, set in Setup.
 import { People, Assignments, TimeEntries, Staff, Settings, normEmail } from "./db.js";
-import { formatCurrency, showToast, closeOnBackdropClick, esc, confirmDialog } from "./util.js";
+import { formatCurrency, personHtml, showToast, closeOnBackdropClick, esc, confirmDialog } from "./util.js";
 import { receiptsOn } from "./receipts.js";
 import { requireSession, wireLogout, enforceAdmin, renderNavUserName, IS_STAGING } from "./session.js";
 import { DEFAULT_BILL_RATE, personPayRate, personBillRate } from "./rates.js";
@@ -59,7 +59,7 @@ function renderPeople() {
     (!!a.inactive - !!b.inactive) || personPayRate(b) - personPayRate(a) || a.name.localeCompare(b.name));
   peopleTbody.innerHTML = byPay.map((p) => `
     <tr class="${p.inactive ? "inactive-row" : ""}" data-id="${p.id}">
-      <td class="staff-name">${esc(p.name)}${p.inactive ? ' <span class="pill">Inactive</span>' : ""}</td>
+      <td class="staff-name">${personHtml(p.id, p.name, people)}${p.inactive ? ' <span class="pill">Inactive</span>' : ""}</td>
       <td class="staff-email ${p.email ? "" : "missing"}">${p.email ? esc(p.email) : "No email"}</td>
       <td class="num">${formatCurrency(personPayRate(p))}/hr</td>
       <td class="num">${formatCurrency(personBillRate(p))}/hr</td>

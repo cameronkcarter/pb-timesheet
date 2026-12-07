@@ -2,7 +2,7 @@ import { People, Projects, Tasks, TimeEntries, Invoices, Expenses, Settings } fr
 import { requireSession, wireLogout, enforceAdmin, renderNavUserName } from "./session.js";
 import {
   formatCurrency, showToast, fmtHrs, confirmDialog,
-  lastDayOfMonth, formatShortMDY, toISODate, sortProjects, esc, projectColor, projectShortName,
+  lastDayOfMonth, formatShortMDY, toISODate, sortProjects, esc, projectColor, projectShortName, personHtml,
 } from "./util.js";
 import { sheetSyncEnabled } from "./sheets.js";
 import { createSheetSync } from "./sheet-sync.js";
@@ -382,7 +382,7 @@ function peopleHtml(rowKey, entries, fallbackRows, { unbilled = [], staffExps = 
       const hoursPay = known ? paidAmount([...mine(entries, r.personId), ...mine(unbilled, r.personId)], ctx) : null;
       const exp = sumExp(mine(staffExps, r.personId));
       return `<tr>
-        <td>${esc(r.name)}</td>
+        <td>${personHtml(r.personId, r.name, people, "sm")}</td>
         <td class="num">${r.hours ? fmtHrs(r.hours) : dash}</td>
         <td class="num g-bill">${r.rate == null || !r.hours ? dash : formatCurrency(r.rate)}</td>
         <td class="num g-bill">${r.hours ? formatCurrency(r.total) : dash}</td>

@@ -7,7 +7,7 @@
 // there's nothing new. Dismissed posts and anything older than 30 days are
 // under "Earlier".
 import { Messages } from "./db.js";
-import { esc, showToast, confirmDialog, projectColor, markClass, projectShortName, sortProjects } from "./util.js";
+import { esc, avatarHtml, showToast, confirmDialog, projectColor, markClass, projectShortName, sortProjects } from "./util.js";
 
 const NEW_DAYS = 30;
 const SHOW_NEW = 2;
@@ -37,7 +37,6 @@ export function createMessageBoard({ el, getData, sessionPersonId }) {
   const me = () => getData().people.find((p) => p.id === sessionPersonId);
   const personName = (id) => getData().people.find((p) => p.id === id)?.name || "Someone";
   const firstName = (id) => personName(id).split(/\s+/)[0];
-  const initials = (name) => String(name).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
   function ago(iso) {
     const then = new Date(iso);
@@ -83,7 +82,7 @@ export function createMessageBoard({ el, getData, sessionPersonId }) {
         : `<span class="mb-seen" title="${left.length ? `Not yet: ${esc(left.join(", "))}` : "Everyone's seen it"}">Seen by ${who.length} of ${all.length}</span>`;
     }
     return `<div class="mb-post ${m.toPersonId ? "mb-direct" : ""}" data-id="${m.id}">
-      <div class="mb-avatar" aria-hidden="true">${esc(initials(personName(m.authorPersonId)))}</div>
+      ${avatarHtml(m.authorPersonId, personName(m.authorPersonId), getData().people, "mb-avatar")}
       <div class="mb-body">
         <div class="mb-meta"><b>${esc(personName(m.authorPersonId))}</b>${to ? ` <span class="mb-to">${to}</span>` : ""} · ${ago(m.postedAt)}${m.editedAt ? " · edited" : ""}
           ${project ? `<span class="mb-project ${markClass(project.id)}" style="--c:${projectColor(project.id)};" title="${esc(project.name)}">${esc(projectShortName(project))}</span>` : ""}</div>

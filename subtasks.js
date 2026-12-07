@@ -3,7 +3,7 @@
 // on the Projects page and the Dashboard. The editor's markup is created here
 // so both pages get the same pop-up.
 import { DueDates, Assignments } from "./db.js";
-import { showToast, closeOnBackdropClick, esc, confirmDialog } from "./util.js";
+import { showToast, closeOnBackdropClick, esc, confirmDialog, avatarHtml } from "./util.js";
 
 // A subtask has people; an event (shown on the timeline) doesn't.
 export function isSubtask(d) {
@@ -121,10 +121,9 @@ export function createItemEditor({ getData, sessionPersonId, projectChoices, can
     const { people } = getData();
     // Active people, plus anyone already on this subtask.
     const choices = people.filter((p) => !p.inactive || (selectedIds || []).includes(p.id));
-    const initials = (name) => String(name).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     peoplePills.innerHTML = [...choices].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<label class="person-chip">
       <input type="checkbox" class="itemPerson" value="${p.id}" ${(selectedIds || []).includes(p.id) ? "checked" : ""} />
-      <span class="person-chip-avatar">${esc(initials(p.name))}</span>
+      ${avatarHtml(p.id, p.name, people, "person-chip-avatar")}
       <span>${esc(p.name)}</span>
     </label>`).join("");
   }

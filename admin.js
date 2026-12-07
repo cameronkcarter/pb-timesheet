@@ -2,7 +2,7 @@
 // sync, Excel backup). People and default expense rates are on the Staff
 // tab.
 import { Staff, People, Projects, Tasks, Assignments, TimeEntries, DueDates, Invoices, Expenses, Settings } from "./db.js";
-import { formatCurrency, formatDate, showToast, esc } from "./util.js";
+import { formatCurrency, formatDate, showToast, esc, personHtml } from "./util.js";
 import { requireSession, wireLogout, enforceAdmin, renderNavUserName } from "./session.js";
 import { createAnalytics } from "./analytics.js";
 import { createSheetSync } from "./sheet-sync.js";
@@ -86,10 +86,10 @@ function renderUsage() {
   const rows = people.filter((p) => !p.inactive).map((p) => {
     const seen = toMs(staff.find((x) => x.personId === p.id)?.lastSeenAt);
     const logged = timeEntries.filter((e) => e.personId === p.id).reduce((m, e) => Math.max(m, toMs(e.createdAt)), 0);
-    return { name: p.name, seen, logged };
+    return { id: p.id, name: p.name, seen, logged };
   }).sort((a, b) => a.seen - b.seen || a.name.localeCompare(b.name));
   usageBody.innerHTML = `<table class="usage-table"><thead><tr><th>Staff</th><th>Last Active</th><th>Last Logged Hours</th></tr></thead>
-    <tbody>${rows.map((u) => `<tr><td>${esc(u.name)}</td><td>${ago(u.seen)}</td><td>${ago(u.logged)}</td></tr>`).join("")}</tbody></table>`;
+    <tbody>${rows.map((u) => `<tr><td>${personHtml(u.id, u.name, people, "sm")}</td><td>${ago(u.seen)}</td><td>${ago(u.logged)}</td></tr>`).join("")}</tbody></table>`;
 }
 
 function personById(id) {

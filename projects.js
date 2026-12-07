@@ -3,7 +3,7 @@ import {
   formatCurrency, formatDate, showToast,
   todayISO, toISODate, addDays, daysBetween, projectColor, fmtHrs, closeOnBackdropClick, budgetBarHtml, sortProjects, subtaskActionsHtml, esc, confirmDialog,
   projectShortName, hoursBarHtml, hoursScale,
-  compactHeader,
+  compactHeader, avatarHtml, personHtml,
 } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createItemEditor, isSubtask, setItemCompleted, deleteItem } from "./subtasks.js";
@@ -591,13 +591,14 @@ function internalTaskHtml(task) {
       <button class="link-btn" data-action="${task.closed ? "reopen-task" : "close-task"}" data-task-id="${task.id}">${task.closed ? "Reopen task" : "Close task"}</button></div>`;
   const rows = [...new Set(taskEntries.map((e) => e.personId))]
     .map((pid) => ({
+      personId: pid,
       name: people.find((p) => p.id === pid)?.name || "—",
       logged: loggedHours(taskEntries.filter((e) => e.personId === pid)),
     })).sort((a, b) => a.name.localeCompare(b.name));
   if (!rows.length) return `${closeBar}<div class="empty">No hours on this task yet.</div>`;
   return `${closeBar}<div class="tp-list tp-internal">
     <div class="tp-row tp-head"><div>Person</div><div>Logged</div></div>
-    ${rows.map((r) => `<div class="tp-row tp-person"><div class="tp-name">${esc(r.name)}</div><div class="tp-num">${fmtHrs(r.logged)} hrs</div></div>`).join("")}
+    ${rows.map((r) => `<div class="tp-row tp-person"><div class="tp-name">${personHtml(r.personId, r.name, people, "sm")}</div><div class="tp-num">${fmtHrs(r.logged)} hrs</div></div>`).join("")}
   </div>`;
 }
 
@@ -644,7 +645,7 @@ function taskHoursHtml(task) {
   return `<div class="tp-list tp-hours">
     ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div>Hours</div><div class="tp-assigned">Assigned</div><div></div></div>` : ""}
     ${rows.map((r) => `<div class="tp-row tp-person" data-person-id="${r.personId}" ${r.a ? `data-assignment-id="${r.a.id}"` : ""} data-assigned="${r.assigned}" data-logged="${r.logged}">
-      <div class="tp-name">${esc(r.name)}</div>
+      <div class="tp-name">${personHtml(r.personId, r.name, people, "sm")}</div>
       <div class="tp-hours-cell">${hoursBarHtml(r.assigned, r.logged, scale)}</div>
       <div class="tp-assigned">${assignedCell(r)}</div>
       <div class="tp-x">${canEdit && r.a ? `<button class="icon-btn" data-action="remove-assignment" data-id="${r.a.id}" title="Remove from task" aria-label="Remove ${esc(r.name)}">&times;</button>` : ""}</div>
@@ -669,12 +670,11 @@ function addPersonHtml(task) {
   // Tap people to add them (0 hrs each); Done puts the cursor in the first
   // one's hours box.
   const project = projects.find((pr) => pr.id === task.projectId);
-  const initials = (name) => String(name).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   return `<div class="person-picker">
     <div class="person-chips">${available.map((p) => `<button type="button" class="person-chip" data-action="add-assignment"
         data-person-id="${p.id}" data-task-id="${task.id}" data-project-id="${task.projectId}"
         title="Bills ${formatCurrency(assignmentRate(project, p))}/hr">
-        <span class="person-chip-avatar">${esc(initials(p.name))}</span><span>${esc(p.name)}</span>
+        ${avatarHtml(p.id, p.name, people, "person-chip-avatar")}<span>${esc(p.name)}</span>
       </button>`).join("")}</div>
     <button type="button" class="link-btn" data-action="cancel-add">Done</button>
   </div>`;

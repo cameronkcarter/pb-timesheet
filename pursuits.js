@@ -15,7 +15,7 @@
 // projects use). Pay rates are private, so other staff see only hours.
 import { People, Projects, Tasks, Assignments, TimeEntries, DueDates, Invoices, Expenses } from "./db.js";
 import {
-  esc, fmtHrs, showToast, projectColor, projectShortName, formatCurrency,
+  esc, fmtHrs, showToast, projectColor, projectShortName, formatCurrency, avatarHtml, personHtml,
   closeOnBackdropClick, confirmDialog, alertDialog, PROJECT_COLOR_CHOICES,
   compactHeader,
 } from "./util.js";
@@ -184,7 +184,7 @@ function renderHero() {
       ${isAdmin() && p.targetCost ? `<span class="pursuit-cost budget"><b>${money(p.targetCost)}</b> budget</span>` : ""}
     </div>
     ${isAdmin() ? budgetBarHtml(costOf(entries) + sumAmt(exps), Number(p.targetCost || 0)) : ""}
-    ${byPerson.length ? `<div class="pursuit-people">${byPerson.map((x) => `<span class="pursuit-person">${esc(personName(x.id))} <b>${fmtHrs(x.hrs)}</b></span>`).join("")}</div>` : ""}
+    ${byPerson.length ? `<div class="pursuit-people">${byPerson.map((x) => `<span class="pursuit-person">${avatarHtml(x.id, personName(x.id), people, "sm")}${esc(personName(x.id))} <b>${fmtHrs(x.hrs)}</b></span>`).join("")}</div>` : ""}
     ${payLine}`;
 }
 
@@ -235,7 +235,7 @@ function taskRow(t) {
     ? ppl.map((id) => ({ id, hrs: sumHrs(entries.filter((e) => e.personId === id)) }))
       .sort((a, b) => b.hrs - a.hrs)
       // Same columns as the task row: name, hours, cost.
-      .map((x) => `<div class="pursuit-detail-row"><div><span></span><span class="name">${esc(personName(x.id))}</span><span class="num">${fmtHrs(x.hrs)}</span>${isAdmin() ? `<span class="num">${money(costOf(entries.filter((e) => e.personId === x.id)))}</span><span></span>` : ""}</div><span></span></div>`).join("")
+      .map((x) => `<div class="pursuit-detail-row"><div><span></span><span class="name">${personHtml(x.id, personName(x.id), people, "sm")}</span><span class="num">${fmtHrs(x.hrs)}</span>${isAdmin() ? `<span class="num">${money(costOf(entries.filter((e) => e.personId === x.id)))}</span><span></span>` : ""}</div><span></span></div>`).join("")
     : '<div class="appr-muted">No hours yet.</div>'}</div>` : "";
   return `<div class="pursuit-task ${t.closed ? "closed" : ""} ${open ? "open" : ""}" data-task-id="${t.id}">
       <button type="button" class="pursuit-task-main" data-action="expand" aria-expanded="${open}">

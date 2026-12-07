@@ -3183,7 +3183,7 @@ select.analytics-select {
 
 .p-row {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) 90px;
+  grid-template-columns: 140px minmax(0, 1fr) 90px;
   align-items: center;
   gap: 10px;
   font-size: 13px;
@@ -3240,7 +3240,7 @@ select.analytics-select {
 
 @media (max-width: 600px) {
   .m-col:nth-child(even) .m-label { visibility: hidden; }
-  .p-row { grid-template-columns: 90px minmax(0, 1fr) 76px; }
+  .p-row { grid-template-columns: 120px minmax(0, 1fr) 76px; }
 }
 .appr-head .row-actions { flex-wrap: wrap; }
 #analyticsRange { flex-wrap: nowrap; }
@@ -5135,28 +5135,36 @@ table.exp-table { min-width: 820px; }
 .exp-head-buttons { display: flex; gap: 8px; flex: 0 0 auto; }
 .exp-head-buttons button { margin: 0; }
 .exp-head-buttons button[hidden] { display: none; }
-/* Expenses: Person column, an initials circle in each person's own color
-   (same shape as the people chips), then the name. */
-.exp-person { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; }
-.exp-person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.exp-avatar {
+/* People: an initials circle in each person's own color (avatarHtml and
+   personHtml in util.js), then the name. Same colors on every page. */
+.pb-person { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; }
+.pb-person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-avatar {
   flex: none;
   width: 26px; height: 26px; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 11px; font-weight: 700; letter-spacing: 0.2px;
 }
-.exp-avatar.t0 { background: #efe5f4; color: #6e3073; }
-.exp-avatar.t1 { background: #e3edf9; color: #2a5fb0; }
-.exp-avatar.t2 { background: #dff1ed; color: #1f6f63; }
-.exp-avatar.t3 { background: #fbeedd; color: #8a4f10; }
-.exp-avatar.t4 { background: #e6f2e7; color: #2f6b34; }
-.exp-avatar.t5 { background: #fbe6ea; color: #a0303f; }
-.exp-avatar.t6 { background: #eceaf8; color: #4b3f9c; }
-.exp-avatar.t7 { background: #e9eef0; color: #3e5560; }
-.exp-avatar.t8 { background: #f9e7f3; color: #8f2f6e; }
-.exp-avatar.t9 { background: #e2f0f6; color: #1f5f7a; }
-.exp-avatar.t10 { background: #f2f0dc; color: #66601a; }
-.exp-avatar.t11 { background: #f6e8e1; color: #8a4330; }
+.pb-avatar.t0 { background: #efe5f4; color: #6e3073; }
+.pb-avatar.t1 { background: #e3edf9; color: #2a5fb0; }
+.pb-avatar.t2 { background: #dff1ed; color: #1f6f63; }
+.pb-avatar.t3 { background: #fbeedd; color: #8a4f10; }
+.pb-avatar.t4 { background: #e6f2e7; color: #2f6b34; }
+.pb-avatar.t5 { background: #fbe6ea; color: #a0303f; }
+.pb-avatar.t6 { background: #eceaf8; color: #4b3f9c; }
+.pb-avatar.t7 { background: #e9eef0; color: #3e5560; }
+.pb-avatar.t8 { background: #f9e7f3; color: #8f2f6e; }
+.pb-avatar.t9 { background: #e2f0f6; color: #1f5f7a; }
+.pb-avatar.t10 { background: #f2f0dc; color: #66601a; }
+.pb-avatar.t11 { background: #f6e8e1; color: #8a4330; }
+.pb-avatar.sm { width: 22px; height: 22px; font-size: 10px; }
+.pb-person.sm { gap: 6px; }
+.pb-person.sm .pb-avatar { width: 22px; height: 22px; font-size: 10px; }
+/* Where a page already had its own circle: keep its size. */
+.pb-avatar.mb-avatar { width: 32px; height: 32px; font-size: 12px; }
+.pursuit-person { display: inline-flex; align-items: center; gap: 6px; }
+.pursuit-person .pb-avatar.sm { width: 18px; height: 18px; font-size: 9px; }
+.p-name .pb-person, .tp-name .pb-person { vertical-align: middle; }
 .exp-table col.c-who { width: 168px; }
 /* Expenses columns, tightened so Description gets the room. Status is
    centered under its header; the pencil or lock has its own narrow column

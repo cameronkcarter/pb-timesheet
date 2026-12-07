@@ -18,7 +18,7 @@
 // isBillable in rates.js). Clicking an entry's hours or note changes it in
 // place; "Change task" moves it to another task on the same project.
 import { TimeEntries } from "./db.js";
-import { esc, fmtHrs, showToast, projectColor, markClass, sortProjects, formatCurrency, dateRange, entryDate } from "./util.js";
+import { esc, personHtml, fmtHrs, showToast, projectColor, markClass, sortProjects, formatCurrency, dateRange, entryDate } from "./util.js";
 import { assignedHours, isInternal, isBillable, billRateOf } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -226,7 +226,7 @@ export function createApprovals({ getData, sessionPersonId }) {
   // band that closes before the next row.
   function openRowHtml(r) {
     return subGroups(r.entries).map((s) => `
-      <tr class="appr-sub-head"><td colspan="${cols()}">${esc(s.label)} <span class="appr-muted">· ${fmtHrs(s.hours)} hrs</span></td></tr>
+      <tr class="appr-sub-head"><td colspan="${cols()}">${byTask() ? personHtml(s.key, s.label, getData().people, "sm") : esc(s.label)} <span class="appr-muted">· ${fmtHrs(s.hours)} hrs</span></td></tr>
       ${s.entries.map(entryRowHtml).join("")}`).join("") + `<tr class="appr-open-end"><td colspan="${cols()}"></td></tr>`;
   }
 
@@ -256,7 +256,7 @@ export function createApprovals({ getData, sessionPersonId }) {
           ].filter(Boolean).join(" · ");
           return `<tr class="appr-row ${ri % 2 ? "stripe" : ""} ${open ? "open" : ""} ${r.closed ? "appr-closed" : ""}" data-key="${esc(r.key)}">
             <td class="appr-date">${dateRange(r.entries)}</td>
-            <td class="appr-who">${esc(r.name)}${r.closed ? ' <span class="pill">Closed</span>' : ""}</td>
+            <td class="appr-who">${byTask() ? esc(r.name) : personHtml(r.id, r.name, getData().people)}${r.closed ? ' <span class="pill">Closed</span>' : ""}</td>
             <td class="num ${over ? "appr-over" : ""}" ${over ? 'title="More than their assigned hours on a task (or none were assigned)"' : ""}>${fmtHrs(r.hours)}</td>
             ${money() ? `<td class="num appr-rate-col">${rates.length === 1 ? `${formatCurrency(rates[0])}/hr` : rates.length > 1 ? "Varies" : ""}</td>` : ""}
             ${billedCell(billedSum(r.entries))}

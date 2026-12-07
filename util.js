@@ -384,3 +384,26 @@ export function compactHeader({ head, build, onEdit }) {
   window.addEventListener("scroll", place, { passive: true });
   window.addEventListener("resize", place);
 }
+
+// ---------- People: initials circles ----------
+// Each person gets an initials circle in their own color, the same on every
+// page. Colors go round the active staff list in name order, so everyone on
+// it has their own (up to 12 people); anyone else falls back to their id.
+const AVATAR_TINTS = 12;
+export const initialsOf = (name) => String(name ?? "").split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+export function avatarTint(id, people = []) {
+  const order = people.filter((p) => !p.inactive).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const i = order.findIndex((p) => p.id === id);
+  if (i >= 0) return i % AVATAR_TINTS;
+  let h = 0;
+  for (const ch of String(id ?? "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % AVATAR_TINTS;
+}
+// Just the circle. cls adds classes (e.g. "sm", or a page's own avatar class).
+export function avatarHtml(id, name, people, cls = "") {
+  return `<span class="pb-avatar t${avatarTint(id, people)}${cls ? ` ${cls}` : ""}" aria-hidden="true">${esc(initialsOf(name))}</span>`;
+}
+// The circle, then the name.
+export function personHtml(id, name, people, cls = "") {
+  return `<span class="pb-person${cls ? ` ${cls}` : ""}">${avatarHtml(id, name, people)}<span class="pb-person-name">${esc(name)}</span></span>`;
+}
