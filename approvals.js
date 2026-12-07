@@ -31,9 +31,9 @@ export function canApprove(me, projects) {
 }
 
 const PANELS = {
-  pending: { empty: "Nothing waiting for approval." },
-  approved: { empty: "No approved hours waiting to be invoiced." },
-  internal: { empty: "No internal hours yet." },
+  pending: { empty: "None." },
+  approved: { empty: "None." },
+  internal: { empty: "None yet." },
 };
 
 export function createApprovals({ getData, sessionPersonId }) {
@@ -186,10 +186,10 @@ export function createApprovals({ getData, sessionPersonId }) {
         ? `<td class="num"><input type="number" class="appr-inline appr-inline-hours" min="0" step="0.25" value="${Number(e.hours)}" aria-label="Hours" /></td>`
         : `<td class="num appr-editable ${over ? "appr-over" : ""}" data-edit="hours" title="${over ? esc(over) : "Change hours"}">${fmtHrs(Number(e.hours))}</td>`;
     const noteCell = !can
-      ? `<td class="appr-entry-note ${e.note ? "" : "appr-muted"}">${e.note ? esc(e.note) : "No note"}</td>`
+      ? `<td class="appr-entry-note ${e.note ? "" : "appr-muted"}">${e.note ? esc(e.note) : ""}</td>`
       : field === "note"
         ? `<td><textarea class="appr-inline appr-inline-note" rows="1" placeholder="Note" aria-label="Note">${esc(e.note || "")}</textarea></td>`
-        : `<td class="appr-entry-note appr-editable ${e.note ? "" : "appr-muted"}" data-edit="note" title="Change note">${e.note ? esc(e.note) : "No note"}</td>`;
+        : `<td class="appr-entry-note appr-editable ${e.note ? "" : "appr-muted"}" data-edit="note" title="Change note">${e.note ? esc(e.note) : ""}</td>`;
     const pursuit = isInternal(getData().projects.find((p) => p.id === e.projectId));
     const rate = isBillable(e) ? rateOf(e) : null;
     // One line: the amount. Waiting: hovering it swaps in "No charge"
@@ -248,7 +248,7 @@ export function createApprovals({ getData, sessionPersonId }) {
           <td class="num ${over ? "appr-over" : ""}" ${over ? 'title="More than their assigned hours on a task (or none were assigned)"' : ""}>${fmtHrs(r.hours)}</td>
           ${billedCell(billedSum(r.entries))}
           <td></td>
-          ${hasActions() ? `<td class="num appr-actions">${view === "pending" && manages(g.projectId) ? `<button type="button" class="small btn-approve-project" data-action="approve-person" data-key="${esc(r.key)}">Approve all (${r.entries.length})</button>` : ""}</td>` : ""}
+          ${hasActions() ? `<td class="num appr-actions">${view === "pending" && manages(g.projectId) ? `<button type="button" class="small btn-approve-project" data-action="approve-person" data-key="${esc(r.key)}">Approve all</button>` : ""}</td>` : ""}
         </tr>
         ${open ? rowEntries(r).map(entryRowHtml).join("") : ""}`;
     }).join("");
@@ -474,7 +474,7 @@ export function createApprovals({ getData, sessionPersonId }) {
       try {
         // Hours go back to billed, to be decided again.
         await TimeEntries.update(item.id, { approved: false, approvedDate: null, billable: true });
-        showToast("Moved back to Waiting for Approval.");
+        showToast("Moved back to Waiting.");
         notifyEntries([item], { by: sessionPersonId, data: getData(), verb: "moved", after: " back to pending" });
       } catch (err) {
         showToast("Error: " + err.message);

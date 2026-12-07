@@ -4711,6 +4711,7 @@ button.unpaid-tag.tag-btn:hover::after { content: "Make payable"; }
 /* ---------- Expense popup: labelled sections, category chips, big amount ---------- */
 .exp-sheet .sheet-body { display: flex; flex-direction: column; gap: 16px; padding-top: 18px; }
 .exp-section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.exp-section[hidden] { display: none; }
 .exp-label {
   font-size: 12px;
   font-weight: 600;

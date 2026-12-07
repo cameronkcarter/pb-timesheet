@@ -13,7 +13,7 @@
 //   - Admins invoice them and mark them paid on Invoices.
 // Subconsultant invoices are listed for PMs and admins, marked "Sub".
 import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./db.js";
-import { esc, personHtml, formatCurrency, showToast, showFieldErrors, sortProjects, entryDate, monthDay, projectColor, projectShortName } from "./util.js";
+import { esc, personHtml, formatCurrency, showToast, showFieldErrors, sortProjects, entryDate, monthDay, projectColor } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, expenseLabel, ICONS } from "./expenses.js";
@@ -340,21 +340,21 @@ function renderTables(all, project) {
   const openEl = section("expOpen");
   const waiting = open.filter((e) => stageOf(e) === "waiting" && e.kind !== "sub");
   openEl.querySelector(".exp-head-actions").innerHTML = project && manages(project.id) && waiting.length
-    ? `<button type="button" class="small btn-approve-project" data-action="approve-all" data-id="${project.id}">Approve All (${waiting.length})</button>` : "";
+    ? `<button type="button" class="small btn-approve-project" data-action="approve-all" data-id="${project.id}">Approve All</button>` : "";
   openEl.querySelector(".exp-body").innerHTML = open.length ? tableHtml(open)
-    : `<div class="empty">${all.length ? "Nothing waiting to be invoiced." : "No expenses on this project yet."}</div>`;
+    : `<div class="empty">${all.length ? "None." : "None yet."}</div>`;
 
   const invEl = section("expInvoiced");
   invEl.hidden = !invoicedList.length;
   invEl.querySelector(".exp-body").innerHTML = invoicedList.length ? tableHtml(invoicedList) : "";
 
-  // Paid: closed until opened, with its count and total in the header.
+  // Paid: closed until opened, with its total in the header.
   const paidEl = section("expPaid");
   paidEl.hidden = !paid.length;
   const toggle = paidEl.querySelector("[data-action=toggle-paid]");
   toggle.setAttribute("aria-expanded", String(showPaid));
   toggle.querySelector(".chev").classList.toggle("up", showPaid);
-  toggle.querySelector(".exp-group-meta").textContent = `${paid.length} · ${formatCurrency(sum(paid))}`;
+  toggle.querySelector(".exp-group-meta").textContent = formatCurrency(sum(paid));
   paidEl.querySelector(".exp-body").innerHTML = showPaid && paid.length ? tableHtml(paid) : "";
 }
 
@@ -418,12 +418,6 @@ function render() {
   const project = projectOf(selectedId);
   const all = expenses.filter((e) => e.projectId === selectedId && listed(e));
   renderTables(all, project);
-  // The open project, tagged beside each panel's title (as on Projects).
-  document.querySelectorAll(".panel-project-tag").forEach((tag) => {
-    tag.style.setProperty("--c", project ? projectColor(project.id) : "");
-    tag.textContent = project ? projectShortName(project) : "";
-    tag.title = project?.name || "";
-  });
 }
 
 // ---------- Actions ----------
