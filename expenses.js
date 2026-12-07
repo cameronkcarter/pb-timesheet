@@ -2,7 +2,7 @@
 // add/edit popup (used on the Dashboard, Timesheet and Projects tab). Markup is
 // created here so every page gets the same popup.
 import { Expenses, Settings } from "./db.js";
-import { showToast, closeOnBackdropClick, esc, formatCurrency, todayISO, confirmDialog, projectShortName, projectColor, markClass } from "./util.js";
+import { showToast, closeOnBackdropClick, esc, formatCurrency, todayISO, confirmDialog, projectShortName, projectColor, markClass, avatarHtml } from "./util.js";
 import { notifyEntries } from "./notifications.js";
 import { isInternal } from "./rates.js";
 import { receiptsOn, buildReceipt, ReceiptError, ACCEPT, ALLOWED, saveReceiptFile, deleteReceiptFile, openReceipt, receiptNames } from "./receipts.js";
@@ -121,6 +121,8 @@ export const ICONS = {
   receipt: ICON('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
   calendar: ICON('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'),
   person: ICON('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'),
+  building: ICON('<path d="M4 21V5.5L13 3v18M13 9h7v12"/><path d="M2.5 21h19M7.5 8h2M7.5 12h2M7.5 16h2M16 13h1.5M16 17h1.5"/>'),
+  chevron: ICON('<path d="M7 10l5 5 5-5"/>'),
   sub: ICON('<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5h6v2"/>'),
   warn: ICON('<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5h.01"/>'),
   pencil: ICON('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
@@ -213,13 +215,14 @@ const MARKUP = `
           <label class="exp-chip" id="expenseDateChip">${ICONS.calendar}<span id="expenseDateText"></span>
             <input type="date" id="expenseDate" aria-labelledby="expenseDateLabel" /></label>
         </div>
-        <div class="exp-section" id="expensePaidByRow">
-          <div class="exp-label" id="expensePaidByLabel">Paid by</div>
-          <label class="exp-chip">${ICONS.person}<span id="expensePaidByText"></span>
-            <select id="expensePaidBy" aria-labelledby="expensePaidByLabel"></select></label>
-        </div>
       </div>
       <div class="field-error" id="expenseChipsError" role="alert" hidden></div>
+
+      <section class="exp-section" id="expensePaidByRow">
+        <div class="exp-label" id="expensePaidByLabel">Paid by</div>
+        <div class="exp-cats exp-payers" id="expensePayers" role="group" aria-labelledby="expensePaidByLabel"></div>
+        <select id="expensePaidBy" hidden aria-hidden="true" tabindex="-1"></select>
+      </section>
 
       <div class="exp-notices" id="expenseNotices">
         <div class="exp-note" id="expenseNote" hidden></div>
@@ -368,14 +371,53 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     if (pickAnyPayer()) {
       const active = people.filter((p) => !p.inactive || (record && p.id === record.personId))
         .sort((a, b) => a.name.localeCompare(b.name));
-      paidBy.innerHTML = '<option value="">Company (no reimbursement)</option>' +
+      paidBy.innerHTML = '<option value="">Company</option>' +
         active.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
     } else {
       paidBy.innerHTML = `<option value="${esc(sessionPersonId)}">Me</option><option value="">Company</option>`;
     }
     paidBy.value = value;
     if (paidBy.selectedIndex < 0) paidBy.value = "";
+    if (paidBy.value) shownPayer = paidBy.value;
   }
+
+  // Paid by as two cards, like the categories: a person and the Company.
+  // The person card shows who's paid back (you, or the expense's owner).
+  // PMs (admins when no PM) can pick anyone from the person card's list.
+  let shownPayer = sessionPersonId;
+  const payersEl = $("expensePayers");
+  function renderPayers() {
+    const { people } = getData();
+    const personOn = !!paidBy.value;
+    const options = [...paidBy.options].filter((o) => o.value);
+    if (!options.some((o) => o.value === shownPayer)) shownPayer = options[0]?.value || sessionPersonId;
+    const name = people.find((p) => p.id === shownPayer)?.name || "Me";
+    const face = `${avatarHtml(shownPayer, name, people, "sm")}<span>${esc(name)}</span>`;
+    const person = pickAnyPayer()
+      ? `<label class="exp-cat exp-payer-pick ${personOn ? "on" : ""}" title="Pick who paid">${face}${ICONS.chevron}
+          <select class="exp-payer-select" aria-label="Paid by a person">
+            <option value="" disabled hidden>Pick a person</option>
+            ${options.map((o) => `<option value="${esc(o.value)}">${esc(o.textContent)}</option>`).join("")}
+          </select></label>`
+      : `<button type="button" class="exp-cat ${personOn ? "on" : ""}" data-payer="${esc(shownPayer)}" aria-pressed="${personOn}">${face}</button>`;
+    payersEl.innerHTML = person +
+      `<button type="button" class="exp-cat ${personOn ? "" : "on"}" data-payer="" aria-pressed="${!personOn}">${ICONS.building}<span>Company</span></button>`;
+    const pick = payersEl.querySelector(".exp-payer-select");
+    if (pick) pick.value = personOn ? paidBy.value : "";
+  }
+  function setPayer(value) {
+    if (paidBy.value === value) return;
+    paidBy.value = value;
+    if (value) shownPayer = value;
+    updateChips();
+  }
+  payersEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-payer]");
+    if (btn) { setPayer(btn.dataset.payer); payersEl.querySelector(`button[data-payer="${btn.dataset.payer}"]`)?.focus(); }
+  });
+  payersEl.addEventListener("change", (e) => {
+    if (e.target.matches(".exp-payer-select")) { setPayer(e.target.value); payersEl.querySelector(".exp-payer-select")?.focus(); }
+  });
 
   function fillSubs(projectId, selected) {
     const project = getData().projects.find((p) => p.id === projectId);
@@ -396,7 +438,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     projectChip.classList.toggle("empty", !project);
     $("expenseDateText").textContent = dateChipText(date.value);
     $("expenseSubText").textContent = subField.selectedOptions[0]?.textContent || "";
-    $("expensePaidByText").textContent = paidBy.selectedOptions[0]?.textContent.replace(/ \(.*\)$/, "") || "Company";
+    renderPayers();
   }
 
   // Categories with a unit: quantity × the set rate (miles, nights…). Others: an amount.
@@ -519,6 +561,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     show("expensePaidByRow", kind === "project");
     if (kind === "sub") fillSubs(projectSelect.value, record ? record.subId : preset.subId);
 
+    shownPayer = (record && (record.personId || record.createdByPersonId)) || sessionPersonId;
     fillPayers(record ? record.personId || "" : "", record);
 
     description.value = record ? record.description || "" : "";

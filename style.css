@@ -4633,7 +4633,7 @@ button.unpaid-tag.tag-btn:hover::after { content: "Make payable"; }
   color: var(--text-muted);
 }
 .exp-cats { display: flex; flex-wrap: wrap; gap: 8px; }
-button.exp-cat {
+.exp-cat {
   margin: 0;
   display: inline-flex;
   align-items: center;
@@ -4647,16 +4647,24 @@ button.exp-cat {
   font-size: 13px;
   font-weight: 600;
 }
-button.exp-cat svg { color: var(--text-muted); flex: none; }
-button.exp-cat:hover { background: color-mix(in srgb, var(--navy) 5%, var(--card)); }
-button.exp-cat.on {
+.exp-cat svg { color: var(--text-muted); flex: none; }
+.exp-cat:hover { background: color-mix(in srgb, var(--navy) 5%, var(--card)); }
+.exp-cat.on {
   border-color: var(--navy);
   box-shadow: 0 0 0 1px var(--navy);
   background: color-mix(in srgb, var(--navy) 8%, var(--card));
   color: var(--navy);
 }
-button.exp-cat.on svg { color: var(--navy); }
-button.exp-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.exp-cat.on svg { color: var(--navy); }
+.exp-cat:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+/* Paid by: a person card and a Company card, like the categories. A PM's
+   person card has its list on top, invisible, so a click opens it. */
+.exp-payers .exp-cat { cursor: pointer; }
+.exp-payers .pb-avatar { flex: none; }
+.exp-payer-pick { position: relative; }
+.exp-payer-pick:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.exp-payer-pick > svg:last-of-type { width: 14px; height: 14px; margin-left: -2px; }
+.exp-payer-pick select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; font-size: 16px; cursor: pointer; }
 
 /* Amount: one big entry. Per-unit categories (Mileage): Miles | Rate | Amount. */
 /* Both kinds of amount row are the same height, so switching category
