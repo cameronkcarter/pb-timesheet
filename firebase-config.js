@@ -14,7 +14,7 @@ const firebaseConfig = {
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
 import {
-  initializeAppCheck, ReCaptchaV3Provider,
+  initializeAppCheck, ReCaptchaEnterpriseProvider,
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app-check.js";
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
@@ -26,15 +26,16 @@ import {
 
 export const app = initializeApp(firebaseConfig);
 
-// App Check proves requests come from this site (reCAPTCHA v3, invisible).
-// Set up before Firestore, Auth or Storage are used. Skipped on a local copy,
-// whose address isn't registered with reCAPTCHA.
+// App Check proves requests come from this site (Fraud Defense, formerly
+// reCAPTCHA Enterprise; invisible). Set up before Firestore, Auth or Storage
+// are used. Enforcement is off in the Firebase console. Skipped on a local
+// copy, whose address isn't registered.
 const RECAPTCHA_SITE_KEY = "6LcM7kEuAAAAAMPPO6jtHg2UFm1JObnyGhUzknre";
 const IS_LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
-export const appCheck = IS_LOCAL ? null : (() => {
+export const appCheck = (IS_LOCAL || !RECAPTCHA_SITE_KEY) ? null : (() => {
   try {
     return initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(RECAPTCHA_SITE_KEY),
+      provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
       isTokenAutoRefreshEnabled: true,
     });
   } catch (err) {
