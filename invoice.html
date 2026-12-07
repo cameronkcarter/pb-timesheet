@@ -20,7 +20,7 @@
   <!-- Invoices move down the page, panel to panel. -->
   <div id="invoiceBody">
     <div class="card inv-card" data-step="ready" id="readyCard">
-      <div class="inv-head">
+      <div class="card-head inv-head">
         <h2><span class="inv-num">1</span>Ready to Invoice</h2>
       </div>
       <div id="nextBody"></div>
@@ -29,7 +29,7 @@
     <div class="inv-flow" data-step="outstanding"></div>
 
     <div class="card inv-card" data-step="outstanding" id="sentCard">
-      <div class="inv-head">
+      <div class="card-head inv-head">
         <h2><span class="inv-num">2</span>Awaiting Payment</h2>
       </div>
       <div id="pastBody"></div>
@@ -38,7 +38,7 @@
     <div class="inv-flow" data-step="clientpaid"></div>
 
     <div class="card inv-card" data-step="clientpaid" id="paid">
-      <div class="inv-head">
+      <div class="card-head inv-head">
         <h2><span class="inv-num">3</span>Client Paid</h2>
         <button type="button" id="markAllStaffPaid" class="small secondary" hidden>Mark All Staff Paid</button>
       </div>
@@ -48,7 +48,7 @@
     <div class="inv-flow" data-step="staffpaid"></div>
 
     <div class="card inv-card" data-step="staffpaid" id="staffPaidCard">
-      <div class="inv-head">
+      <div class="card-head inv-head">
         <h2><span class="inv-num">4</span>Staff Paid</h2>
         <button type="button" id="togglePaid" class="link-btn" hidden></button>
       </div>
@@ -57,7 +57,7 @@
 
     <div class="inv-side">
       <div class="card inv-card inv-compact" data-step="sub">
-        <div class="inv-head">
+        <div class="card-head inv-head">
           <h2>Subconsultant Expenses</h2>
           <button type="button" id="recordSubInvoice" class="small secondary">+ Add Sub Expense</button>
         </div>
@@ -65,7 +65,7 @@
       </div>
 
       <div class="card inv-card inv-compact" data-step="void" id="voidCard" hidden>
-        <div class="inv-head">
+        <div class="card-head inv-head">
           <h2>Void Invoices</h2>
           <button type="button" id="toggleVoid" class="link-btn"></button>
         </div>

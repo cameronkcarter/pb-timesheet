@@ -758,19 +758,19 @@ h1.login-title {
 
 /* ---------- Timesheet ---------- */
 .ts-card h2 { margin: 0; font-size: 16px; }
-.card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.card-head {
+  /* Every card's header: title (and a count or note) on the left, actions on the right. */
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 8px 12px; flex-wrap: wrap; margin-bottom: 12px;
+}
+.card-head h2, .card-head h3 { margin: 0; }
+.card-head button { margin: 0; }
+.card-head .row-actions { align-items: center; flex-wrap: wrap; }
 
 .day-total { font-weight: 400; color: var(--text-muted); }
 
 /* Calendar: two weeks (or a month), Sunday to Saturday with narrow
    weekends; up/down arrows beside it move a week (or month) at a time. */
-.cal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
 .cal-tools { display: flex; align-items: center; gap: 8px; }
 .cal-tools button.small { margin: 0; white-space: nowrap; }
 .cal-tools button[hidden] { display: none; }
@@ -919,13 +919,6 @@ h1.login-title {
 .day-empty { padding: 0 0 4px; }
 
 /* ---------- Projects page ---------- */
-.budget-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
 
 /* ---------- Dashboard hours progress ---------- */
 .hours-over {
@@ -1447,6 +1440,7 @@ button:disabled:hover {
   margin: 28px 0 12px;
 }
 
+.section-head h2 { margin: 0; }
 .section-head button.small {
   margin: 0;
 }
@@ -2195,17 +2189,10 @@ button.google-btn:disabled {
 
 /* ---------- Invoices page: one table ---------- */
 .inv-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   gap: 10px 16px;
-  flex-wrap: wrap;
   margin-bottom: 8px;
 }
 
-.inv-head h2 {
-  margin: 0;
-}
 
 .inv-head .inv-total {
   font-size: 14px;
@@ -2470,16 +2457,9 @@ table.inv-labor { table-layout: fixed; }
 
 /* ---------- Admin: pending approval ---------- */
 .appr-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
   margin-bottom: 8px;
 }
 
-.appr-head h2 {
-  margin: 0;
-}
 
 .appr-head h2 span {
   font-size: 14px;
@@ -2488,9 +2468,6 @@ table.inv-labor { table-layout: fixed; }
   margin-left: 6px;
 }
 
-.appr-head button {
-  margin: 0;
-}
 
 .appr-muted {
   color: var(--text-muted);
@@ -2598,9 +2575,6 @@ table.appr-table {
   font-size: 13px;
 }
 
-.budget-header .row-actions button {
-  margin: 0;
-}
 .bar-legend {
   display: flex;
   gap: 16px;
@@ -3921,11 +3895,6 @@ button.declined-fix {
 /* ---------- Projects tab: subtasks & events under the timeline ----------
    Due | Name | Task | People | Edit ✓ ×, in the subtask band color. */
 .sched-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
   margin: 28px 0 10px;
   padding-top: 18px;
   border-top: 1px solid var(--border);
@@ -3935,10 +3904,10 @@ button.declined-fix {
 .sched-header .row-actions button { margin: 0; }
 .sched-header .link-btn { margin: 0 6px 0 0; padding: 0; font-size: 13px; }
 /* + Event / + Subtask in the same colors as their dots. */
-.sched-header button.btn-event { background: var(--accent); border-color: var(--accent); color: #fff; }
-.sched-header button.btn-subtask { background: var(--teal); border-color: var(--teal); color: #fff; }
-.sched-header button.btn-event:hover { background: var(--accent-mid); border-color: var(--accent-mid); }
-.sched-header button.btn-subtask:hover { background: var(--teal-dark); border-color: var(--teal-dark); }
+/* + Add Event / + Add Subtask: standard buttons with a dot in their timeline color. */
+.btn-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
+.btn-dot.dot-event { background: var(--accent); }
+.btn-dot.dot-subtask { background: var(--teal); }
 
 #schedList { background: var(--surface-3); border-radius: var(--radius); padding: 4px 12px; }
 #schedList > .empty { padding: 10px 0; }
@@ -4151,7 +4120,6 @@ a.btn-primary.small { padding: 5px 10px; font-size: 12px; }
 a.btn-primary:hover { background: var(--primary-light); }
 a.btn-primary[hidden] { display: none; }
 h3 { font-size: 15px; margin: 0 0 8px; }
-.card-head { margin-bottom: 14px; }
 .field-wide { grid-column: 1 / -1; }
 .field-grid.field { margin-top: 14px; }
 .sheet-section.first { margin-top: 0; padding-top: 0; border-top: none; }
@@ -4569,8 +4537,6 @@ button.close-btn {
 }
 button.close-btn:hover { background: var(--plum); color: #fff; border-color: var(--plum); }
 
-.pursuit-tasks-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-.pursuit-tasks-head h2 { margin: 0; }
 .pursuit-tasks-actions { display: flex; align-items: center; gap: 14px; }
 .pursuit-tasks-actions button { margin: 0; }
 .pursuit-task { display: flex; align-items: center; gap: 12px; padding: 4px 0; border-top: 1px solid var(--border); }
@@ -5399,3 +5365,7 @@ body[data-loading] :is(.empty, .pay-empty, .notif-empty, .setup-none, .rcpt-dl-e
 
 /* A short warning in a line of text (Analytics: invoices not logged yet). */
 .warn-text { color: var(--accent-ink); font-weight: 600; }
+
+/* Plain links inside cards ("Set task dates"): purple, not the browser's blue. */
+.card a:not([class]) { color: var(--primary); font-weight: 600; text-underline-offset: 2px; }
+.card a:not([class]):hover { color: var(--primary-light); }

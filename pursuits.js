@@ -128,7 +128,7 @@ picker = createProjectPicker({
   root: $("pursuitPicker"),
   getData: () => ({ projects: projects.filter(isInternal), mine: openPursuits(), more: closedPursuits(), selectedId }),
   onPick: (id) => select(id),
-  action: '<button type="button" id="newPursuitBtn" class="small">+ New Pursuit</button>',
+  action: '<button type="button" id="newPursuitBtn" class="small">+ Add Pursuit</button>',
   label: "Open Pursuits",
   moreLabel: "Closed Pursuits",
   placeholder: "Find a Pursuit",
@@ -599,7 +599,7 @@ function renderMoveCard() {
   if (!src) return;
   const list = tasks.filter((t) => t.projectId === src.id).sort(byName);
   if (!moveOpen) {
-    card.innerHTML = `<div class="budget-header"><div><h2 style="margin:0;">Move ${esc(src.name)} into Pursuits</h2>
+    card.innerHTML = `<div class="card-head budget-header"><div><h2>Move ${esc(src.name)} into Pursuits</h2>
       <div class="appr-muted">${list.length} tasks to sort into RFPs, other categories, or their own Pursuit. Hours come along.</div></div>
       <button type="button" class="small" id="moveOpenBtn">Sort Tasks</button></div>`;
     $("moveOpenBtn").addEventListener("click", () => { moveOpen = true; renderMoveCard(); });
@@ -614,7 +614,7 @@ function renderMoveCard() {
     return [...PINNED.map((c) => opt(`cat:${c}`, c)), opt("own", "Its own Pursuit"),
       ...others.map((p) => opt(`id:${p.id}`, p.name)), opt("stay", `Leave in ${src.name}`)].join("");
   };
-  card.innerHTML = `<div class="budget-header"><h2 style="margin:0;">Move ${esc(src.name)} into Pursuits</h2>
+  card.innerHTML = `<div class="card-head budget-header"><h2>Move ${esc(src.name)} into Pursuits</h2>
       <button type="button" class="link-btn" id="moveCloseBtn">Close</button></div>
     <div class="appr-muted" style="margin-bottom:10px;">Pick where each task goes. Its hours, subtasks and assignments move with it. All stay unpaid.</div>
     <div class="tp-list move-list">

@@ -193,7 +193,7 @@ const picker = createProjectPicker({
     archived: clientProjects().filter(isArchived),
   }),
   onPick: (id) => pickProject(id),
-  action: '<button type="button" id="openAddProject" class="small" hidden>+ New Project</button>',
+  action: '<button type="button" id="openAddProject" class="small" hidden>+ Add Project</button>',
 });
 
 // ---------- Edit Project Info (admins) ----------

@@ -142,9 +142,9 @@ async function removePerson(id) {
       await People.update(id, { inactive: true });
       showToast(`${person.name} deactivated.`);
     } else {
-      if (!(await confirmDialog("This can't be undone.", { title: `Remove ${person.name}?`, confirmText: "Remove", danger: true }))) return false;
+      if (!(await confirmDialog("This can't be undone.", { title: `Delete ${person.name}?`, confirmText: "Delete", danger: true }))) return false;
       await People.remove(id);
-      showToast(`${person.name} removed.`);
+      showToast(`${person.name} deleted.`);
     }
     return true;
   } catch (err) {
@@ -165,6 +165,8 @@ function openPersonModal(person) {
   showRateFrom();
   clearFieldErrors(personModal);
   modalRemovePerson.hidden = !person || person.id === sessionPersonId;
+  // Delete only when there's nothing to keep; otherwise it deactivates.
+  if (person) modalRemovePerson.textContent = timeEntries.some((e) => e.personId === person.id) || assignments.some((a) => a.personId === person.id) ? "Deactivate" : "Delete";
   personModal.style.display = "flex";
   personOpened = formState(personModal);
   modalPersonName.focus();

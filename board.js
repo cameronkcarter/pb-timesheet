@@ -144,7 +144,7 @@ export function createMessageBoard({ el, getData, sessionPersonId }) {
         <h3>Message Board</h3>
         <span class="mb-count">${fresh.length ? `${fresh.length} new` : "Nothing new"}</span>
         ${earlier.length ? `<button type="button" class="link-btn mb-earlier-btn" data-action="earlier" aria-expanded="${showEarlier}">Earlier (${earlier.length}) <span class="chev ${showEarlier ? "up" : ""}" aria-hidden="true">&#9662;</span></button>` : ""}
-        ${composing ? "" : '<button type="button" class="small mb-new" data-action="compose">+ Post</button>'}
+        ${composing ? "" : '<button type="button" class="small mb-new" data-action="compose">+ Add Post</button>'}
       </div>
       ${composing ? composerHtml() : ""}
       ${shown.map((m) => postHtml(m, { canDismiss: true })).join("")}
