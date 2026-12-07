@@ -4971,7 +4971,6 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 .appr-exp-foot { padding: 4px 20px 14px; }
 
 /* ---------- Expenses tab ---------- */
-.picker-top #addExpenseBtn { margin-left: auto; }
 .exp-table col.c-proj { width: 150px; }
 .exp-table td.exp-proj { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .exp-table tr.appr-group .exp-count { font-weight: 400; color: var(--text-muted); margin-left: 4px; }
@@ -5111,3 +5110,7 @@ table.exp-table { min-width: 820px; }
 .exp-row-edit svg, .exp-row-lock svg { width: 16px; height: 16px; display: block; }
 .exp-table col.c-state { width: 150px; }
 .exp-table.has-actions col.c-state { width: 270px; }
+/* Expenses: + Add Expense and Download Receipts on the open project. */
+.exp-head-buttons { display: flex; gap: 8px; flex: 0 0 auto; }
+.exp-head-buttons button { margin: 0; }
+.exp-head-buttons button[hidden] { display: none; }

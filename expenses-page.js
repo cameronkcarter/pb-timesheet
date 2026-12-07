@@ -127,8 +127,6 @@ const picker = createProjectPicker({
     showPaid = false;
     render();
   },
-  action: `<button type="button" class="small secondary" id="downloadReceiptsBtn" hidden>Download receipts</button>
-    <button type="button" class="small" id="addExpenseBtn">+ Add Expense</button>`,
 });
 
 // ---------- Popup ----------
@@ -297,6 +295,39 @@ function renderTables(all, project) {
   paidEl.querySelector(".exp-body").innerHTML = showPaid && paid.length ? tableHtml(paid) : "";
 }
 
+// The open project, under the picker (as on Projects): name, client and
+// PM, its expense numbers, and + Add Expense / Download Receipts.
+// Expense budget: Project expenses plus each subconsultant's budget, from
+// Projects > Tasks & Budgets; spent counts everything but declined.
+function renderHead(project) {
+  const head = $("projectHead");
+  head.hidden = !project;
+  if (!project) return;
+  head.style.setProperty("--c", projectColor(project.id));
+  $("projectHeadName").textContent = project.name;
+  const pm = people.find((p) => p.id === project.pmPersonId);
+  $("projectHeadMeta").textContent = [
+    project.client || (isInternal(project) ? "Internal" : ""),
+    project.client && isInternal(project) ? "Internal" : "",
+    pm ? `PM: ${pm.name}` : "",
+  ].filter(Boolean).join(" · ");
+  $("downloadReceiptsBtn").hidden = !canDownload(project);
+  if (!loaded.expenses) { $("projectStats").innerHTML = ""; return; }
+  const list = expenses.filter((e) => e.projectId === project.id && !e.declined);
+  const budget = Number(project.expenseBudget || 0)
+    + (project.subconsultants || []).reduce((t, s) => t + Number(s.budget || 0), 0);
+  const spent = sum(list);
+  const waiting = sum(list.filter((e) => stageOf(e) === "waiting"));
+  const pct = budget > 0 ? Math.round((spent / budget) * 100) : null;
+  const stat = (value, label) => `<div><b>${value}</b>${label}</div>`;
+  $("projectStats").innerHTML = `<div class="project-stat-row">
+      ${pct != null ? stat(`<span class="${pct > 100 ? "hours-over" : ""}">${pct}%</span>`, "expense budget used") : ""}
+      ${stat(formatCurrency(spent), pct != null ? `of ${formatCurrency(budget)}` : "spent")}
+      ${stat(formatCurrency(waiting), "waiting approval")}
+    </div>
+    ${pct != null ? `<div class="project-stat-bar"><i style="width:${Math.min(100, pct)}%;"></i></div>` : ""}`;
+}
+
 function render() {
   if (!loaded.people || !loaded.projects) return;
   const meRec = person();
@@ -307,7 +338,7 @@ function render() {
   }
   if (!projectOf(selectedId)) selectedId = (myProjects()[0] || sortProjects(projects)[0])?.id || null;
   picker.render();
-  $("downloadReceiptsBtn").hidden = !canDownload(projectOf(selectedId));
+  renderHead(projectOf(selectedId));
   if (!loaded.expenses) return;
   // Don't redraw under someone typing a decline reason.
   if (declining && document.activeElement?.matches(".appr-reason")) return;
