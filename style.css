@@ -4484,6 +4484,8 @@ button.swatch.taken::after {
 .pursuit-chips button.project-chip { background: var(--surface-1); border-color: var(--border-strong); }
 .pursuit-chips button.project-chip i { border-radius: var(--radius-xs); }
 .pursuit-chips button.project-chip.on { background: #fff; }
+/* A group's own dropdown (Expenses: All projects, All Pursuits) sits under its chips. */
+.chip-group .group-others { margin: 10px 0 0; columns: 1; }
 
 .ts-project-selected .kind {
   margin-right: 8px; padding: 1px 7px; border-radius: var(--radius-sm); vertical-align: 1px;
