@@ -247,7 +247,10 @@ function receiptCell(e) {
     // + (on hover) adds more files to the end of the same receipt PDF.
     const more = canAddReceipt(e)
       ? `<button type="button" class="exp-rcpt-more" data-action="add-more-receipt" data-id="${e.id}" title="Add more to this receipt" aria-label="Add more to this receipt">+</button>` : "";
-    return `<td class="exp-rcpt"><span class="exp-rcpt-has"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(e.receipt.fileName || "Receipt")}" aria-label="Open receipt">${ICONS.receipt}</button>${more}</span></td>`;
+    const n = Number(e.receipt.files) || 1;
+    const count = n > 1 ? `<span class="exp-rcpt-count" aria-hidden="true">${n}</span>` : "";
+    const title = n > 1 ? `${e.receipt.fileName || "Receipt"} (${n} receipts)` : (e.receipt.fileName || "Receipt");
+    return `<td class="exp-rcpt"><span class="exp-rcpt-has"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(title)}" aria-label="${n > 1 ? `Open receipt (${n} files)` : "Open receipt"}">${ICONS.receipt}${count}</button>${more}</span></td>`;
   }
   // Mileage: no receipt needed.
   if (e.kind === "project" && categoryInfo(e.category) && !categoryInfo(e.category).receipt) {
@@ -568,11 +571,15 @@ receiptInput.addEventListener("change", async () => {
   let saved = null;
   try {
     const oldPath = more ? exp.receipt.path : null;
+    const added = files.length;
     if (more) {
       const blob = await getReceiptBlob(oldPath);
       files.unshift(new File([blob], exp.receipt.fileName || "Receipt.pdf", { type: "application/pdf" }));
     }
-    saved = await saveReceiptFile(exp, await buildReceipt(files), me);
+    const built = await buildReceipt(files);
+    // How many files make up the receipt (older receipts count as one).
+    if (more) built.files = (exp.receipt.files || 1) + added;
+    saved = await saveReceiptFile(exp, built, me);
     await Expenses.update(exp.id, { receipt: saved });
     if (oldPath && oldPath !== saved.path) deleteReceiptFile(oldPath);
     showToast(more ? `Added to the receipt (${saved.pages} page${saved.pages === 1 ? "" : "s"}).` : "Receipt added.");

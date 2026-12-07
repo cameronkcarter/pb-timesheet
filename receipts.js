@@ -99,7 +99,7 @@ async function shrinkPhoto(file) {
   return { bytes: new Uint8Array(await blob.arrayBuffer()), w, h };
 }
 
-// Files picked or dropped → { blob, fileName, pages, size }: one PDF, photos
+// Files picked or dropped → { blob, fileName, pages, size, files }: one PDF, photos
 // one per page, PDFs' pages in order. Throws ReceiptError for anything the
 // person needs to fix.
 export async function buildReceipt(files) {
@@ -144,7 +144,7 @@ export async function buildReceipt(files) {
   if (pages > MAX_PAGES) throw new ReceiptError(`A receipt can have ${MAX_PAGES} pages at most.`);
   if (blob.size > MAX_BYTES) throw new ReceiptError(`That's ${(blob.size / 1048576).toFixed(1)} MB. A receipt can be 5 MB at most.`);
   const base = files[0].name.replace(/\.[^.]+$/, "") || "Receipt";
-  return { blob, fileName: `${base}.pdf`, pages, size: blob.size };
+  return { blob, fileName: `${base}.pdf`, pages, size: blob.size, files: files.length };
 }
 
 // ---------- Where the files are kept ----------
@@ -226,7 +226,7 @@ export async function saveReceiptFile(expense, built, byPersonId) {
   const path = `receipts/${expense.projectId}/${owner}/${expense.id}-${uploadId()}.pdf`;
   await putFile(path, built.blob);
   return {
-    path, fileName: built.fileName, pages: built.pages, size: built.size,
+    path, fileName: built.fileName, pages: built.pages, size: built.size, files: built.files || 1,
     uploadedAt: new Date().toISOString(), uploadedByPersonId: byPersonId,
   };
 }
