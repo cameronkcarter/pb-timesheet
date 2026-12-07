@@ -905,9 +905,7 @@ function renderGantt() {
   if (scheduledTasks.length === 0 && projectDueDates.length === 0) {
     ganttChart.innerHTML = "";
     ganttEmpty.style.display = "block";
-    ganttEmpty.innerHTML = canEditProject(project)
-      ? `No task dates set for this project yet. <a href="#" data-edit-timeline="${project.id}">Set task dates</a>`
-      : "No task dates set for this project yet.";
+    ganttEmpty.textContent = "No task dates yet.";
     return;
   }
   ganttEmpty.style.display = "none";

@@ -274,7 +274,7 @@ function whenText(iso) {
 const backupStatus = document.getElementById("backupStatus");
 function renderBackupRow() {
   const who = settings.lastBackupBy && personById(settings.lastBackupBy)?.name;
-  backupStatus.textContent = `Everything, as one file · Last downloaded ${whenText(settings.lastBackup)}${who ? ` by ${who}` : ""}`;
+  backupStatus.textContent = `Last downloaded ${whenText(settings.lastBackup)}${who ? ` by ${who}` : ""}`;
 }
 
 sheetSyncBtn.addEventListener("click", () => sheet.sync({ manual: true }));

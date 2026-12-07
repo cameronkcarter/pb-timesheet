@@ -260,7 +260,6 @@ function renderTasks() {
   const all = tasks.filter((t) => t.projectId === p.id).sort(byName);
   const open = all.filter((t) => !t.closed);
   const closed = all.filter((t) => t.closed);
-  $("openCount").textContent = open.length ? `${open.length}` : "";
   // Column headers, lined up with the rows (cost and budget for admins).
   $("pursuitTasksCard").classList.toggle("with-cost", isAdmin());
   $("taskCols").hidden = !all.length;

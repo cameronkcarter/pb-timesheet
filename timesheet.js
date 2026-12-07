@@ -254,7 +254,7 @@ function renderDay() {
   const entries = myEntriesOn(selectedDay);
   dayHeading.innerHTML = `${esc(dayLabel(selectedDay))}${entries.length ? ` <span class="day-total">— ${fmtHrs(sumHrs(entries))} hrs logged</span>` : ""}`;
   if (entries.length === 0) {
-    dayEntries.innerHTML = `<div class="empty day-empty">Nothing logged this day yet.</div>`;
+    dayEntries.innerHTML = "";
     return;
   }
   const showStatus = entries.some((e) => statusPill(e));
@@ -467,7 +467,7 @@ function renderTaskRows(options) {
     logged: c.assignment ? loggedOnTask(c.task.id) : 0,
   })));
   const internal = selectedProjectIsInternal();
-  const rows = [`<div class="ts-task-head"><span>Task — click to log hours</span><span>Your hours</span><span>${internal ? "" : "Assigned"}</span></div>`,
+  const rows = [`<div class="ts-task-head"><span>Task</span><span>Your hours</span><span>${internal ? "" : "Assigned"}</span></div>`,
     ...shown.map((c) => taskRowHtml(c, scale))];
   if (others.length && mine.length) {
     rows.push(`<button type="button" class="ts-task-more" data-action="other-tasks">
@@ -779,7 +779,6 @@ function renderList(force = false) {
     return `<div class="ts-proj">
       <div class="ts-proj-head">
         <h3><span class="pay-dot ${markClass(pid)}" style="--c:${projectColor(pid)};"></span>${project ? esc(project.name) : "—"}</h3>
-        <span class="ts-proj-hrs">${fmtHrs(sumHrs(pEntries))} hrs</span>
       </div>
       <div class="pay-scroll"><table class="appr-table exp-table ts-entries">
         <colgroup><col class="c-date" /><col class="c-task" /><col class="c-hrs" /><col />${showStatus ? '<col class="c-state" />' : ""}<col class="c-edit" /></colgroup>

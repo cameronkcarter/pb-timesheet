@@ -577,7 +577,7 @@ function render(force = false) {
     : `<div class="empty">${past.length ? "Nothing outstanding." : "No invoices yet."}</div>`;
 
   paidBody.innerHTML = toPay.length ? invTable(toPay)
-    : `<div class="empty">${staffPaid.length ? "Staff are paid for every paid invoice." : "No paid invoices yet."}</div>`;
+    : `<div class="empty">${staffPaid.length ? "Staff are paid for every paid invoice." : "None yet."}</div>`;
 
   // Staff Paid only grows, so it stays closed unless asked for.
   staffPaidBody.innerHTML = !staffPaid.length ? '<div class="empty">None yet.</div>'
@@ -658,7 +658,7 @@ function staffPayOf(row) {
 function renderSubInvoices() {
   const subs = expenses.filter((e) => e.kind === "sub").sort((a, b) => (a.date < b.date ? 1 : -1));
   if (!subs.length) {
-    subBody.innerHTML = '<div class="empty">No sub expenses yet.</div>';
+    subBody.innerHTML = '<div class="empty">None yet.</div>';
     return;
   }
   subBody.innerHTML = gridTable(subs.map((e) => {
