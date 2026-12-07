@@ -5278,12 +5278,14 @@ table.exp-table { min-width: 820px; }
 .ts-entries button.ts-del:focus-visible { color: var(--red); background: #fdecea; }
 .ts-entries .declined-note { margin-top: 2px; }
 
-/* Projects: the picker (search on its own line, chips under it, no
-   "Your Projects" label) on a light tinted band at the top of the project
-   card, joined to the project's info below it. */
-.card.picker-tinted .project-picker { background: #f6f2f8; }
-.card.picker-tinted .project-picker .chip-label { display: none; }
-.card.picker-tinted .project-picker .project-chips { margin-top: 12px; }
+/* Project picker cards (Projects, Expenses, Pursuits): search on its own
+   line with its button (+ New Project) at the right, chips under it with no
+   label, on a light tinted band joined to the project's info below it. */
+.card.project-switch .project-picker { background: #f6f2f8; }
+.card.project-switch .project-picker .chip-label { display: none; }
+.card.project-switch .project-picker .project-chips { margin-top: 12px; }
+.card.project-switch .picker-top > button,
+.card.project-switch .picker-top > a { margin-left: auto; }
 
 /* Field errors (showFieldErrors in util.js) and the "Can't load" bar. */
 [aria-invalid="true"] { border-color: var(--red) !important; box-shadow: 0 0 0 1px var(--red); }
