@@ -235,7 +235,7 @@ const MARKUP = `
           <span class="exp-receipt-warn" id="expenseReceiptWarn" title="This category needs a receipt" hidden>${ICONS.warn}<span class="sr-only">Needs a receipt</span></span>
           <span class="exp-receipt-name" id="expenseReceiptName"></span>
           <button type="button" class="link-btn" id="expenseReceiptOpen" hidden>Open</button>
-          <button type="button" class="link-btn" id="expenseReceiptPick">+ Add Receipt</button>
+          <button type="button" class="link-btn" id="expenseReceiptPick">+ Receipt</button>
           <button type="button" class="link-btn" id="expenseReceiptRemove" hidden>Remove</button>
           <input type="file" id="expenseReceiptInput" accept="${ACCEPT}" multiple hidden />
         </div>
@@ -490,7 +490,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     $("expenseReceiptOpen").hidden = !r || readingReceipt;
     $("expenseReceiptRemove").hidden = !r || readingReceipt;
     receiptPick.hidden = readingReceipt;
-    receiptPick.textContent = r ? "Replace" : "+ Add Receipt";
+    receiptPick.textContent = r ? "Replace" : "+ Receipt";
     const warn = !r && !readingReceipt && needsReceipt();
     $("expenseReceiptWarn").hidden = !warn;
     receiptBox.classList.toggle("warn", warn);

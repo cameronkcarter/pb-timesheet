@@ -128,7 +128,7 @@ picker = createProjectPicker({
   root: $("pursuitPicker"),
   getData: () => ({ projects: projects.filter(isInternal), mine: openPursuits(), more: closedPursuits(), selectedId }),
   onPick: (id) => select(id),
-  action: '<button type="button" id="newPursuitBtn" class="small">+ Add Pursuit</button>',
+  action: '<button type="button" id="newPursuitBtn" class="small">+ Pursuit</button>',
   label: "Open Pursuits",
   moreLabel: "Closed Pursuits",
   placeholder: "Find a Pursuit",

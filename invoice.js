@@ -471,7 +471,7 @@ function missingSubsHtml(row) {
   if (!missing.length) return "";
   return `<div class="inv-subs-missing">${missing.map((sub) => `<div>
       <span>No expense from <strong>${esc(sub.name)}</strong> added this period.</span>
-      <button type="button" class="link-btn" data-action="record-sub" data-sub="${esc(sub.id)}">+ Add Sub Expense</button>
+      <button type="button" class="link-btn" data-action="record-sub" data-sub="${esc(sub.id)}">+ Sub Expense</button>
     </div>`).join("")}</div>`;
 }
 

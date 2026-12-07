@@ -254,7 +254,7 @@ function personById(id) {
 // one; clearing it leaves the category on its own. Rows sharing a group sit
 // together in a tinted band.
 const categoryRows = document.getElementById("categoryRows");
-let adding = false; // a blank row from "+ Add Category", until it's named
+let adding = false; // a blank row from "+ Category", until it's named
 
 // A category's group, or "" when it has none (a group named after the
 // category itself, from older settings, counts as none).
@@ -291,7 +291,7 @@ function renderCategories() {
         <button type="button" class="icon-btn cat-remove" title="Remove" aria-label="Remove">&times;</button>
       </div>`;
     }).join("")
-    + '<button type="button" class="link-btn cat-add">+ Add Category</button>';
+    + '<button type="button" class="link-btn cat-add">+ Category</button>';
 }
 
 function readCategories() {

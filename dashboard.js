@@ -430,8 +430,8 @@ function cardFooterHtml(project) {
     : "";
   const shortDay = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
   return `<div class="pc-foot">
-      <button type="button" class="link-btn" data-action="add-subtask" data-project-id="${project.id}">+ Add Subtask</button>
-      <button type="button" class="link-btn" data-action="add-expense" data-project-id="${project.id}">+ Add Expense</button>
+      <button type="button" class="link-btn" data-action="add-subtask" data-project-id="${project.id}">+ Subtask</button>
+      <button type="button" class="link-btn" data-action="add-expense" data-project-id="${project.id}">+ Expense</button>
       ${summary}
     </div>
     ${listOpen ? `<div class="pc-subs pc-expenses">${shown.map((e) => {

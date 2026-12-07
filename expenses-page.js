@@ -13,7 +13,7 @@
 //   - Admins invoice them and mark them paid on Invoices.
 // Subconsultant invoices are listed for PMs and admins, marked "Sub".
 import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./db.js";
-import { esc, personHtml, formatCurrency, showToast, showFieldErrors, sortProjects, entryDate, monthDay, projectColor } from "./util.js";
+import { esc, personHtml, formatCurrency, showToast, showFieldErrors, sortProjects, entryDate, monthDay, projectColor, projectShortName } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, expenseLabel, ICONS } from "./expenses.js";
@@ -359,7 +359,7 @@ function renderTables(all, project) {
 }
 
 // The open project, under the picker (as on Projects): name, client and
-// PM, its expense numbers, and + Add Expense / Download Receipts.
+// PM, its expense numbers, and + Expense / Download Receipts.
 // Expense budget: Project expenses plus each subconsultant's budget, from
 // Projects > Tasks & Budgets; spent counts everything but declined.
 function renderHead(project) {
@@ -418,6 +418,12 @@ function render() {
   const project = projectOf(selectedId);
   const all = expenses.filter((e) => e.projectId === selectedId && listed(e));
   renderTables(all, project);
+  // The open project, tagged beside each panel's title (as on Projects).
+  document.querySelectorAll(".panel-project-tag").forEach((tag) => {
+    tag.style.setProperty("--c", project ? projectColor(project.id) : "");
+    tag.textContent = project ? projectShortName(project) : "";
+    tag.title = project?.name || "";
+  });
 }
 
 // ---------- Actions ----------

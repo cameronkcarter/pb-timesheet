@@ -1255,32 +1255,17 @@ button.icon-btn.sheet-close {
 /* Task editor rows: name | budget | start | end | remove */
 .task-edit-grid {
   display: grid;
-  grid-template-columns: var(--task-cols, minmax(0, 2.2fr) minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 34px);
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 34px;
   gap: 8px;
   align-items: center;
 }
 
 .task-edit-grid.internal,
 #modalTaskRows.internal .task-edit-grid {
-  grid-template-columns: var(--task-cols, minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 34px);
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 34px;
 }
 
-/* Setup grid: a column of assigned hours per person, scrolling sideways when wide. */
-.task-grid-scroll { overflow-x: auto; }
-.task-grid-scroll .task-edit-grid { min-width: min-content; }
-.task-edit-head .col-person {
-  text-align: center; text-transform: none; letter-spacing: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.modal-task-row .assign-hrs { text-align: center; padding: 8px 4px; -moz-appearance: textfield; }
-.modal-task-row .assign-hrs::-webkit-inner-spin-button,
-.modal-task-row .assign-hrs::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 #modalTaskError { margin: 8px 0 0; }
-.add-staff-select {
-  width: auto; margin: 0; padding: 4px 8px; font-size: 13px; font-weight: 600;
-  color: var(--primary); border-color: transparent; background-color: transparent; cursor: pointer;
-}
-.add-staff-select:hover { background-color: var(--surface-2); }
 
 .task-edit-grid.internal .col-budget,
 #modalTaskRows.internal .col-budget {
@@ -3921,10 +3906,10 @@ button.declined-fix {
 .sched-header .row-actions button { margin: 0; }
 .sched-header .link-btn { margin: 0 6px 0 0; padding: 0; font-size: 13px; }
 /* + Event / + Subtask in the same colors as their dots. */
-/* + Add Event / + Add Subtask: standard buttons with a dot in their timeline color. */
-.btn-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
-.btn-dot.dot-event { background: var(--accent); }
-.btn-dot.dot-subtask { background: var(--teal); }
+.sched-header button.btn-event { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sched-header button.btn-subtask { background: var(--teal); border-color: var(--teal); color: #fff; }
+.sched-header button.btn-event:hover { background: var(--accent-mid); border-color: var(--accent-mid); }
+.sched-header button.btn-subtask:hover { background: var(--teal-dark); border-color: var(--teal-dark); }
 
 #schedList { background: var(--surface-3); border-radius: var(--radius); padding: 4px 12px; }
 #schedList > .empty { padding: 10px 0; }
@@ -4441,9 +4426,9 @@ button.mb-dismiss:hover { background: var(--primary); color: #fff; border-color:
 /* Tasks & Budgets editor: wider, and the name gets all the room the
    budget and dates do not need, so long task names fit. */
 #projectModal .modal.sheet-modal { max-width: 940px; }
-#projectModal @media (min-width: 701px) {
-  #projectModal .task-edit-grid { grid-template-columns: var(--task-cols, minmax(0, 1fr) 100px 128px 128px 30px); }
-  #projectModal #modalTaskRows.internal .task-edit-grid, #projectModal .task-edit-grid.internal { grid-template-columns: var(--task-cols, minmax(0, 1fr) 128px 128px 30px); }
+@media (min-width: 701px) {
+  #projectModal .task-edit-grid { grid-template-columns: minmax(0, 1fr) 100px 128px 128px 30px; }
+  #projectModal #modalTaskRows.internal .task-edit-grid, #projectModal .task-edit-grid.internal { grid-template-columns: minmax(0, 1fr) 128px 128px 30px; }
 }
 
 /* Projects: the open project, tagged beside each panel's title. */

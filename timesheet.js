@@ -30,7 +30,7 @@ let selectedDay = todayISO();
 let calAnchor = selectedDay; // a day in the week or month the calendar shows
 let calMode = "weeks";       // last week and this one, or "month"
 let showOtherTasks = false;  // tasks on the project you're not assigned to
-let addingTask = false;      // the "+ Add Task" box on internal projects
+let addingTask = false;      // the "+ Task" box on internal projects
 let listKind = "projects";   // the list shows client projects or Pursuits
 let listMonth = null;        // month the list shows, if moved with its arrows; else the calendar's
 let listEdit = null;          // { id, field: "hours" | "note" | "task" } being changed in the list
@@ -482,7 +482,7 @@ function renderTaskRows(options) {
           <button type="button" class="link-btn" data-action="cancel-new-task">Cancel</button>
           <button type="button" class="small" data-action="save-new-task">Add</button>
         </div>`
-      : `<button type="button" class="ts-task-more" data-action="new-task">+ Add Task</button>`);
+      : `<button type="button" class="ts-task-more" data-action="new-task">+ Task</button>`);
   }
   taskRowsEl.innerHTML = rows.join("");
   if (addingTask) taskRowsEl.querySelector("#newTaskName")?.focus();

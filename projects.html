@@ -36,7 +36,7 @@
 
     <div class="card">
       <div class="card-head budget-header">
-        <div class="panel-title"><h2 id="budgetHeading">Tasks &amp; Budgets</h2></div>
+        <div class="panel-title"><h2 id="budgetHeading">Tasks &amp; Budgets</h2><span class="panel-project-tag"></span></div>
         <button id="editProjectBtn" class="small secondary" style="display:none;">Edit Tasks &amp; Budgets</button>
       </div>
       <div class="bar-legend" id="barLegend">
@@ -55,7 +55,7 @@
 
     <div class="card">
       <div class="card-head budget-header">
-        <div class="panel-title"><h2>Timeline</h2></div>
+        <div class="panel-title"><h2>Timeline</h2><span class="panel-project-tag"></span></div>
         <div class="row-actions">
           <button id="editTimelineBtn" class="small secondary" style="display:none;">Edit Dates</button>
         </div>
@@ -67,8 +67,8 @@
         <h3>Subtasks &amp; Events</h3>
         <div class="row-actions">
           <button type="button" id="toggleCompletedBtn" class="link-btn">Show completed</button>
-          <button type="button" id="openAddEvent" class="small secondary btn-event"><span class="btn-dot dot-event" aria-hidden="true"></span>+ Add Event</button>
-          <button type="button" id="openAddSubtask" class="small secondary btn-subtask"><span class="btn-dot dot-subtask" aria-hidden="true"></span>+ Add Subtask</button>
+          <button type="button" id="openAddEvent" class="small btn-event">+ Event</button>
+          <button type="button" id="openAddSubtask" class="small btn-subtask">+ Subtask</button>
         </div>
       </div>
       <div id="schedList"></div>
@@ -177,16 +177,13 @@
     <div class="sheet-body">
       <section class="sheet-section first">
         <div class="section-title">Tasks <span class="section-meta" id="modalTaskTotal"></span></div>
-        <div class="task-grid-scroll" id="modalTaskGrid">
-          <div class="task-edit-grid task-edit-head" id="modalTaskHead"></div>
-          <div id="modalTaskRows"></div>
+        <div class="task-edit-grid task-edit-head" id="modalTaskHead">
+          <span>Task</span><span class="col-budget">Budget</span><span>Start</span><span>End</span><span></span>
         </div>
+        <div id="modalTaskRows"></div>
         <div class="field-error" id="modalTaskError" role="alert" hidden></div>
         <div class="task-foot">
-          <div class="row-actions">
-            <button type="button" id="modalAddTaskRow" class="link-btn">+ Add Task</button>
-            <select id="modalAddStaff" class="add-staff-select" aria-label="Add staff"></select>
-          </div>
+          <button type="button" id="modalAddTaskRow" class="link-btn">+ Task</button>
           <label class="checkbox-label"><input type="checkbox" id="modalNumberTasks" /> Number tasks (Task 1:, Task 2:…)</label>
         </div>
       </section>
@@ -201,7 +198,7 @@
         </div>
         <div class="section-title sub-title">Subconsultants <span class="section-meta" id="modalSubTotal"></span></div>
         <div id="modalSubRows"></div>
-        <button type="button" id="modalAddSubRow" class="link-btn">+ Add Subconsultant</button>
+        <button type="button" id="modalAddSubRow" class="link-btn">+ Subconsultant</button>
       </section>
     </div>
 

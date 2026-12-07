@@ -193,7 +193,7 @@ const picker = createProjectPicker({
     archived: clientProjects().filter(isArchived),
   }),
   onPick: (id) => pickProject(id),
-  action: '<button type="button" id="openAddProject" class="small" hidden>+ Add Project</button>',
+  action: '<button type="button" id="openAddProject" class="small" hidden>+ Project</button>',
 });
 
 // ---------- Edit Project Info (admins) ----------
@@ -512,7 +512,7 @@ function renderBudget() {
 // ---------- Expenses in the Budget table ----------
 // Under the tasks: Tasks subtotal, Project expenses, one row per
 // subconsultant, Expenses subtotal and the grand Total. Expense rows open to
-// list what was recorded, with "+ Add Expense" / "+ Add Sub Expense".
+// list what was recorded, with "+ Expense" / "+ Sub Expense".
 function expenseRowsHtml(project, taskTotals, cols) {
   const list = expenses.filter((e) => e.projectId === project.id && countsToward(e));
   const sum = (arr) => arr.reduce((t, e) => t + Number(e.amount || 0), 0);
@@ -567,8 +567,8 @@ function expenseListHtml(g) {
   const canRecordSub = manages(project.id);
   // A closed project takes no new expenses.
   const addBtn = project.closed ? "" : g.sub
-    ? (canRecordSub ? `<button class="link-btn" data-action="add-expense" data-kind="sub" data-sub-id="${g.sub.id}">+ Add Sub Expense</button>` : "")
-    : `<button class="link-btn" data-action="add-expense" data-kind="project">+ Add Expense</button>`;
+    ? (canRecordSub ? `<button class="link-btn" data-action="add-expense" data-kind="sub" data-sub-id="${g.sub.id}">+ Sub Expense</button>` : "")
+    : `<button class="link-btn" data-action="add-expense" data-kind="project">+ Expense</button>`;
   // Expenses are edited, approved and declined on the Expenses tab.
   const openLink = `<a class="exp-open-link" href="expenses.html?project=${encodeURIComponent(project.id)}">Open in Expenses</a>`;
   if (!items.length) return `<div class="empty" style="padding:2px 0 6px;">No expenses yet.</div>${addBtn}`;
@@ -632,11 +632,11 @@ function internalTaskHtml(task) {
 }
 
 // ---------- Assigned hours (admins and the project's PM) ----------
-// Each person's hours box saves itself a moment after typing; "+ Add Staff"
+// Each person's hours box saves itself a moment after typing; "+ Staff"
 // adds people. The bars and Unassigned update as you type.
 let addingTaskId = null;    // task whose "Add Staff" chips are showing
 let focusPersonId = null;   // just added: focus their hours box once it appears
-let justAdded = [];         // people added since "+ Add Staff" was opened
+let justAdded = [];         // people added since "+ Staff" was opened
 let renderDeferred = false; // skip re-rendering while someone is editing hours
 const saveTimers = {};      // assignmentId -> pending auto-save
 const SAVE_DELAY_MS = 800;
@@ -694,7 +694,7 @@ function addPersonHtml(task) {
       <button type="button" class="link-btn" data-action="cancel-add">Done</button></div>` : "";
   }
   if (addingTaskId !== task.id) {
-    return `<button class="link-btn" data-action="open-add" data-task-id="${task.id}">+ Add Staff</button>`;
+    return `<button class="link-btn" data-action="open-add" data-task-id="${task.id}">+ Staff</button>`;
   }
   // Tap people to add them (0 hrs each); Done puts the cursor in the first
   // one's hours box.
@@ -906,7 +906,9 @@ function renderGantt() {
   if (scheduledTasks.length === 0 && projectDueDates.length === 0) {
     ganttChart.innerHTML = "";
     ganttEmpty.style.display = "block";
-    ganttEmpty.textContent = "No task dates yet.";
+    ganttEmpty.innerHTML = canEditProject(project)
+      ? `No task dates yet. <a href="#" data-edit-timeline="${project.id}">Set task dates</a>`
+      : "No task dates yet.";
     return;
   }
   ganttEmpty.style.display = "none";
