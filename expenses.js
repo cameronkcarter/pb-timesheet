@@ -359,6 +359,24 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     return r > 0 ? r : null;
   };
 
+  // Who's paid back for it. The project's PM (admins when it has none)
+  // picks anyone or the company; others pick themselves or the company (a
+  // company card: not paid back).
+  const pickAnyPayer = () => (kind === "project" && projectSelect.value ? manages(projectSelect.value) : canPickPayer());
+  function fillPayers(value, record) {
+    const { people } = getData();
+    if (pickAnyPayer()) {
+      const active = people.filter((p) => !p.inactive || (record && p.id === record.personId))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      paidBy.innerHTML = '<option value="">Company (no reimbursement)</option>' +
+        active.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    } else {
+      paidBy.innerHTML = `<option value="${esc(sessionPersonId)}">Me</option><option value="">Company</option>`;
+    }
+    paidBy.value = value;
+    if (paidBy.selectedIndex < 0) paidBy.value = "";
+  }
+
   function fillSubs(projectId, selected) {
     const project = getData().projects.find((p) => p.id === projectId);
     const subs = project?.subconsultants || [];
@@ -501,18 +519,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     show("expensePaidByRow", kind === "project");
     if (kind === "sub") fillSubs(projectSelect.value, record ? record.subId : preset.subId);
 
-    // Who's paid back for it. Admins and PMs pick anyone (or the company);
-    // staff pick themselves or the company (a company card: not paid back).
-    if (canPickPayer()) {
-      const active = people.filter((p) => !p.inactive || (record && p.id === record.personId))
-        .sort((a, b) => a.name.localeCompare(b.name));
-      paidBy.innerHTML = '<option value="">Company (no reimbursement)</option>' +
-        active.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
-    } else {
-      paidBy.innerHTML = `<option value="${esc(sessionPersonId)}">Me</option><option value="">Company</option>`;
-    }
-    paidBy.value = record ? record.personId || "" : "";
-    if (paidBy.selectedIndex < 0) paidBy.value = "";
+    fillPayers(record ? record.personId || "" : "", record);
 
     description.value = record ? record.description || "" : "";
     description.placeholder = kind === "sub" ? "Invoice # or note" : "What for?";
@@ -567,7 +574,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
 
   projectSelect.addEventListener("change", () => {
     if (kind === "sub") fillSubs(projectSelect.value);
-    else applyCategory();
+    else { applyCategory(); fillPayers(paidBy.value, editing); }
     clearError("chips");
     updateReceipt();
     updateChips();
@@ -711,7 +718,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
       if (!money || !desc || missing.length || !receiptOk) { firstBad?.focus(); return; }
       data = {
         kind, projectId, category, description: desc, date: date.value, ...money,
-        personId: canPickPayer() || !paidBy.value ? paidBy.value || null : sessionPersonId,
+        personId: pickAnyPayer() || !paidBy.value ? paidBy.value || null : sessionPersonId,
       };
       // Editing a declined expense resubmits it, and editing an approved one
       // sends it back for approval (unless the project's PM made the change).

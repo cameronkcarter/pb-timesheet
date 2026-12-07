@@ -97,6 +97,13 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(["name", "shortName", "color", "internal", "payable", "closed", "pmPersonId", "createdByPersonId", "createdAt"]);
       allow update: if isStaff() && resource.data.get("internal", false) == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "shortName", "color", "closed"]);
+      // Its PM edits anything on it (Cam, Dec 7): info, PM, project rates,
+      // budgets, archive. Whether it's a Pursuit, and whether a Pursuit is
+      // paid, stay with admins (pay is admin-only).
+      allow update: if isPmOf(id)
+        && request.resource.data.get("internal", false) == resource.data.get("internal", false)
+        && request.resource.data.get("payable", false) == resource.data.get("payable", false);
+      allow delete: if isPmOf(id);
     }
 
     // Staff can add tasks to Pursuits, rename them and close/reopen them.
@@ -109,11 +116,17 @@ service cloud.firestore {
         && request.resource.data.get("budget", 0) == 0;
       allow update: if isStaff() && isInternal(resource.data.projectId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["closed", "name"]);
+      // The project's PM adds, edits and removes its tasks, budgets and dates
+      // (a task stays on its project; admins move tasks between projects).
+      allow create: if manages(request.resource.data.projectId);
+      allow update: if manages(resource.data.projectId)
+        && request.resource.data.projectId == resource.data.projectId;
+      allow delete: if manages(resource.data.projectId);
     }
 
     // Who's on a task and their hours: the project's manager (admins when it
     // has none). Admins can also move a task into Pursuits, and remove
-    // assignments when removing a task or project.
+    // assignments when removing a task or project; PMs too on their own.
     match /assignments/{id} {
       allow read: if isStaff();
       allow create: if manages(request.resource.data.projectId)

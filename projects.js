@@ -77,6 +77,11 @@ function isAdmin() {
   return !!(me && me.isAdmin);
 }
 
+// Admins edit every project; a PM edits everything on their own.
+function canEditProject(project) {
+  return !!project && (isAdmin() || (!!project.pmPersonId && project.pmPersonId === sessionPersonId));
+}
+
 function canManage(dueDateRecord) {
   const me = currentPerson();
   if (!me) return false;
@@ -232,10 +237,11 @@ async function okToLeaveSetup() {
 // Tasks & Budgets and Timeline, or the project's setup in their place.
 function renderMode() {
   const me = currentPerson();
-  if (me && !me.isAdmin) { editing = false; creating = false; }
-  const admin = isAdmin();
-  const inSetup = admin && (editing || creating);
-  editInfoBtn.hidden = !admin || creating || !selectedProjectId || !clientProjects().length;
+  const canEdit = canEditProject(projects.find((p) => p.id === selectedProjectId));
+  if (me && !me.isAdmin) creating = false;
+  if (me && !canEdit && !creating) editing = false;
+  const inSetup = creating ? isAdmin() : canEdit && editing;
+  editInfoBtn.hidden = !canEdit || creating || !selectedProjectId || !clientProjects().length;
   editInfoBtn.textContent = editing ? "← Back to Tasks & Budgets" : "Edit Project Info";
   editInfoBtn.classList.toggle("secondary", !editing);
   editInfoBtn.classList.toggle("back-btn", editing);
@@ -411,7 +417,6 @@ function renderBudget() {
   const project = projects.find((p) => p.id === selectedProjectId);
   if (!project) return;
   const internal = isInternal(project);
-  const admin = isAdmin();
   const projectTasks = selectedProjectTasks();
   const thead = document.querySelector("#budgetTable thead");
   const cols = 6;
@@ -435,7 +440,7 @@ function renderBudget() {
     pm ? `PM: ${pm.name}` : "",
   ].filter(Boolean).join(" · ");
   budgetHeading.textContent = internal ? "Tasks" : "Tasks & Budgets";
-  editProjectBtn.style.display = admin ? "" : "none";
+  editProjectBtn.style.display = canEditProject(project) ? "" : "none";
   barLegend.style.display = internal ? "none" : "";
 
   // Column widths (the Spent heading row would otherwise set them).
@@ -874,7 +879,7 @@ function monthStart(iso, add = 0) {
 
 function renderGantt() {
   const project = projects.find((p) => p.id === selectedProjectId);
-  editTimelineBtn.style.display = project && isAdmin() ? "" : "none";
+  editTimelineBtn.style.display = canEditProject(project) ? "" : "none";
   if (!project) {
     ganttChart.innerHTML = "";
     return;
@@ -888,7 +893,7 @@ function renderGantt() {
   if (scheduledTasks.length === 0 && projectDueDates.length === 0) {
     ganttChart.innerHTML = "";
     ganttEmpty.style.display = "block";
-    ganttEmpty.innerHTML = isAdmin()
+    ganttEmpty.innerHTML = canEditProject(project)
       ? `No task dates set for this project yet. <a href="#" data-edit-timeline="${project.id}">Set task dates</a>`
       : "No task dates set for this project yet.";
     return;
@@ -933,7 +938,7 @@ function renderGantt() {
   };
 
   const row = (label, track, cls = "") => `<div class="gantt-row ${cls}"><div class="gantt-label-col">${label}</div><div class="gantt-track">${track}</div></div>`;
-  const projectLabel = isAdmin()
+  const projectLabel = canEditProject(project)
     ? `<span class="gantt-project-clickable" data-edit-timeline="${project.id}" title="Edit task dates">Whole project</span>`
     : "Whole project";
   const projectDots = projectDueDates.filter((d) => !d.taskId).map(dotHtml).join("");
