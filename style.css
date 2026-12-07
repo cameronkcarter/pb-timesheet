@@ -5246,27 +5246,34 @@ table.exp-table { min-width: 820px; }
   text-underline-offset: 3px;
 }
 
-/* Timesheet: Your Entries, laid out like Approvals. A line per project,
-   each task over its entries, status on the right. Hours and notes change
-   in place; Change task and x show on hover. */
+/* Timesheet: Your Entries. A table per project, laid out like the
+   Expenses tables (column lines, banded rows, total), under the project's
+   tag. Task, hours and notes change in place; x deletes. */
 .ts-list-tools { display: flex; align-items: center; gap: 10px; }
 .ts-list-tools .segmented { margin: 0; }
-.ts-list-table col.c-date { width: 128px; }
-.ts-list-table col.c-hours { width: 64px; }
-.ts-list-table col.c-acts { width: 140px; }
-.ts-list-table col.c-state { width: 104px; }
-.ts-list-table .ts-state { text-align: center; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
-.ts-list-table td.ts-state .pay-status { display: inline-block; box-sizing: border-box; min-width: 80px; padding: 3px 7px; text-align: center; vertical-align: middle; }
-.ts-list-table td.ts-acts { white-space: nowrap; }
-.ts-list-table td.ts-acts select.appr-inline { width: 100%; }
-.ts-row-acts { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
-.ts-row-acts .ts-del { width: 24px; height: 24px; padding: 0; opacity: 0; transition: opacity 0.12s; }
-.ts-list-table tr.appr-entry:hover .ts-del,
-.ts-list-table tr.appr-entry:focus-within .ts-del { opacity: 1; }
-.ts-list-table button.ts-day { font: inherit; color: inherit; padding: 0; border: 0; background: none; text-decoration: none; cursor: pointer; }
-.ts-list-table button.ts-day:hover,
-.ts-list-table button.ts-day:focus-visible { color: var(--civic-purple); text-decoration: underline; }
-.ts-list-table .declined-note { margin-top: 2px; }
+.ts-proj + .ts-proj { margin-top: 22px; }
+.ts-proj-head { margin: 4px 0 8px; }
+.ts-entries col.c-date { width: 104px; }
+.ts-entries col.c-task { width: 30%; }
+.ts-entries col.c-hrs { width: 72px; }
+.ts-entries col.c-state { width: 104px; }
+.ts-entries col.c-edit { width: 36px; }
+.ts-entries td.ts-task { font-weight: 600; line-height: 1.35; }
+.ts-entries td.appr-entry-note { line-height: 1.35; }
+.ts-entries td.exp-state .pay-status { min-width: 72px; box-sizing: border-box; text-align: center; }
+.ts-entries select.appr-inline { width: 100%; }
+.ts-entries button.ts-day { font: inherit; color: inherit; padding: 0; margin: 0; border: 0; background: none; text-decoration: none; cursor: pointer; }
+.ts-entries button.ts-day:hover,
+.ts-entries button.ts-day:focus-visible { color: var(--civic-purple); text-decoration: underline; }
+.ts-entries button.ts-del {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; margin: 0;
+  border: none; border-radius: 6px; background: none;
+  color: #b3a9bb; font-size: 18px; line-height: 1; cursor: pointer;
+}
+.ts-entries button.ts-del:hover,
+.ts-entries button.ts-del:focus-visible { color: var(--red); background: #fdecea; }
+.ts-entries .declined-note { margin-top: 2px; }
 
 /* Projects: the picker is a slim bar over the page, not a card. Search,
    your projects' chips and + New Project on one line; it stays at the top

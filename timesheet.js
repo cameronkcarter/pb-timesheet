@@ -692,11 +692,11 @@ submitEntry.addEventListener("click", async () => {
 
 // ---------- Your entries ----------
 // The month the calendar shows (or one picked with the arrows), for client
-// projects or Pursuits. Grouped like Approvals: a line per project, then
-// each task with its entries under it, status on the right. Click an entry's
-// hours or note to change it in place (Enter or clicking away saves, Escape
-// cancels); Change task and x show on hover. A change sends the entry for
-// approval again. Invoiced and paid entries are locked.
+// projects or Pursuits: a table per project, laid out like the Expenses
+// tables (Date | Task | Hours | Notes | Status), newest first, with a total.
+// Click an entry's task, hours or note to change it in place (Enter or
+// clicking away saves, Escape cancels); x deletes. A change sends the entry
+// for approval again. Invoiced and paid entries are locked.
 const listAnchor = () => listMonth || firstOfMonth(new Date(calAnchor + "T00:00:00"));
 const listKindEl = document.getElementById("listKind");
 const inListKind = (e) => {
@@ -707,12 +707,21 @@ const inListKind = (e) => {
 const taskChoices = (e) => tasks
   .filter((t) => t.projectId === e.projectId && (!t.closed || t.id === e.taskId))
   .sort(byTaskName);
+const LOCK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
-function listEntryHtml(e, i, showStatus) {
+function listEntryHtml(e, showStatus) {
   const field = listEdit && listEdit.id === e.id ? listEdit.field : null;
   const can = !isLocked(e);
   const hours = fmtHrs(Number(e.hours || 0));
+  const taskText = esc(tasks.find((t) => t.id === e.taskId)?.name || "—");
   const noteText = e.note ? esc(e.note) : "No note";
+  const choices = can ? taskChoices(e) : [];
+  const taskCell = field === "task"
+    ? `<td><select class="appr-inline" aria-label="Task">${choices.map((t) =>
+        `<option value="${t.id}" ${t.id === e.taskId ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></td>`
+    : choices.length > 1
+      ? `<td class="ts-task appr-editable" data-edit="task" title="Change task">${taskText}</td>`
+      : `<td class="ts-task">${taskText}</td>`;
   const hoursCell = !can
     ? `<td class="num">${hours}</td>`
     : field === "hours"
@@ -723,18 +732,14 @@ function listEntryHtml(e, i, showStatus) {
     : field === "note"
       ? `<td><textarea class="appr-inline appr-inline-note" rows="1" placeholder="What did you work on?" aria-label="Note">${esc(e.note || "")}</textarea>${declineNote(e)}</td>`
       : `<td class="appr-entry-note appr-editable ${e.note ? "" : "appr-muted"}" data-edit="note" title="Change note">${noteText}${declineNote(e)}</td>`;
-  let actions = "";
-  if (can && field === "task") {
-    actions = `<select class="appr-inline" aria-label="Task">${taskChoices(e).map((t) =>
-      `<option value="${t.id}" ${t.id === e.taskId ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>`;
-  } else if (can) {
-    actions = `<div class="ts-row-acts">${taskChoices(e).length > 1 ? '<button type="button" class="link-btn appr-move" data-action="move-entry">Change task</button>' : ""}<button type="button" class="icon-btn ts-del" data-action="delete-entry" title="Delete" aria-label="Delete entry">&times;</button></div>`;
-  }
-  return `<tr class="appr-entry ${i % 2 ? "stripe" : ""} ${field ? "editing" : ""}" data-entry-id="${e.id}">
-    <td class="appr-date"><button type="button" class="link-btn ts-day" data-action="go-day" title="Open this day">${entryDate(e.date)}</button></td>
-    ${hoursCell}${noteCell}
-    <td class="num ts-acts">${actions}</td>
-    ${showStatus ? `<td class="ts-state">${statusPill(e)}</td>` : ""}
+  const edit = can
+    ? '<button type="button" class="ts-del" data-action="delete-entry" title="Delete entry" aria-label="Delete entry">&times;</button>'
+    : `<span class="exp-row-lock" title="Locked: on an invoice">${LOCK_ICON}<span class="sr-only">Locked</span></span>`;
+  return `<tr class="appr-entry ${field ? "editing" : ""}" data-entry-id="${e.id}">
+    <td class="appr-date"><button type="button" class="ts-day" data-action="go-day" title="Open this day">${entryDate(e.date)}</button></td>
+    ${taskCell}${hoursCell}${noteCell}
+    ${showStatus ? `<td class="exp-state">${statusPill(e)}</td>` : ""}
+    <td class="exp-edit">${edit}</td>
   </tr>`;
 }
 
@@ -749,39 +754,31 @@ function renderList(force = false) {
     b.classList.toggle("on", b.dataset.value === listKind);
     b.setAttribute("aria-checked", b.dataset.value === listKind);
   });
-  const mine = myEntries();
-  const month = mine.filter((e) => e.date.startsWith(monthKey(anchor)) && inListKind(e));
+  const month = myEntries().filter((e) => e.date.startsWith(monthKey(anchor)) && inListKind(e));
   listTitle.textContent = `— ${formatMonthLabel(anchor)}${month.length ? ` · ${fmtHrs(sumHrs(month))} hrs` : ""}`;
   if (!month.length) {
     listView.innerHTML = `<div class="empty">No ${listKind === "pursuits" ? "Pursuit" : "project"} hours in ${esc(formatMonthLabel(anchor))}.</div>`;
     return;
   }
   const showStatus = month.some((e) => statusPill(e));
-  const cols = showStatus ? 5 : 4;
   const order = sortProjects(projects).map((p) => p.id);
   const projectIds = [...new Set(month.map((e) => e.projectId))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  const taskName = (id) => tasks.find((t) => t.id === id)?.name || "—";
+  const newestFirst = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : byTaskName(
+    { name: tasks.find((t) => t.id === a.taskId)?.name || "" }, { name: tasks.find((t) => t.id === b.taskId)?.name || "" }));
 
-  listView.innerHTML = `<div class="pay-scroll"><table class="appr-table ts-list-table">
-    <colgroup><col class="c-date" /><col class="c-hours" /><col /><col class="c-acts" />${showStatus ? '<col class="c-state" />' : ""}</colgroup>
-    <thead><tr><th>Date</th><th class="num">Hours</th><th>Notes</th><th></th>${showStatus ? '<th class="ts-state">Status</th>' : ""}</tr></thead>
-    ${projectIds.map((pid) => {
-      const project = projects.find((p) => p.id === pid);
-      const pEntries = month.filter((e) => e.projectId === pid);
-      const taskIds = [...new Set(pEntries.map((e) => e.taskId))].sort((a, b) => taskName(a).localeCompare(taskName(b), undefined, { numeric: true }));
-      return `<tbody>
-        <tr class="appr-group"><td colspan="${cols}"><span class="pay-dot ${markClass(pid)}" style="--c:${projectColor(pid)};"></span>${project ? esc(project.name) : "—"}</td></tr>
-        ${taskIds.map((tid) => {
-          const tEntries = pEntries.filter((e) => e.taskId === tid).sort((a, b) => (a.date < b.date ? -1 : 1));
-          const thisMonth = sumHrs(tEntries);
-          const allTime = sumHrs(mine.filter((e) => e.taskId === tid));
-          return `<tr class="appr-sub-head"><td colspan="${cols}">${esc(taskName(tid))} <span class="appr-muted">· ${fmtHrs(thisMonth)} hrs${allTime - thisMonth > 0.005 ? ` · ${fmtHrs(allTime)} all time` : ""}</span></td></tr>
-            ${tEntries.map((e, i) => listEntryHtml(e, i, showStatus)).join("")}`;
-        }).join("")}
-        <tr class="appr-total"><td>Total</td><td class="num">${fmtHrs(sumHrs(pEntries))}</td><td colspan="${cols - 2}"></td></tr>
-      </tbody>`;
-    }).join("")}
-  </table></div>`;
+  listView.innerHTML = projectIds.map((pid) => {
+    const project = projects.find((p) => p.id === pid);
+    const pEntries = month.filter((e) => e.projectId === pid).sort(newestFirst);
+    return `<div class="ts-proj">
+      <div class="ts-proj-head"><span class="panel-project-tag" style="--c:${projectColor(pid)};">${project ? esc(project.name) : "—"}</span></div>
+      <div class="pay-scroll"><table class="appr-table exp-table ts-entries">
+        <colgroup><col class="c-date" /><col class="c-task" /><col class="c-hrs" /><col />${showStatus ? '<col class="c-state" />' : ""}<col class="c-edit" /></colgroup>
+        <thead><tr><th>Date</th><th>Task</th><th class="num">Hours</th><th>Notes</th>${showStatus ? '<th class="exp-state">Status</th>' : ""}<th class="exp-edit"><span class="sr-only">Delete</span></th></tr></thead>
+        <tbody>${pEntries.map((e) => listEntryHtml(e, showStatus)).join("")}</tbody>
+        <tfoot><tr class="exp-total-row"><td colspan="2">Total</td><td class="num">${fmtHrs(sumHrs(pEntries))}</td><td colspan="${showStatus ? 3 : 2}"></td></tr></tfoot>
+      </table></div>
+    </div>`;
+  }).join("");
 }
 
 // Click hours or a note (or Change task) to change just that.
@@ -871,7 +868,6 @@ listView.addEventListener("click", (e) => {
     return dayCard.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   if (btn?.dataset.action === "delete-entry") return deleteEntry(entry);
-  if (btn?.dataset.action === "move-entry") return startListEdit(entry.id, "task");
   const cell = e.target.closest("[data-edit]");
   if (cell && !(listEdit && listEdit.id === entry.id && listEdit.field === cell.dataset.edit)) startListEdit(entry.id, cell.dataset.edit);
 });
