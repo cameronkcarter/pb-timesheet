@@ -3,7 +3,7 @@
 // projects.html (#projectModal). A project's details are in Setup, which also
 // adds and removes projects (removeProject below).
 import { Projects, Tasks, Assignments, TimeEntries, DueDates, Expenses, removeMany } from "./db.js";
-import { formatCurrency, showToast, closeOnBackdropClick, esc, alertDialog, confirmDialog } from "./util.js";
+import { formatCurrency, showToast, closeOnBackdropClick, esc, alertDialog, confirmDialog, formState, closeUnlessChanged } from "./util.js";
 import { sheetSyncEnabled, buildBudgets, postToSheet } from "./sheets.js";
 
 // Keep the Google Sheet's Task Budgets tab current. Best-effort: if it
@@ -173,11 +173,16 @@ export function createProjectEditor({ getData, onSaved }) {
     setNumbered(project.numberTasks !== undefined ? project.numberTasks : !internal());
     updateTaskTotal();
     projectModal.style.display = "flex";
+    openedState = formState(projectModal);
   }
 
+  let openedState = "";
   function close() {
     projectModal.style.display = "none";
+    openedState = "";
   }
+  // Cancel, × or the backdrop: ask first if something was changed.
+  const tryClose = () => closeUnlessChanged(projectModal, openedState, close, "Your changes to the tasks and budgets");
 
   $("modalAddSubRow").addEventListener("click", () => {
     subRows.insertAdjacentHTML("beforeend", subRowHtml());
@@ -229,9 +234,9 @@ export function createProjectEditor({ getData, onSaved }) {
     row.remove();
     updateTaskTotal();
   });
-  $("modalCancelProject").addEventListener("click", close);
-  $("modalCloseProject").addEventListener("click", close);
-  closeOnBackdropClick(projectModal, close);
+  $("modalCancelProject").addEventListener("click", tryClose);
+  $("modalCloseProject").addEventListener("click", tryClose);
+  closeOnBackdropClick(projectModal, tryClose);
 
   $("modalSaveProject").addEventListener("click", async () => {
     const { assignments, dueDates } = getData();

@@ -19,7 +19,7 @@
 // isBillable in rates.js). Clicking an entry's hours or note changes it in
 // place; "Change task" moves it to another task on the same project.
 import { TimeEntries } from "./db.js";
-import { esc, personHtml, avatarHtml, fmtHrs, showToast, projectColor, markClass, sortProjects, formatCurrency, entryDate } from "./util.js";
+import { esc, personHtml, avatarHtml, fmtHrs, showToast, confirmDialog, showFieldErrors, projectColor, markClass, sortProjects, formatCurrency, entryDate } from "./util.js";
 import { assignedHours, isInternal, isBillable, billRateOf } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -157,7 +157,7 @@ export function createApprovals({ getData, sessionPersonId }) {
     if (mode === "decline") {
       return `<tr class="appr-entry editing ${stripe}">${lead}<td class="appr-task">${esc(taskName)}</td>
         <td class="num">${fmtHrs(Number(e.hours))}</td>${billedCell(billedOf(e))}
-        <td><input type="text" class="appr-reason" placeholder="Reason (optional)" /></td>
+        <td><input type="text" class="appr-reason" placeholder="Reason" aria-label="Reason for declining" /></td>
         <td class="num appr-actions">
           <button type="button" class="small secondary" data-action="cancel-entry">Cancel</button>
           <button type="button" class="small danger" data-action="confirm-decline" data-id="${e.id}">Decline</button>
@@ -303,11 +303,29 @@ export function createApprovals({ getData, sessionPersonId }) {
     });
   }
 
+  // Approves hours in one write, with Undo. Approving several at once asks
+  // first when any are over the person's assigned hours.
   async function approveItems(items, message) {
+    const flagged = items.length > 1 ? items.filter((e) => isOver(e.personId, e.taskId)) : [];
+    if (flagged.length && !(await confirmDialog(
+      `${fmtHrs(sumHours(flagged))} hrs ${flagged.length === 1 ? "is" : "are"} over assigned hours.`,
+      { title: `Approve all ${fmtHrs(sumHours(items))} hrs?`, confirmText: "Approve All" },
+    ))) return;
+    const ids = items.map((e) => e.id);
     try {
-      await TimeEntries.approve(items.map((e) => e.id));
-      showToast(message);
-      notifyEntries(items, { by: sessionPersonId, data: getData(), verb: "approved" });
+      await TimeEntries.approve(ids);
+      const sent = notifyEntries(items, { by: sessionPersonId, data: getData(), verb: "approved" });
+      showToast(message, {
+        action: "Undo",
+        onAction: async () => {
+          try {
+            await TimeEntries.unapprove(ids);
+            unnotify(await sent);
+          } catch (err) {
+            showToast("Error: " + err.message);
+          }
+        },
+      });
     } catch (err) {
       showToast("Error: " + err.message);
     }
@@ -450,14 +468,19 @@ export function createApprovals({ getData, sessionPersonId }) {
       return;
     }
     if (action === "confirm-decline") {
-      const reason = btn.closest("tr").querySelector(".appr-reason").value.trim();
+      const reasonEl = btn.closest("tr").querySelector(".appr-reason");
+      const reason = reasonEl.value.trim();
+      if (!reason) {
+        showFieldErrors([[reasonEl, "Add a reason so they know what to fix."]]);
+        return reasonEl.focus();
+      }
       try {
         const item = panelItems().find((x) => x.id === btn.dataset.id);
-        await TimeEntries.update(btn.dataset.id, { declined: true, declineReason: reason || null });
+        await TimeEntries.update(btn.dataset.id, { declined: true, declineReason: reason });
         editing = null;
         render();
         showToast("Declined — sent back to their Timesheet.");
-        notifyEntries([item], { by: sessionPersonId, data: getData(), verb: "declined", after: reason ? `: “${reason}”` : "" });
+        notifyEntries([item], { by: sessionPersonId, data: getData(), verb: "declined", after: `: “${reason}”` });
       } catch (err) {
         showToast("Error: " + err.message);
       }

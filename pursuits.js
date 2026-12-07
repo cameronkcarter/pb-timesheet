@@ -17,7 +17,7 @@ import { People, Projects, Tasks, Assignments, TimeEntries, DueDates, Invoices, 
 import {
   esc, fmtHrs, showToast, projectColor, projectShortName, formatCurrency, avatarHtml, personHtml,
   closeOnBackdropClick, confirmDialog, alertDialog, PROJECT_COLOR_CHOICES,
-  compactHeader,
+  compactHeader, formState, closeUnlessChanged,
 } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { isInternal, payRateOf, personPayRate } from "./rates.js";
@@ -369,9 +369,13 @@ function openTasksModal(addRow = false) {
   const list = tasks.filter((t) => t.projectId === p.id).sort((a, b) => (!!a.closed - !!b.closed) || byName(a, b));
   rowsEl.innerHTML = list.map(editRow).join("") + (addRow || !list.length ? editRow() : "");
   tasksModal.style.display = "flex";
+  tasksOpened = formState(tasksModal);
   (addRow ? rowsEl.lastElementChild : rowsEl.firstElementChild)?.querySelector("input")?.focus();
 }
-const closeTasksModal = () => { tasksModal.style.display = "none"; };
+let tasksOpened = "";
+const closeTasksModal = () => { tasksModal.style.display = "none"; tasksOpened = ""; };
+// Cancel, × or the backdrop: ask first if something was changed.
+const tryCloseTasks = () => closeUnlessChanged(tasksModal, tasksOpened, closeTasksModal, "Your changes to the tasks");
 
 $("editTasksBtn").addEventListener("click", () => openTasksModal(false));
 $("quickAddBtn").addEventListener("click", () => openTasksModal(true));
@@ -386,9 +390,9 @@ rowsEl.addEventListener("click", (e) => {
 rowsEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches(".edit-task-name")) $("tasksModalAdd").click();
 });
-$("tasksModalCancel").addEventListener("click", closeTasksModal);
-$("tasksModalClose").addEventListener("click", closeTasksModal);
-closeOnBackdropClick(tasksModal, closeTasksModal);
+$("tasksModalCancel").addEventListener("click", tryCloseTasks);
+$("tasksModalClose").addEventListener("click", tryCloseTasks);
+closeOnBackdropClick(tasksModal, tryCloseTasks);
 
 $("tasksModalSave").addEventListener("click", async () => {
   const p = current();
@@ -492,9 +496,12 @@ function openPursuitModal(p, { payable: pay = null } = {}) {
   // Delete only a Pursuit with nothing logged on it; others are closed.
   $("pursuitRemove").hidden = !p || !isAdmin() || hasHistory(p.id, { timeEntries, expenses, invoices });
   modal.style.display = "flex";
+  pursuitOpened = formState(modal);
   (pay ? $("pursuitPm") : $("pursuitName")).focus();
 }
-const closeModal = () => { modal.style.display = "none"; };
+let pursuitOpened = "";
+const closeModal = () => { modal.style.display = "none"; pursuitOpened = ""; };
+const tryCloseModal = () => closeUnlessChanged(modal, pursuitOpened, closeModal, "Your changes to this Pursuit");
 
 $("pursuitPay").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-value]");
@@ -508,9 +515,9 @@ $("pursuitColor").addEventListener("click", (e) => {
   pickedColor = b.dataset.color;
   renderSwatches();
 });
-$("pursuitCancel").addEventListener("click", closeModal);
-$("pursuitModalClose").addEventListener("click", closeModal);
-closeOnBackdropClick(modal, closeModal);
+$("pursuitCancel").addEventListener("click", tryCloseModal);
+$("pursuitModalClose").addEventListener("click", tryCloseModal);
+closeOnBackdropClick(modal, tryCloseModal);
 $("newPursuitBtn").addEventListener("click", () => openPursuitModal(null));
 
 $("pursuitSave").addEventListener("click", async () => {

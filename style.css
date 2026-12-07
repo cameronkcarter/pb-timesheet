@@ -10,7 +10,9 @@
 
   --navy: var(--civic-purple);  /* primary: buttons, links, headings accents */
   --navy-light: #8a46a8;
-  --accent: #d98936;            /* selected nav tab */
+  --accent: #d98936;            /* orange: today line, events, spent bars */
+  --accent-strong: #ad6219;     /* selected nav tab (white text at 4.6:1) */
+  --input-border: #968e9c;      /* form fields (3:1 on white); cards keep --border */
   --bg: #f7f4ee;
   --card: #ffffff;
   --border: #e6e0e8;
@@ -75,7 +77,7 @@ nav [hidden] { display: none !important; }
 /* A line under a page's title (Approvals). */
 .page-intro { margin: -8px 0 16px; color: var(--text-muted); font-size: 14px; }
 nav a.active {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
 }
 
@@ -219,7 +221,7 @@ input[type="date"],
 textarea {
   width: 100%;
   padding: 9px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--input-border);
   border-radius: 6px;
   font-size: 14px;
   background: #fff;
@@ -5352,3 +5354,10 @@ table.appr-hours-table.appr-no-money { min-width: 640px; }
 .appr-hours-table td.appr-actions .appr-btns { justify-content: flex-end; }
 .appr-hours-table td.appr-actions > button { margin: 0 0 0 6px; }
 .appr-hours-table select.appr-inline { width: 100%; }
+
+/* Approvals tab: how many hours wait for you (approvals-badge.js). */
+nav a .nav-count {
+  display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
+  border-radius: 9px; background: #e0573f; color: #fff; font-size: 11px; font-weight: 700;
+  line-height: 18px; text-align: center; vertical-align: 1px; box-sizing: border-box;
+}

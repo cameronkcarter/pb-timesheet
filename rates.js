@@ -141,7 +141,8 @@ export function paidAmount(entries, ctx) {
 export function taskBudgetUse(task, { projects, people, assignments, timeEntries }, hoursOverride = {}) {
   const project = findProject(task.projectId, projects);
   const ctx = { projects, people };
-  const entries = timeEntries.filter((e) => e.taskId === task.id);
+  // Declined hours don't count as spent (same as Approvals and Analytics).
+  const entries = timeEntries.filter((e) => e.taskId === task.id && !e.declined);
   const spent = billedAmount(entries, ctx);
   let outstanding = 0;
   assignments.filter((a) => a.taskId === task.id).forEach((a) => {

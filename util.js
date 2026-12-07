@@ -1,3 +1,6 @@
+// Sheets: Escape, focus kept inside, focus returned (see sheet-focus.js).
+import "./sheet-focus.js";
+
 // Escape text for safe use inside HTML (names, notes, etc.).
 export function esc(str) {
   return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -235,6 +238,25 @@ export function dateRange(entries) {
 // Close a modal when its dark backdrop is clicked — but only if the click
 // both started and ended on the backdrop. Otherwise dragging to select text
 // in a field and releasing outside the dialog would close it.
+// What a form holds right now (fields, ticks, picked buttons and how many
+// rows), to tell whether anything changed since it opened (W18).
+export function formState(root) {
+  const fields = [...root.querySelectorAll("input, select, textarea")]
+    .map((el) => (el.type === "checkbox" || el.type === "radio" ? el.checked : el.value));
+  const picked = [...root.querySelectorAll('[aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], .on, .selected')]
+    .map((el) => el.dataset.value || el.dataset.color || el.textContent.trim());
+  return JSON.stringify([fields, picked]);
+}
+
+// Close a sheet, asking first when something in it changed since `opened`
+// (a formState from when it opened). Resolves true when it closed.
+export async function closeUnlessChanged(root, opened, close, what = "Your changes") {
+  if (opened && formState(root) !== opened
+    && !(await confirmDialog(`${what} will be lost.`, { title: "Discard changes?", confirmText: "Discard", danger: true }))) return false;
+  close();
+  return true;
+}
+
 export function closeOnBackdropClick(overlay, close) {
   let downOnBackdrop = false;
   overlay.addEventListener("mousedown", (e) => { downOnBackdrop = e.target === overlay; });

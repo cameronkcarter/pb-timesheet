@@ -14,7 +14,7 @@ import {
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 import { IS_STAGING } from "./session.js";
-import { setProjectColors } from "./util.js";
+import { setProjectColors, showLoadError } from "./util.js";
 import {
   listenTest,
   addTest,
@@ -35,6 +35,10 @@ function listenCollection(name, callback, orderByField) {
     const q = orderByField ? query(ref, orderBy(orderByField)) : ref;
     unsub = onSnapshot(q, (snap) => {
       callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      // A failed load shouldn't look like an empty page (W19).
+      console.warn(`Couldn't load ${name}.`, err);
+      showLoadError();
     });
   });
   return () => {
@@ -111,6 +115,17 @@ async function approve(ids) {
     batch.update(doc(db, "timeEntries", id), { approved: true, approvedDate });
   });
   await batch.commit();
+}
+
+// Undo for approve: back to Waiting for Approval, in one write.
+async function unapprove(ids) {
+  if (IS_STAGING) { for (const id of ids) await updateTest("timeEntries", id, { approved: false, approvedDate: null }); return; }
+  await authReady;
+  for (let i = 0; i < ids.length; i += 450) {
+    const batch = writeBatch(db);
+    ids.slice(i, i + 450).forEach((id) => batch.update(doc(db, "timeEntries", id), { approved: false, approvedDate: null }));
+    await batch.commit();
+  }
 }
 
 // People documents look like:
@@ -201,6 +216,7 @@ export const TimeEntries = {
   markInvoiced,
   markPaid,
   approve,
+  unapprove,
 };
 
 // Expense documents: project expenses (kind "project": category, description,

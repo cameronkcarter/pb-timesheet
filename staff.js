@@ -5,7 +5,7 @@
 import { People, Assignments, TimeEntries, Staff, Settings, normEmail } from "./db.js";
 import {
   formatCurrency, personHtml, showToast, closeOnBackdropClick, esc, confirmDialog, todayISO,
-  saveWith, QUEUED_MESSAGE, showFieldErrors, clearFieldErrors,
+  saveWith, QUEUED_MESSAGE, showFieldErrors, clearFieldErrors, formState, closeUnlessChanged,
 } from "./util.js";
 import { receiptsOn } from "./receipts.js";
 import { requireSession, wireLogout, enforceAdmin, renderNavUserName, IS_STAGING } from "./session.js";
@@ -166,17 +166,22 @@ function openPersonModal(person) {
   clearFieldErrors(personModal);
   modalRemovePerson.hidden = !person || person.id === sessionPersonId;
   personModal.style.display = "flex";
+  personOpened = formState(personModal);
   modalPersonName.focus();
 }
 
+let personOpened = "";
 function closePersonModal() {
   personModal.style.display = "none";
+  personOpened = "";
 }
+// Cancel, × or the backdrop: ask first if something was changed.
+const tryClosePerson = () => closeUnlessChanged(personModal, personOpened, closePersonModal);
 
 document.getElementById("openAddPerson").addEventListener("click", () => openPersonModal(null));
-document.getElementById("modalCancelPerson").addEventListener("click", closePersonModal);
-document.getElementById("modalClosePerson").addEventListener("click", closePersonModal);
-closeOnBackdropClick(personModal, closePersonModal);
+document.getElementById("modalCancelPerson").addEventListener("click", tryClosePerson);
+document.getElementById("modalClosePerson").addEventListener("click", tryClosePerson);
+closeOnBackdropClick(personModal, tryClosePerson);
 modalRemovePerson.addEventListener("click", async () => {
   if (await removePerson(modalEditingPersonId)) closePersonModal();
 });

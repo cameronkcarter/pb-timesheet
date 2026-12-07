@@ -121,9 +121,11 @@ export function createAnalytics({ getData }) {
     if (project && !isInternal(project)) {
       const { tasks } = getData();
       const budget = tasks.filter((t) => t.projectId === project.id).reduce((s, t) => s + Number(t.budget || 0), 0);
-      const spent = billedAmount(timeEntries.filter((e) => e.projectId === project.id), { projects, people });
+      // Budget use is to date, whatever the range above (declined hours
+      // don't count, same as Projects).
+      const spent = billedAmount(timeEntries.filter((e) => e.projectId === project.id && !e.declined), { projects, people });
       if (budget > 0) {
-        stats.push(`<div class="a-stat"><div class="a-value">${Math.round((spent / budget) * 100)}%</div><div class="a-label">of budget used · ${formatCurrency(spent)} of ${formatCurrency(budget)}</div></div>`);
+        stats.push(`<div class="a-stat"><div class="a-value">${Math.round((spent / budget) * 100)}%</div><div class="a-label">of task budgets used to date · ${formatCurrency(spent)} of ${formatCurrency(budget)}</div></div>`);
       }
     }
 
@@ -190,5 +192,20 @@ export function createAnalytics({ getData }) {
     render();
   });
 
-  return { render };
+  // The hours this view counts (project and period as picked), for
+  // "Export this view" (W20).
+  function viewEntries() {
+    const { timeEntries } = getData();
+    const projectId = projectSelect.value;
+    const first = months()[0];
+    return timeEntries.filter((e) => !e.declined && e.date && monthKeyOf(e.date) >= first
+      && (!projectId || e.projectId === projectId));
+  }
+  const kindLabel = (e) => KINDS.find((k) => k.key === kindOf(e, getData().projects)).label;
+  const viewLabel = () => {
+    const project = getData().projects.find((p) => p.id === projectSelect.value);
+    return `${project ? project.name : "All projects"}, ${range === "all" ? "all time" : `last ${range} months`}`;
+  };
+
+  return { render, viewEntries, kindLabel, viewLabel };
 }
