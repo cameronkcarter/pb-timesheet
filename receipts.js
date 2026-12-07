@@ -1,5 +1,6 @@
-// Receipts: one PDF per expense. Photos (JPG, PNG) become a PDF in the
-// browser before they're saved, so every stored receipt is a PDF.
+// Receipts: one PDF per expense. Photos (JPG, PNG, and iPhone HEIC photos)
+// become a PDF in the browser before they're saved, so every stored receipt
+// is a PDF.
 //
 // Where files live: receipts/{projectId}/{ownerPersonId}/{expenseId}-{uploadId}.pdf
 // (owner = whoever added the expense). A file never changes once saved:
@@ -18,6 +19,9 @@ import { IS_STAGING } from "./session.js";
 
 // pdf-lib 1.17.1 (MIT), kept in the repo so receipts don't depend on a CDN.
 const PDF_LIB = "./vendor/pdf-lib-1.17.1.esm.min.js";
+// heic2any 0.0.4 (MIT), for iPhone photos in browsers that can't read
+// them (Safari can). Loaded only when one is picked.
+const HEIC2ANY = "./vendor/heic2any-0.0.4.min.js";
 const STORAGE_SDK = "https://www.gstatic.com/firebasejs/10.13.2/firebase-storage.js";
 
 export const MAX_BYTES = 5 * 1024 * 1024;
@@ -38,15 +42,48 @@ export function loadPdfLib() {
 
 // A receipt problem the person can fix; its message is shown as is.
 export class ReceiptError extends Error {}
+export const ALLOWED = "PDF, JPG, PNG or iPhone (HEIC) photos";
+// For file pickers.
+export const ACCEPT = "application/pdf,image/jpeg,image/png,image/heic,image/heif,.pdf,.jpg,.jpeg,.png,.heic,.heif";
 
 const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 const isPhoto = (f) => ["image/jpeg", "image/png"].includes(f.type) || /\.(jpe?g|png)$/i.test(f.name);
 const isHeic = (f) => /image\/hei[cf]/.test(f.type) || /\.hei[cf]$/i.test(f.name);
 
+let heicLib = null;
+function loadHeic2any() {
+  heicLib = heicLib || new Promise((resolve, reject) => {
+    if (window.heic2any) return resolve(window.heic2any);
+    const script = document.createElement("script");
+    script.src = HEIC2ANY;
+    script.onload = () => (window.heic2any ? resolve(window.heic2any) : reject(new Error("heic2any missing")));
+    script.onerror = () => reject(new Error("heic2any didn't load"));
+    document.head.append(script);
+  });
+  heicLib.catch(() => { heicLib = null; });
+  return heicLib;
+}
+
+// A photo the browser can draw. iPhone photos are read by the browser where
+// it can (Safari), else turned into a JPG first.
+async function readPhoto(file) {
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (bitmap || !isHeic(file)) return bitmap;
+  try {
+    const heic2any = await loadHeic2any();
+    let jpg = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.9 });
+    if (Array.isArray(jpg)) jpg = jpg[0];
+    return await createImageBitmap(jpg);
+  } catch (err) {
+    console.warn("Couldn't convert the iPhone photo.", err);
+    return null;
+  }
+}
+
 // A photo shrunk to PHOTO_EDGE as JPEG bytes, with its size.
 async function shrinkPhoto(file) {
-  const bitmap = await createImageBitmap(file).catch(() => null);
-  if (!bitmap) throw new ReceiptError(`Couldn't read ${file.name}. Save it as a JPG or PDF and try again.`);
+  const bitmap = await readPhoto(file);
+  if (!bitmap) throw new ReceiptError(`Couldn't read ${file.name}. Receipts can be ${ALLOWED}.`);
   const scale = Math.min(1, PHOTO_EDGE / Math.max(bitmap.width, bitmap.height));
   const w = Math.round(bitmap.width * scale);
   const h = Math.round(bitmap.height * scale);
@@ -68,10 +105,8 @@ async function shrinkPhoto(file) {
 export async function buildReceipt(files) {
   files = [...files];
   if (!files.length) throw new ReceiptError("Pick a receipt.");
-  const heic = files.find(isHeic);
-  if (heic) throw new ReceiptError(`${heic.name} is an iPhone photo this browser can't read. Save it as a JPG or PDF and try again.`);
-  const bad = files.find((f) => !isPdf(f) && !isPhoto(f));
-  if (bad) throw new ReceiptError(`${bad.name} isn't a PDF, JPG or PNG.`);
+  const bad = files.find((f) => !isPdf(f) && !isPhoto(f) && !isHeic(f));
+  if (bad) throw new ReceiptError(`${bad.name} can't be a receipt. Receipts can be ${ALLOWED}.`);
 
   const { PDFDocument } = await loadPdfLib().catch(() => {
     throw new ReceiptError("Couldn't load the PDF tools. Check your connection and try again.");
