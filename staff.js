@@ -4,6 +4,7 @@
 // (or an expense) at its own rate, set in Setup.
 import { People, Assignments, TimeEntries, Staff, Settings, normEmail } from "./db.js";
 import { formatCurrency, showToast, closeOnBackdropClick, esc, confirmDialog } from "./util.js";
+import { receiptsOn } from "./receipts.js";
 import { requireSession, wireLogout, enforceAdmin, renderNavUserName, IS_STAGING } from "./session.js";
 import { DEFAULT_BILL_RATE, personPayRate, personBillRate } from "./rates.js";
 import { expenseCategories, applyExpenseSettings, categoryGroup } from "./expenses.js";
@@ -323,25 +324,29 @@ categoryRows.addEventListener("click", (e) => {
 // ---------- Features ----------
 // Optional parts of the app an admin can turn on or off for everyone
 // (settings "app" → features). The Message Board is off unless turned on.
-const featMessageBoard = document.getElementById("featMessageBoard");
+// Receipt uploads: on, the expense popup takes a receipt file; off, it asks
+// for a tick that the receipt is in the project folder.
+const FEATURES = [
+  { el: document.getElementById("featMessageBoard"), key: "messageBoard", name: "Message Board", isOn: (f) => f.messageBoard === true },
+  { el: document.getElementById("featReceipts"), key: "receiptUploads", name: "Receipt uploads", isOn: (_, s) => receiptsOn(s) },
+];
 let features = {};
 
 function renderFeatures(settings) {
   features = settings.features || {};
-  featMessageBoard.checked = features.messageBoard === true;
-  featMessageBoard.disabled = false;
+  FEATURES.forEach((f) => { f.el.checked = f.isOn(features, settings); f.el.disabled = false; });
 }
 
-featMessageBoard.addEventListener("change", async () => {
-  const on = featMessageBoard.checked;
-  featMessageBoard.disabled = true;
+FEATURES.forEach((f) => f.el.addEventListener("change", async () => {
+  const on = f.el.checked;
+  f.el.disabled = true;
   try {
-    await Settings.set({ features: { ...features, messageBoard: on } });
-    showToast(`Message Board ${on ? "on" : "off"}.`);
+    await Settings.set({ features: { ...features, [f.key]: on } });
+    showToast(`${f.name} ${on ? "on" : "off"}.`);
   } catch (err) {
-    featMessageBoard.checked = !on;
+    f.el.checked = !on;
     showToast("Couldn't save. Try again.");
   } finally {
-    featMessageBoard.disabled = false;
+    f.el.disabled = false;
   }
-});
+}));

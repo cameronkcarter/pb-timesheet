@@ -5,6 +5,7 @@ import { Expenses, Settings } from "./db.js";
 import { showToast, closeOnBackdropClick, esc, formatCurrency, todayISO, confirmDialog, projectShortName, projectColor, markClass } from "./util.js";
 import { notifyEntries } from "./notifications.js";
 import { isInternal } from "./rates.js";
+import { receiptsOn, buildReceipt, ReceiptError, saveReceiptFile, deleteReceiptFile, openReceipt } from "./receipts.js";
 
 // An expense on an unpaid Pursuit: tracked only, never paid back.
 export const trackedOnly = (e, projects) => {
@@ -111,7 +112,7 @@ export function expenseStatus(e, invoices = [], project = null) {
 export const countsToward = (e) => !e.declined;
 
 const ICON = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const ICONS = {
+export const ICONS = {
   car: ICON('<path d="M4 15l1.5-4.6A2 2 0 0 1 7.4 9h9.2a2 2 0 0 1 1.9 1.4L20 15"/><rect x="3" y="15" width="18" height="4" rx="1.5"/><path d="M7 19v1.5M17 19v1.5"/>'),
   bus: ICON('<rect x="5" y="3" width="14" height="14" rx="2"/><path d="M5 11h14M8 17v3M16 17v3"/><path d="M8.5 14h.01M15.5 14h.01"/>'),
   bed: ICON('<path d="M3 18V7M3 14h18v4M21 14a3 3 0 0 0-3-3h-7v3"/><circle cx="7" cy="11" r="1.6"/>'),
@@ -224,6 +225,15 @@ const MARKUP = `
           ${ICONS.warn}
           <label><input type="checkbox" id="expenseReceiptDone" /> <span id="expenseReceiptText"></span></label>
         </div>
+        <div class="exp-receipt-box" id="expenseReceiptBox" hidden>
+          <span class="exp-receipt-icon" aria-hidden="true">${ICONS.receipt}</span>
+          <span class="exp-receipt-warn" id="expenseReceiptWarn" title="This category needs a receipt" hidden>${ICONS.warn}<span class="sr-only">Needs a receipt</span></span>
+          <span class="exp-receipt-name" id="expenseReceiptName"></span>
+          <button type="button" class="link-btn" id="expenseReceiptOpen" hidden>Open</button>
+          <button type="button" class="link-btn" id="expenseReceiptPick">Add receipt</button>
+          <button type="button" class="link-btn" id="expenseReceiptRemove" hidden>Remove</button>
+          <input type="file" id="expenseReceiptInput" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" multiple hidden />
+        </div>
         <div class="field-error" id="expenseReceiptError" role="alert" hidden></div>
       </div>
     </div>
@@ -274,8 +284,10 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     receipt: $("expenseReceiptError"),
   };
 
+  let receiptsEnabled = false;
   Settings.listen((s) => {
     applyExpenseSettings(s);
+    receiptsEnabled = receiptsOn(s);
     if (modal.style.display !== "none" && kind === "project") { renderCategories(); applyCategory(); updateReceipt(); }
   });
 
@@ -284,6 +296,17 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   let category = "";
   let opener = null;   // focus goes back here on close
   let snapshot = "";   // field values when opened, to spot unsaved edits
+  let fieldsAtOpen = "";  // the same without the receipt (adding one keeps approval)
+  // The receipt: the saved one, a new one picked (not saved until Save), or
+  // the saved one removed.
+  let savedReceipt = null;
+  let newReceipt = null;
+  let receiptRemoved = false;
+  let readingReceipt = false;
+  const currentReceipt = () => newReceipt || (receiptRemoved ? null : savedReceipt);
+  const receiptBox = $("expenseReceiptBox");
+  const receiptInput = $("expenseReceiptInput");
+  const receiptPick = $("expenseReceiptPick");
 
   // The category's settings; an expense whose category was since removed
   // keeps working as it was entered.
@@ -379,10 +402,46 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     const tracked = kind === "project" && !!project && isInternal(project) && !project.payable;
     note.hidden = !tracked;
     note.textContent = tracked ? "Unpaid Pursuit: this is tracked, not paid back." : "";
-    const on = needsReceipt();
+    const uploads = receiptsEnabled && kind === "project";
+    const on = needsReceipt() && !uploads;
     receipt.hidden = !on;
     if (on) $("expenseReceiptText").textContent = `I saved the receipt in the ${projectShortName(project)} project folder.`;
-    else clearError("receipt");
+    else if (!uploads) clearError("receipt");
+    renderReceiptBox();
+  }
+
+  // Receipt uploads: the file's name and Open, Replace and Remove. A warning
+  // icon (no text) when the category needs a receipt and there isn't one.
+  function renderReceiptBox() {
+    const uploads = receiptsEnabled && kind === "project";
+    receiptBox.hidden = !uploads;
+    if (!uploads) return;
+    const r = currentReceipt();
+    $("expenseReceiptName").textContent = readingReceipt ? "Reading…"
+      : r ? `${r.fileName} · ${r.pages} page${r.pages === 1 ? "" : "s"}` : "";
+    $("expenseReceiptOpen").hidden = !r || readingReceipt;
+    $("expenseReceiptRemove").hidden = !r || readingReceipt;
+    receiptPick.hidden = readingReceipt;
+    receiptPick.textContent = r ? "Replace" : "Add receipt";
+    const warn = !r && !readingReceipt && needsReceipt();
+    $("expenseReceiptWarn").hidden = !warn;
+    receiptBox.classList.toggle("warn", warn);
+  }
+
+  async function takeReceiptFiles(files) {
+    if (!files || !files.length || readingReceipt) return;
+    clearError("receipt");
+    readingReceipt = true;
+    renderReceiptBox();
+    try {
+      newReceipt = await buildReceipt(files);
+    } catch (err) {
+      setError("receipt", err instanceof ReceiptError ? err.message : "Couldn't read that file. Try a PDF, JPG or PNG.");
+      if (!(err instanceof ReceiptError)) console.warn(err);
+    } finally {
+      readingReceipt = false;
+      renderReceiptBox();
+    }
   }
 
   function updateCost() {
@@ -403,7 +462,8 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   // Money always shows cents: 12 → 12.00 (once you leave the box).
   const money2 = (v) => (v === "" || v == null || !Number.isFinite(Number(v)) ? "" : Number(v).toFixed(2));
   const amountInput = () => (kind === "project" && info(category)?.unit ? quantity : amount);
-  const values = () => JSON.stringify([kind, category, amount.value, quantity.value, description.value, projectSelect.value, date.value, paidBy.value, subField.value]);
+  const fieldValues = () => JSON.stringify([kind, category, amount.value, quantity.value, description.value, projectSelect.value, date.value, paidBy.value, subField.value]);
+  const values = () => fieldValues() + (newReceipt ? `|new ${newReceipt.size}` : receiptRemoved ? "|removed" : "");
 
   // open(record) to edit; open(null, { kind, projectId, subId, date }) to add.
   function open(record, preset = {}) {
@@ -451,6 +511,10 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     date.value = record ? record.date : preset.date || todayISO();
     quantity.value = record?.quantity ?? "";
     receiptDone.checked = !!record;
+    savedReceipt = record?.receipt || null;
+    newReceipt = null;
+    receiptRemoved = false;
+    readingReceipt = false;
     amount.value = record && (kind === "sub" || record.quantity == null) ? money2(record.amount) : "";
     applyCategory();
     clearErrors();
@@ -462,6 +526,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     saveBtn.disabled = false;
     modal.style.display = "flex";
     snapshot = values();
+    fieldsAtOpen = fieldValues();
     amountInput().focus();
   }
 
@@ -513,6 +578,39 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   description.addEventListener("input", () => { clearError("description"); updateReceipt(); });
   [amount, quantity].forEach((el) => el.addEventListener("input", () => { clearError("amount"); updateCost(); }));
   receiptDone.addEventListener("change", () => clearError("receipt"));
+  receiptPick.addEventListener("click", () => receiptInput.click());
+  receiptInput.addEventListener("change", () => { takeReceiptFiles(receiptInput.files); receiptInput.value = ""; });
+  $("expenseReceiptRemove").addEventListener("click", () => {
+    newReceipt = null;
+    receiptRemoved = !!savedReceipt;
+    clearError("receipt");
+    renderReceiptBox();
+    receiptPick.focus();
+  });
+  $("expenseReceiptOpen").addEventListener("click", async () => {
+    if (newReceipt) {
+      const url = URL.createObjectURL(newReceipt.blob);
+      window.open(url, "_blank");
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      return;
+    }
+    try { await openReceipt(savedReceipt); } catch (err) {
+      setError("receipt", err instanceof ReceiptError ? err.message : "Couldn't open the receipt. Try again.");
+    }
+  });
+  // Drop a file anywhere on the popup.
+  sheet.addEventListener("dragover", (e) => {
+    if (receiptBox.hidden || !e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    receiptBox.classList.add("drop");
+  });
+  sheet.addEventListener("dragleave", (e) => { if (!sheet.contains(e.relatedTarget)) receiptBox.classList.remove("drop"); });
+  sheet.addEventListener("drop", (e) => {
+    receiptBox.classList.remove("drop");
+    if (receiptBox.hidden || !e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    takeReceiptFiles(e.dataTransfer.files);
+  });
   amount.addEventListener("blur", () => { amount.value = money2(amount.value); });
   // Enter saves from any typed field.
   [amount, quantity, description].forEach((el) => el.addEventListener("keydown", (e) => {
@@ -542,6 +640,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     if (!editing || !(await confirmDialog("This can't be undone.", { title: "Delete this expense?", confirmText: "Delete", danger: true }))) return;
     try {
       await Expenses.remove(editing.id);
+      deleteReceiptFile(editing.receipt?.path);
       close();
       showToast("Deleted.");
     } catch (err) {
@@ -587,7 +686,8 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
       }
       if (!desc) bad("description", "Say what it was for.", description);
       if (missing.length) bad("chips", `Choose ${missing.join(" and ")}.`, projectId ? date : projectSelect);
-      const receiptOk = !needsReceipt() || receiptDone.checked;
+      // With receipt uploads a missing receipt only warns (on the row, after).
+      const receiptOk = !needsReceipt() || receiptDone.checked || receiptsEnabled;
       if (!receiptOk) bad("receipt", "Save the receipt, then tick this.", receiptDone);
       if (!money || !desc || missing.length || !receiptOk) { firstBad?.focus(); return; }
       data = {
@@ -597,7 +697,9 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
       // Editing a declined expense resubmits it, and editing an approved one
       // sends it back for approval (unless the project's PM made the change).
       if (editing && editing.declined) Object.assign(data, { declined: false, declineReason: null });
-      if (editing && editing.approved && !trackedOnly(editing, getData().projects) && !manages(editing.projectId)) {
+      // Adding or swapping only the receipt keeps it approved.
+      if (editing && editing.approved && !trackedOnly(editing, getData().projects) && !manages(editing.projectId)
+        && fieldValues() !== fieldsAtOpen) {
         Object.assign(data, { approved: false, approvedDate: null });
       }
       // Unpaid Pursuits: nothing to approve, it's only tracked.
@@ -607,14 +709,42 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     const label = saveBtn.textContent;
     saveBtn.disabled = true;
     saveBtn.textContent = "Saving…";
+    if (readingReceipt) { setError("receipt", "Still reading the receipt. Try again in a moment."); return; }
+    const receiptChange = receiptsEnabled && kind === "project" && (newReceipt || receiptRemoved);
+    const oldPath = savedReceipt?.path || null;
+    let receiptFailed = false;
+    let uploaded = null;   // a new file saved for this expense
     try {
-      if (editing) await Expenses.update(editing.id, data);
-      else await Expenses.add({ ...data, createdByPersonId: sessionPersonId });
+      if (editing) {
+        // The file is saved first, so the expense and its receipt change together.
+        if (receiptChange) {
+          uploaded = newReceipt ? await saveReceiptFile({ ...editing, ...data }, newReceipt, sessionPersonId) : null;
+          data.receipt = uploaded;
+        }
+        await Expenses.update(editing.id, data);
+      } else {
+        const ref = await Expenses.add({ ...data, createdByPersonId: sessionPersonId });
+        // A new expense needs its id before its receipt can be saved.
+        if (receiptChange && newReceipt && ref?.id) {
+          try {
+            uploaded = await saveReceiptFile({ ...data, id: ref.id, createdByPersonId: sessionPersonId }, newReceipt, sessionPersonId);
+            await Expenses.update(ref.id, { receipt: uploaded });
+          } catch (err) {
+            console.warn("Couldn't save the receipt.", err);
+            if (uploaded) deleteReceiptFile(uploaded.path);
+            receiptFailed = true;
+          }
+        }
+      }
+      if (editing && receiptChange && oldPath && oldPath !== uploaded?.path) deleteReceiptFile(oldPath);
       if (editing) notifyEntries([{ ...editing, ...data, isExpense: true }], { by: sessionPersonId, data: getData(), verb: "edited" });
       close();
-      showToast(!editing ? (kind === "sub" ? "Sub expense added." : "Expense added.")
+      showToast(receiptFailed ? "Expense added, but the receipt didn't save. Add it again from the expense."
+        : !editing ? (kind === "sub" ? "Sub expense added." : "Expense added.")
         : sentBack ? "Expense updated and sent back for approval." : "Expense updated.");
     } catch (err) {
+      // The expense didn't change, so a file saved for it isn't needed.
+      if (editing && uploaded) deleteReceiptFile(uploaded.path);
       setError("chips", "Couldn't save. Check your connection and try again.");
     } finally {
       saveBtn.disabled = false;

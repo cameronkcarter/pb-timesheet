@@ -12,11 +12,12 @@
 //     Paid by until the person is paid back.
 //   - Admins invoice them and mark them paid on Invoices.
 // Subconsultant invoices are listed for PMs and admins, marked "Sub".
-import { People, Projects, Assignments, Expenses, Invoices } from "./db.js";
+import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./db.js";
 import { esc, formatCurrency, showToast, projectColor, markClass, sortProjects, entryDate, projectShortName } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
-import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly } from "./expenses.js";
+import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, ICONS } from "./expenses.js";
+import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, openReceipt, ReceiptError } from "./receipts.js";
 import { isInternal } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -86,6 +87,18 @@ function stageOf(e) {
 // The popup edits it until it's invoiced (or paid, on a Pursuit): the owner
 // or the project's PM.
 const canEdit = (e) => !e.invoiced && !e.reimbursed && !e.paid && (manages(e.projectId) || isMine(e));
+
+// Receipts (Staff > Features → Receipt uploads). Missing: the category needs
+// one and there isn't one. Owners and the PM add one until it's invoiced,
+// admins any time.
+let receiptsEnabled = false;
+const missingReceipt = (e) => receiptsEnabled && e.kind === "project" && !e.receipt && !e.declined
+  && !!categoryInfo(e.category)?.receipt && !trackedOnly(e, projects);
+const canAddReceipt = (e) => e.kind === "project" && (isAdmin()
+  || (!e.invoiced && !e.reimbursed && !e.paid && (manages(e.projectId) || isMine(e))));
+// Yours that need you: declined, or missing a receipt you can still add.
+const needsYou = (e) => isMine(e) && (stageOf(e) === "declined"
+  || (missingReceipt(e) && ["waiting", "approved"].includes(stageOf(e))));
 
 // Paid by: "anyone" (the PM), "owner" (yours once it's invoiced: you or the
 // company; before that it's in the popup) or null.
@@ -207,11 +220,20 @@ const projectCell = (e) => {
   return `<td class="exp-proj"><span class="pay-dot ${p ? markClass(p.id) : ""}" style="--c:${p ? projectColor(p.id) : "#c9c2cf"};"></span>${p ? esc(projectShortName(p)) : "—"}</td>`;
 };
 
+function receiptCell(e) {
+  if (e.receipt) {
+    return `<td class="exp-rcpt"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(e.receipt.fileName || "Receipt")}" aria-label="Open receipt">${ICONS.receipt}</button></td>`;
+  }
+  if (!missingReceipt(e)) return `<td class="exp-rcpt"></td>`;
+  const add = canAddReceipt(e) ? ` <button type="button" class="link-btn exp-rcpt-add" data-action="add-receipt" data-id="${e.id}">Add receipt</button>` : "";
+  return `<td class="exp-rcpt"><span class="exp-rcpt-warn" title="Missing receipt">${ICONS.warn}<span class="sr-only">Missing receipt</span></span>${add}</td>`;
+}
+
 function rowHtml(e, cols) {
   const lead = `<td class="appr-date">${entryDate(e.date)}</td>${cols.who ? `<td class="appr-who">${esc(nameOf(ownerOf(e)))}</td>` : ""}${cols.project ? projectCell(e) : ""}`;
   if (declining === e.id) {
     return `<tr class="appr-entry editing" data-id="${e.id}">${lead}
-      <td colspan="3"><input type="text" class="appr-reason" placeholder="Reason (optional)" aria-label="Reason for declining" /></td>
+      <td colspan="${receiptsEnabled ? 4 : 3}"><input type="text" class="appr-reason" placeholder="Reason (optional)" aria-label="Reason for declining" /></td>
       <td class="num appr-actions"><div class="appr-btns">
         <button type="button" class="small secondary" data-action="cancel-decline">Cancel</button>
         <button type="button" class="small danger" data-action="confirm-decline" data-id="${e.id}">Decline</button>
@@ -220,17 +242,18 @@ function rowHtml(e, cols) {
   return `<tr class="appr-entry ${stageOf(e) === "paid" ? "appr-exp-paid" : ""}" data-id="${e.id}">${lead}
     <td class="appr-entry-note">${descHtml(e)}</td>
     <td class="num">${formatCurrency(Number(e.amount || 0))}</td>
+    ${receiptsEnabled ? receiptCell(e) : ""}
     <td>${payerHtml(e)}</td>
     <td class="num appr-actions"><div class="appr-btns">${actionsHtml(e)}${pill(e)}</div></td></tr>`;
 }
 
-const colCount = (cols) => 5 + (cols.who ? 1 : 0) + (cols.project ? 1 : 0);
+const colCount = (cols) => 5 + (cols.who ? 1 : 0) + (cols.project ? 1 : 0) + (receiptsEnabled ? 1 : 0);
 
 // groups: [{ head (a header row, optional), list, open }]
 function tableHtml(groups, cols) {
   return `<div class="pay-scroll"><table class="appr-table appr-exp-table exp-table">
-    <colgroup><col class="c-date" />${cols.who ? '<col class="c-who" />' : ""}${cols.project ? '<col class="c-proj" />' : ""}<col /><col class="c-amt" /><col class="c-payer" /><col class="c-state" /></colgroup>
-    <thead><tr><th>Date</th>${cols.who ? "<th>Person</th>" : ""}${cols.project ? "<th>Project</th>" : ""}<th>Description</th><th class="num">Amount</th><th>Paid by</th><th class="num">Status</th></tr></thead>
+    <colgroup><col class="c-date" />${cols.who ? '<col class="c-who" />' : ""}${cols.project ? '<col class="c-proj" />' : ""}<col /><col class="c-amt" />${receiptsEnabled ? '<col class="c-rcpt" />' : ""}<col class="c-payer" /><col class="c-state" /></colgroup>
+    <thead><tr><th>Date</th>${cols.who ? "<th>Person</th>" : ""}${cols.project ? "<th>Project</th>" : ""}<th>Description</th><th class="num">Amount</th>${receiptsEnabled ? "<th>Receipt</th>" : ""}<th>Paid by</th><th class="num">Status</th></tr></thead>
     ${groups.map((g) => `<tbody>${g.head || ""}${g.open === false ? "" : g.list.map((e) => rowHtml(e, cols)).join("")}</tbody>`).join("")}
   </table></div>`;
 }
@@ -244,6 +267,7 @@ const inScope = (e) => scope === "all" || e.projectId === selectedId;
 const listed = (e) => e.kind !== "sub" || isAdmin() || manages(e.projectId);
 // The filter chips; your declined ones always show (they need you).
 const passes = (e) => {
+  if (needsYou(e)) return true;
   const s = stageOf(e);
   if (s === "declined") return isMine(e) || shown.has("waiting");
   return shown.has(s);
@@ -254,10 +278,12 @@ function renderSummary(all) {
   const counted = all.filter((e) => !e.declined && e.kind !== "sub");
   const waiting = counted.filter((e) => stageOf(e) === "waiting");
   const owed = counted.filter((e) => e.personId && stageOf(e) !== "paid" && !trackedOnly(e, projects));
+  const missing = counted.filter(missingReceipt).length;
   const stat = (label, value, extra = "") => `<div class="exp-stat ${extra}"><span>${label}</span><strong>${value}</strong></div>`;
   $("expSummary").innerHTML = stat("Total", formatCurrency(sum(counted)))
     + stat("Waiting", `${waiting.length} · ${formatCurrency(sum(waiting))}`)
-    + stat("Owed back to staff", formatCurrency(sum(owed)));
+    + stat("Owed back to staff", formatCurrency(sum(owed)))
+    + (missing ? stat("Missing receipts", missing, "warn") : "");
 }
 
 function renderFilters(all) {
@@ -276,7 +302,7 @@ function renderMine(all, project) {
     return;
   }
   const groups = STAGES.map(([key, label]) => {
-    const rows = list.filter((e) => stageOf(e) === key).sort(newestFirst);
+    const rows = list.filter((e) => (needsYou(e) ? "declined" : stageOf(e)) === key).sort(newestFirst);
     return rows.length ? { list: rows, head: `<tr class="appr-group exp-stage-${key}"><td colspan="${colCount(cols)}">${label} <span class="exp-count">${rows.length}</span></td></tr>` } : null;
   }).filter(Boolean);
   mineEl.querySelector(".exp-body").innerHTML = tableHtml(groups, cols);
@@ -419,6 +445,19 @@ $("expPage").addEventListener("click", async (ev) => {
   const btn = ev.target.closest("button[data-action]");
   if (!btn) return;
   const { action, id } = btn.dataset;
+  if (action === "open-receipt") {
+    const exp = expenses.find((x) => x.id === id);
+    if (!exp?.receipt) return;
+    try { await openReceipt(exp.receipt); } catch (err) {
+      showToast(err instanceof ReceiptError ? err.message : "Couldn't open the receipt. Try again.");
+    }
+    return;
+  }
+  if (action === "add-receipt") {
+    receiptFor = id;
+    receiptInput.click();
+    return;
+  }
   if (action === "toggle-group") {
     if (openGroups.has(id)) openGroups.delete(id);
     else openGroups.add(id);
@@ -487,7 +526,35 @@ $("expPage").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter") ev.target.closest("tr").querySelector('[data-action="confirm-decline"]')?.click();
 });
 
+// "Add receipt" on a row: saves it straight away. Adding a receipt keeps an
+// approved expense approved.
+let receiptFor = null;
+const receiptInput = document.createElement("input");
+receiptInput.type = "file";
+receiptInput.accept = "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png";
+receiptInput.multiple = true;
+receiptInput.hidden = true;
+document.body.append(receiptInput);
+receiptInput.addEventListener("change", async () => {
+  const files = [...receiptInput.files];
+  receiptInput.value = "";
+  const exp = expenses.find((x) => x.id === receiptFor);
+  receiptFor = null;
+  if (!exp || !files.length || !canAddReceipt(exp)) return;
+  showToast("Saving the receipt…");
+  let saved = null;
+  try {
+    saved = await saveReceiptFile(exp, await buildReceipt(files), me);
+    await Expenses.update(exp.id, { receipt: saved });
+    showToast("Receipt added.");
+  } catch (err) {
+    if (saved) deleteReceiptFile(saved.path);
+    showToast(err instanceof ReceiptError ? err.message : "Couldn't save the receipt. Check your connection and try again.");
+  }
+});
+
 if (me) {
+  Settings.listen((s) => { applyExpenseSettings(s); receiptsEnabled = receiptsOn(s); render(); });
   People.listen((d) => { people = d; loaded.people = true; render(); });
   Projects.listen((d) => { projects = d; loaded.projects = true; render(); });
   Assignments.listen((d) => { assignments = d; render(); });
