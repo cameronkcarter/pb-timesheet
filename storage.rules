@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// Receipts (Expenses tab). Each is one PDF, at
+// receipts/{projectId}/{owner}/{expenseId}-{uploadId}.pdf, where owner is the
+// person who added the expense. Staff read them; the owner, the project's PM
+// and admins add and delete them. Files are never overwritten (a new upload
+// gets a new name and the old one is deleted). The 5 MB cap keeps storage
+// costs down.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+    function staff() {
+      return firestore.get(/databases/(default)/documents/staff/$(request.auth.token.email.lower())).data;
+    }
+    function canChange(projectId, owner) {
+      let me = staff();
+      return me.personId == owner || me.isAdmin == true
+        || firestore.get(/databases/(default)/documents/projects/$(projectId)).data.get("pmPersonId", null) == me.personId;
+    }
+
+    match /receipts/{projectId}/{owner}/{file} {
+      allow read: if signedIn()
+        && firestore.exists(/databases/(default)/documents/staff/$(request.auth.token.email.lower()));
+      allow create: if signedIn()
+        && resource == null
+        && file.matches("[A-Za-z0-9_-]+-[a-z0-9]+[.]pdf")
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType == "application/pdf"
+        && canChange(projectId, owner);
+      allow delete: if signedIn() && canChange(projectId, owner);
+    }
+  }
+}

@@ -216,9 +216,24 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/invoices/$(data.invoiceId)).data.get("staffPaid", false) == true;
       }
 
+      // Its receipt (Storage): a PDF named for this expense, on its project.
+      // Added after the expense is created.
+      function receiptOk() {
+        let r = request.resource.data.get("receipt", null);
+        return r == null || (r.path is string
+          && r.path.matches("receipts/" + request.resource.data.projectId + "/[A-Za-z0-9_-]+/" + id + "-[a-z0-9]+[.]pdf"));
+      }
+      // The owner adds, replaces or removes the receipt alone until it's
+      // invoiced, without sending an approved one back.
+      function ownerSetsReceipt() {
+        return isStaff() && myUninvoicedExpense(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["receipt"]);
+      }
+
       allow read: if isStaff();
-      allow create: if manages(request.resource.data.projectId)
-        || (isStaff() && (myOpenExpense(request.resource.data) || myTrackedExpense(request.resource.data)));
+      allow create: if request.resource.data.get("receipt", null) == null
+        && (manages(request.resource.data.projectId)
+          || (isStaff() && (myOpenExpense(request.resource.data) || myTrackedExpense(request.resource.data))));
       // The project's manager: approve, decline or fix it before it's
       // invoiced, and Paid by until staff are paid back. Admins: invoicing
       // (and voiding), paying back, paying subconsultants.
@@ -228,11 +243,11 @@ service cloud.firestore {
         let manager = manages(resource.data.projectId);
         return (manager && !invoiced && changed.hasOnly([
               "approved", "approvedDate", "declined", "declineReason", "description",
-              "category", "date", "quantity", "rate", "unit", "amount", "personId", "subId"]))
+              "category", "date", "quantity", "rate", "unit", "amount", "personId", "subId", "receipt"]))
           || (manager && invoiced && changed.hasOnly(["personId"]) && !staffPaidBack(resource.data))
           || (isAdmin() && changed.hasOnly([
               "invoiced", "invoicedDate", "invoiceId", "paid", "paidDate",
-              "reimbursed", "reimbursedDate", "subPaid", "subPaidDate"]))
+              "reimbursed", "reimbursedDate", "subPaid", "subPaidDate", "receipt"]))
           || adminOnUnpaidPursuit(resource.data.projectId);
       }
       // Invoiced: the owner switches Paid by between themselves and the
@@ -246,10 +261,12 @@ service cloud.firestore {
       }
       // An owner's edit leaves it waiting for approval (an approved one goes
       // back to Waiting).
-      allow update: if (isStaff() && myUninvoicedExpense(resource.data) && myOpenExpense(request.resource.data))
+      allow update: if receiptOk() && (
+        (isStaff() && myUninvoicedExpense(resource.data) && myOpenExpense(request.resource.data))
+        || ownerSetsReceipt()
         || ownerSwitchesPayer()
         || (isStaff() && myTrackedExpense(resource.data) && myTrackedExpense(request.resource.data))
-        || othersMayUpdate();
+        || othersMayUpdate());
       // Admins also when removing a project.
       allow delete: if isAdmin() || manages(resource.data.projectId)
         || (isStaff() && (myUninvoicedExpense(resource.data) || myTrackedExpense(resource.data)));
