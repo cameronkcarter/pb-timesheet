@@ -4875,7 +4875,6 @@ a.stat-link:hover { color: var(--navy); }
 .exp-head-actions { display: flex; align-items: center; gap: 8px; }
 .exp-head-actions button { margin: 0; }
 /* Download receipts */
-.rcpt-dl-label { margin: 0 0 5px; font-size: 12px; font-weight: 600; }
 .modal.sheet-modal.rcpt-dl-modal { max-width: 600px; }
 /* The groups to pick: tick one or more; the footer sums what's ticked. */
 .rcpt-dl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -4895,7 +4894,6 @@ a.stat-link:hover { color: var(--navy); }
 .rcpt-dl-table tfoot td { font-weight: 700; background: #faf8fb; border-top: 2px solid #cfc4d6; border-bottom: none; }
 .rcpt-dl-missing { color: #8a4f10; font-weight: 600; }
 .rcpt-dl-empty { color: var(--text-muted); text-align: center; }
-.rcpt-dl-modal .field { margin-top: 16px; }
 
 /* ---------- Expenses tab tables ---------- */
 /* Panels and tables match Projects and Invoices: the project tag beside
@@ -5287,16 +5285,5 @@ body[data-loading] :is(.empty, .pay-empty, .notif-empty, .setup-none, .rcpt-dl-e
   pointer-events: none;
 }
 
-/* Download receipts: step 2, the preview of what goes in. */
-.modal.sheet-modal.rcpt-dl-modal.wide { max-width: 860px; }
-.rcpt-dl-list tbody tr { cursor: default; }
-.rcpt-dl-list tbody tr:hover td { background: none; }
-.rcpt-dl-list td { vertical-align: top; }
-.rcpt-dl-list .rcpt-dl-date { white-space: nowrap; }
-.rcpt-dl-list .rcpt-dl-desc { overflow-wrap: anywhere; }
-.rcpt-dl-list .rcpt-dl-st { white-space: nowrap; }
-.rcpt-dl-list tr.rcpt-dl-group td { font-weight: 700; color: var(--navy); background: #f3e9f6; }
-.rcpt-dl-ok { color: #2f6b3a; font-weight: 600; }
-.rcpt-dl-na { color: var(--text-muted); }
-.rcpt-dl-bad { color: #a8322a; font-weight: 700; cursor: help; }
+/* Download receipts: room above an error under the layout picker. */
 #rcptDlError { margin-top: 14px; }

@@ -1375,7 +1375,7 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
 }
 
 // A past invoice's PDF, rebuilt from what was saved when it was made.
-// The invoice's receipts as one PDF, two per page, shown in a preview.
+// The invoice's receipts as one PDF, shown in a preview.
 async function receiptsPdf(row, btn) {
   const label = btn.textContent;
   btn.disabled = true;
