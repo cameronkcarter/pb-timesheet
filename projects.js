@@ -155,7 +155,7 @@ if (sessionPersonId) {
     }
     renderAll();
   });
-  Projects.listen((data) => { projects = data; applyAdminNavVisibility(currentPerson(), projects); renderAll(); });
+  Projects.listen((data) => { projects = data; applyAdminNavVisibility(currentPerson(), projects); renderAll(); openPendingSheet(); });
   Tasks.listen((data) => { tasks = data; renderAll(); });
   Assignments.listen((data) => { assignments = data; renderAll(); });
   TimeEntries.listen((data) => { timeEntries = data; renderBudget(); });
@@ -204,8 +204,11 @@ const setupPanel = createSetupPanel({
     editing = false;
     selectedProjectId = id;
     projectPicked = true;
+    // Next: its tasks, budgets, dates and who's on them, in one table.
+    openSheetFor = id;
     updateUrl();
     renderAll();
+    openPendingSheet();
   },
   onRemoved: () => {
     editing = false;
@@ -221,6 +224,15 @@ const setupPanel = createSetupPanel({
   },
   onSaved: () => renderAll(),
 });
+
+// The setup table opens once the new project has loaded.
+let openSheetFor = null;
+function openPendingSheet() {
+  const p = openSheetFor && projects.find((x) => x.id === openSheetFor);
+  if (!p) return;
+  openSheetFor = null;
+  if (canEditProject(p)) projectEditor.open(p);
+}
 
 function updateUrl() {
   const q = creating ? "?new=1"

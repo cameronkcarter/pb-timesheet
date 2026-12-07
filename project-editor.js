@@ -1,9 +1,14 @@
-// Edit Tasks & Budgets (admins, on the Projects tab): a project's tasks with
-// budgets and dates, its expenses budget and subconsultants. Markup lives in
+// Edit Tasks & Budgets (admins and the project's PM, on the Projects tab; it
+// opens on its own right after Create Project): one table with a row per task
+// (budget, start, end) and a column per person for their assigned hours, plus
+// the expenses budget and subconsultants. Markup lives in
 // projects.html (#projectModal). A project's details are in Setup, which also
 // adds and removes projects (removeProject below).
 import { Projects, Tasks, Assignments, TimeEntries, DueDates, Expenses, removeMany } from "./db.js";
-import { formatCurrency, showToast, closeOnBackdropClick, esc, alertDialog, confirmDialog, formState, closeUnlessChanged } from "./util.js";
+import { formatCurrency, showToast, closeOnBackdropClick, esc, alertDialog, confirmDialog, formState, closeUnlessChanged, projectShortName } from "./util.js";
+import { billedAmount } from "./rates.js";
+import { notify } from "./notifications.js";
+import { getSessionPersonId } from "./session.js";
 import { sheetSyncEnabled, buildBudgets, postToSheet } from "./sheets.js";
 
 // Keep the Google Sheet's Task Budgets tab current. Best-effort: if it
@@ -82,6 +87,10 @@ export function createProjectEditor({ getData, onSaved }) {
 
   let editing = null; // the project
   let pendingTaskDeletions = new Set();
+  let columns = [];    // personIds with an assigned-hours column
+  const taskGrid = $("modalTaskGrid");
+  const addStaff = $("modalAddStaff");
+  const gridError = $("modalTaskError");
   const internal = () => !!editing?.internal;
 
   // Numbered tasks ("Task 1: …"): on by default for client projects, off for
@@ -137,9 +146,43 @@ export function createProjectEditor({ getData, onSaved }) {
       <div class="money-input col-budget"><span>$</span><input type="number" class="modalTaskBudget" placeholder="0" min="0" step="0.01" value="${budget || ""}" /></div>
       <input type="date" class="modalTaskStart" value="${startDate || ""}" title="Start (optional)" />
       <input type="date" class="modalTaskEnd" value="${endDate || ""}" title="End (optional)" />
+      ${columns.map((pid) => hoursCellHtml(taskId, pid)).join("")}
       <button type="button" class="icon-btn removeTaskRow" title="Remove task" aria-label="Remove task">&times;</button>
     </div>`;
   }
+
+  // ---- Assigned hours: a column per person ----
+  const personName = (pid) => getData().people.find((p) => p.id === pid)?.name || "";
+  const assignmentFor = (taskId, pid) => taskId && getData().assignments.find((a) => a.taskId === taskId && a.personId === pid);
+  function hoursCellHtml(taskId, pid) {
+    const a = assignmentFor(taskId, pid);
+    const value = a ? Math.round(Number(a.hours || 0) * 100) / 100 : "";
+    return `<input type="number" class="assign-hrs" data-person-id="${pid}" min="0" step="0.5" value="${value}"
+      aria-label="${esc(personName(pid))}, assigned hours" />`;
+  }
+  function renderGridShape() {
+    const n = internal() ? 0 : columns.length;
+    const base = internal() ? ["minmax(200px, 1fr)", "128px", "128px"] : ["minmax(200px, 1fr)", "100px", "128px", "128px"];
+    taskGrid.style.setProperty("--task-cols", [...base, ...columns.slice(0, n).map(() => "64px"), "30px"].join(" "));
+    projectModal.querySelector(".sheet-modal").classList.toggle("sheet-wide", n > 0);
+    modalTaskHead.innerHTML = `<span>Task</span><span class="col-budget">Budget</span><span>Start</span><span>End</span>${
+      columns.slice(0, n).map((pid) => `<span class="col-person" title="${esc(personName(pid))}">${esc(personName(pid).split(" ")[0])}</span>`).join("")}<span></span>`;
+    const { people } = getData();
+    const left = internal() ? [] : people.filter((p) => !p.inactive && !columns.includes(p.id))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    addStaff.hidden = !left.length;
+    addStaff.innerHTML = `<option value="">+ Add Staff</option>${left.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}`;
+  }
+  addStaff.addEventListener("change", () => {
+    const pid = addStaff.value;
+    if (!pid || columns.includes(pid)) return;
+    columns.push(pid);
+    for (const row of modalTaskRows.querySelectorAll(".modal-task-row")) {
+      row.querySelector(".removeTaskRow").insertAdjacentHTML("beforebegin", hoursCellHtml(row.dataset.taskId, pid));
+    }
+    renderGridShape();
+    modalTaskRows.querySelector(`.assign-hrs[data-person-id="${pid}"]`)?.focus();
+  });
 
   function subRowHtml(sub = {}) {
     return `<div class="sub-row" data-sub-id="${sub.id || ""}">
@@ -158,6 +201,13 @@ export function createProjectEditor({ getData, onSaved }) {
     const { tasks } = getData();
     editing = project;
     pendingTaskDeletions = new Set();
+    const { people, assignments } = getData();
+    const onProject = new Set(assignments.filter((a) => a.projectId === project.id).map((a) => a.personId));
+    // A new project starts with its PM's column.
+    if (!onProject.size && project.pmPersonId) onProject.add(project.pmPersonId);
+    columns = internal() ? [] : people.filter((p) => onProject.has(p.id))
+      .sort((a, b) => a.name.localeCompare(b.name)).map((p) => p.id);
+    clearErrors();
     $("projectModalName").textContent = project.name;
     const projectTasks = tasks.filter((t) => t.projectId === project.id)
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -166,6 +216,7 @@ export function createProjectEditor({ getData, onSaved }) {
       : taskRowHtml();
     modalTaskRows.classList.toggle("internal", internal());
     modalTaskHead.classList.toggle("internal", internal());
+    renderGridShape();
     expenseFields.style.display = internal() ? "none" : "";
     expenseBudget.value = project.expenseBudget || "";
     subRows.innerHTML = (project.subconsultants || []).map(subRowHtml).join("");
@@ -238,9 +289,73 @@ export function createProjectEditor({ getData, onSaved }) {
   $("modalCloseProject").addEventListener("click", tryClose);
   closeOnBackdropClick(projectModal, tryClose);
 
+  function clearErrors() {
+    gridError.hidden = true;
+    gridError.textContent = "";
+    modalTaskRows.querySelectorAll("[aria-invalid]").forEach((el) => el.removeAttribute("aria-invalid"));
+  }
+  modalTaskRows.addEventListener("input", (e) => {
+    if (e.target.getAttribute("aria-invalid")) clearErrors();
+  });
+  // One rule set for every task: end not before start, no negative hours,
+  // and a budget no lower than what's already been invoiced on the task.
+  function firstProblem() {
+    const { timeEntries, projects, people } = getData();
+    for (const row of modalTaskRows.querySelectorAll(".modal-task-row")) {
+      const bare = row.querySelector(".modalTaskName").value.trim();
+      if (!bare) continue;
+      const name = numberTasksBox.checked ? `Task ${row.querySelector(".task-num-input").value}: ${bare}` : bare;
+      const start = row.querySelector(".modalTaskStart");
+      const end = row.querySelector(".modalTaskEnd");
+      if (start.value && end.value && end.value < start.value) return { els: [start, end], text: `${name}: the end date is before the start date.` };
+      const bad = [...row.querySelectorAll(".assign-hrs")].find((i) => i.value !== "" && !(Number(i.value) >= 0));
+      if (bad) return { els: [bad], text: `${name}: assigned hours can't be negative.` };
+      const taskId = row.dataset.taskId;
+      if (!internal() && taskId) {
+        const budget = row.querySelector(".modalTaskBudget");
+        const invoiced = billedAmount(timeEntries.filter((e) => e.taskId === taskId && e.invoiced), { projects, people });
+        if ((Number(budget.value) || 0) + 0.005 < invoiced) {
+          return { els: [budget], text: `${name}: ${formatCurrency(invoiced)} is already invoiced, so the budget can't be less.` };
+        }
+      }
+    }
+    return null;
+  }
+
+  // Assigned hours: a number adds or changes the person on the task; a blank
+  // takes them off (kept at 0 hours if they've logged time on it).
+  async function saveHours(row, taskId, added) {
+    const { assignments, timeEntries } = getData();
+    for (const input of row.querySelectorAll(".assign-hrs")) {
+      const pid = input.dataset.personId;
+      const a = assignments.find((x) => x.taskId === taskId && x.personId === pid);
+      const blank = input.value.trim() === "";
+      const hours = blank ? 0 : Number(input.value);
+      if (!a) {
+        if (blank) continue;
+        await Assignments.add({ projectId: editing.id, taskId, personId: pid, hours });
+        added.add(pid);
+      } else if (blank && !timeEntries.some((e) => e.taskId === taskId && e.personId === pid)) {
+        await Assignments.remove(a.id);
+      } else if (Math.abs(Number(a.hours || 0) - hours) > 0.001) {
+        await Assignments.update(a.id, { hours });
+      }
+    }
+  }
+
   $("modalSaveProject").addEventListener("click", async () => {
     const { assignments, dueDates } = getData();
     const projectId = editing.id;
+    clearErrors();
+    const problem = firstProblem();
+    if (problem) {
+      problem.els.forEach((el) => el.setAttribute("aria-invalid", "true"));
+      gridError.textContent = problem.text;
+      gridError.hidden = false;
+      problem.els[0].focus();
+      return;
+    }
+    const added = new Set();
     try {
       await Projects.update(projectId, {
         numberTasks: numberTasksBox.checked,
@@ -265,11 +380,13 @@ export function createProjectEditor({ getData, onSaved }) {
         const startDate = row.querySelector(".modalTaskStart").value || null;
         const endDate = row.querySelector(".modalTaskEnd").value || null;
         if (!taskName) continue;
+        let id = taskId;
         if (taskId) {
           await Tasks.update(taskId, { name: taskName, budget: taskBudget, startDate, endDate });
         } else {
-          await Tasks.add({ projectId, name: taskName, budget: taskBudget, startDate, endDate });
+          id = (await Tasks.add({ projectId, name: taskName, budget: taskBudget, startDate, endDate }))?.id;
         }
+        if (id) await saveHours(row, id, added);
       }
 
       for (const taskId of pendingTaskDeletions) {
@@ -278,6 +395,12 @@ export function createProjectEditor({ getData, onSaved }) {
         await Tasks.remove(taskId);
       }
 
+      const me = getSessionPersonId();
+      const myName = getData().people.find((p) => p.id === me)?.name || "Someone";
+      for (const pid of added) {
+        if (pid === me) continue;
+        notify({ to: pid, by: me, projectId, link: "timesheet.html", text: `${myName} added you to ${projectShortName(editing)}` });
+      }
       close();
       showToast("Tasks & budgets saved.");
       onSaved(projectId);

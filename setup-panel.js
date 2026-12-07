@@ -253,7 +253,7 @@ export function createSetupPanel({ getData, onCreated, onRemoved, onCancelNew, o
           numberTasks: !data.internal, expenseBudget: 0, subconsultants: [],
         });
         shownId = null;
-        showToast("Project created. Add its tasks and budgets.");
+        showToast("Project created.");
         onCreated(ref.id);
         return;
       }

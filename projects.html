@@ -177,12 +177,16 @@
     <div class="sheet-body">
       <section class="sheet-section first">
         <div class="section-title">Tasks <span class="section-meta" id="modalTaskTotal"></span></div>
-        <div class="task-edit-grid task-edit-head" id="modalTaskHead">
-          <span>Task</span><span class="col-budget">Budget</span><span>Start</span><span>End</span><span></span>
+        <div class="task-grid-scroll" id="modalTaskGrid">
+          <div class="task-edit-grid task-edit-head" id="modalTaskHead"></div>
+          <div id="modalTaskRows"></div>
         </div>
-        <div id="modalTaskRows"></div>
+        <div class="field-error" id="modalTaskError" role="alert" hidden></div>
         <div class="task-foot">
-          <button type="button" id="modalAddTaskRow" class="link-btn">+ Add Task</button>
+          <div class="row-actions">
+            <button type="button" id="modalAddTaskRow" class="link-btn">+ Add Task</button>
+            <select id="modalAddStaff" class="add-staff-select" aria-label="Add staff"></select>
+          </div>
           <label class="checkbox-label"><input type="checkbox" id="modalNumberTasks" /> Number tasks (Task 1:, Task 2:…)</label>
         </div>
       </section>

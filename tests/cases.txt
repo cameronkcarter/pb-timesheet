@@ -15,3 +15,4 @@ t_pm_payer expenses.html p_pm
 t_nav analytics.html p_admin
 t_nav timesheet.html p_admin
 t_nav_staff projects.html p_staff
+t_setup_grid projects.html p_admin
