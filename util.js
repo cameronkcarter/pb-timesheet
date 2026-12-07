@@ -265,6 +265,9 @@ export const hoursScale = (rows) => Math.max(1, ...rows.map((r) => Math.max(r.as
 // "Tue, Oct 14" for a time entry's date.
 export const entryDate = (iso) => new Date(iso + "T00:00:00")
   .toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+// "Oct 14": tables show month and day only (the full date on hover).
+export const monthDay = (iso) => new Date(iso + "T00:00:00")
+  .toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 // "Oct 14", "Oct 14 – 16" or "Sep 30 – Oct 2" for a set of entries.
 export function dateRange(entries) {

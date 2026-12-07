@@ -19,7 +19,7 @@
 // isBillable in rates.js). Clicking an entry's hours or note changes it in
 // place; "Change task" moves it to another task on the same project.
 import { TimeEntries } from "./db.js";
-import { esc, personHtml, avatarHtml, fmtHrs, showToast, confirmDialog, showFieldErrors, projectColor, markClass, sortProjects, formatCurrency, entryDate } from "./util.js";
+import { esc, personHtml, avatarHtml, fmtHrs, showToast, confirmDialog, showFieldErrors, projectColor, markClass, sortProjects, formatCurrency, entryDate, monthDay } from "./util.js";
 import { assignedHours, isInternal, isBillable, billRateOf } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -142,9 +142,6 @@ export function createApprovals({ getData, sessionPersonId }) {
   }
 
   const billedCell = (amount, extra = "", tip = "") => (money() ? `<td class="num appr-billed"${tip ? ` title="${esc(tip)}"` : ""}>${formatCurrency(amount)}${extra}</td>` : "");
-  // Month and day only ("Nov 24"): the weekday made the date column too narrow.
-  const monthDay = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
-
   // A person: their circle, name, and their rate on a line under it.
   const whoHtml = (id, name, sub) => (sub
     ? `<span class="pb-person appr-person">${avatarHtml(id, name, getData().people)}<span class="appr-person-text"><span class="pb-person-name">${esc(name)}</span><span class="appr-person-rate">${esc(sub)}</span></span></span>`

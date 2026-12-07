@@ -1,6 +1,6 @@
 import { People, Projects, Tasks, Assignments, TimeEntries } from "./db.js";
 import {
-  todayISO, toISODate, getWeekStart, monthKey, showToast, fmtHrs, confirmDialog, dateRange, entryDate,
+  todayISO, toISODate, getWeekStart, monthKey, showToast, fmtHrs, confirmDialog, dateRange, entryDate, monthDay,
   firstOfMonth, addMonths, addDays, formatMonthLabel, projectColor, markClass, projectShortName, sortProjects, esc,
   hoursBarHtml, hoursScale, saveWith, QUEUED_MESSAGE, showFieldErrors, clearFieldErrors,
 } from "./util.js";
@@ -746,7 +746,7 @@ function listEntryHtml(e, showStatus) {
     ? '<button type="button" class="ts-del" data-action="delete-entry" title="Delete entry" aria-label="Delete entry">&times;</button>'
     : `<span class="exp-row-lock" title="Locked: on an invoice">${LOCK_ICON}<span class="sr-only">Locked</span></span>`;
   return `<tr class="appr-entry ${field ? "editing" : ""}" data-entry-id="${e.id}">
-    <td class="appr-date"><button type="button" class="ts-day" data-action="go-day" title="Open this day">${entryDate(e.date)}</button></td>
+    <td class="appr-date"><button type="button" class="ts-day" data-action="go-day" title="${esc(entryDate(e.date))}: open this day">${monthDay(e.date)}</button></td>
     ${taskCell}${hoursCell}${noteCell}
     ${showStatus ? `<td class="exp-state">${statusPill(e)}</td>` : ""}
     <td class="exp-edit">${edit}</td>

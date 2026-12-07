@@ -13,7 +13,7 @@
 //   - Admins invoice them and mark them paid on Invoices.
 // Subconsultant invoices are listed for PMs and admins, marked "Sub".
 import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./db.js";
-import { esc, personHtml, formatCurrency, showToast, showFieldErrors, sortProjects, entryDate, projectColor, projectShortName } from "./util.js";
+import { esc, personHtml, formatCurrency, showToast, showFieldErrors, sortProjects, entryDate, monthDay, projectColor, projectShortName } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, expenseLabel, ICONS } from "./expenses.js";
@@ -272,7 +272,7 @@ const personTag = (id) => personHtml(id, nameOf(id), people);
 
 function rowHtml(e) {
   const who = e.kind === "sub" ? "—" : personTag(ownerOf(e));
-  const lead = `<td class="appr-date">${entryDate(e.date)}</td><td class="appr-who">${who}</td>`;
+  const lead = `<td class="appr-date" title="${esc(entryDate(e.date))}">${monthDay(e.date)}</td><td class="appr-who">${who}</td>`;
   if (declining === e.id) {
     return `<tr class="appr-entry editing" data-id="${e.id}">${lead}
       <td colspan="${receiptsEnabled ? 4 : 3}"><input type="text" class="appr-reason" placeholder="Reason" aria-label="Reason for declining" /></td>
