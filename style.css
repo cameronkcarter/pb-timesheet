@@ -4971,38 +4971,29 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 .appr-exp-table button.appr-exp-desc:hover { text-decoration: underline dotted #b9a8c4; text-underline-offset: 3px; }
 .appr-exp-table button.appr-exp-desc:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .appr-exp-table tr.appr-exp-paid td { color: var(--text-muted); }
+/* Expenses tab: Description looks like a field while it can still be
+   changed, and shows a lock once it's on an invoice. */
+.exp-table col.c-rcpt { width: 120px; }
+.exp-table button.exp-edit-field {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; margin: 0; padding: 5px 8px;
+  background: #fff; color: var(--text);
+  border: 1px solid #b9a8c4; border-radius: 6px;
+  font: inherit; font-size: 13px; font-weight: 400; text-align: left;
+  cursor: pointer;
+}
+.exp-table button.exp-edit-field:hover { border-color: var(--navy); background: #faf7fc; }
+.exp-table button.exp-edit-field:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
+.exp-edit-text { flex: 1; min-width: 0; }
+.exp-edit-icon { flex: none; display: inline-flex; color: var(--text-muted); }
+.exp-edit-field:hover .exp-edit-icon { color: var(--navy); }
+.exp-edit-icon svg, .exp-lock-icon svg { width: 15px; height: 15px; display: block; }
+.exp-locked { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+.exp-lock-icon { flex: none; display: inline-flex; color: var(--text-muted); }
 .appr-exp-foot { padding: 4px 20px 14px; }
 
 /* ---------- Expenses tab ---------- */
-.project-picker.exp-all .project-chips,
-.project-picker.exp-all .other-projects { opacity: 0.5; }
-.picker-top .exp-scope { flex: 0 0 auto; }
 .picker-top #addExpenseBtn { margin-left: auto; }
-.exp-summary { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 12px; }
-.exp-stat {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 16px;
-  min-width: 150px;
-}
-.exp-stat span { display: block; font-size: 12px; color: var(--text-muted); }
-.exp-stat strong { font-size: 18px; font-variant-numeric: tabular-nums; }
-.exp-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
-button.exp-filter {
-  margin: 0;
-  padding: 6px 12px;
-  border-radius: var(--chip-radius);
-  border: 1px solid #8f7a9c;
-  background: #fff;
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-button.exp-filter:hover { background: #f4eef7; color: var(--text); }
-button.exp-filter.on { background: #f3e9f6; border-color: var(--navy); color: var(--civic-purple); }
-button.exp-filter:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.exp-filter-n { font-weight: 400; margin-left: 2px; }
 .exp-section { padding: 16px 0 8px; }
 .exp-section .card-head { padding: 0 20px; }
 .exp-section .exp-title { margin: 0; font-size: 17px; }
@@ -5022,17 +5013,18 @@ button.exp-filter:focus-visible { outline: 2px solid var(--navy); outline-offset
   font-size: 11px;
   font-weight: 700;
 }
-.exp-table button.exp-group-toggle {
+button.exp-group-toggle {
   all: unset;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-weight: 700;
+  gap: 6px;
 }
-.exp-table button.exp-group-toggle:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; border-radius: 4px; }
-.exp-table .exp-group-toggle .chev { display: inline-block; width: 14px; transform: rotate(-90deg); }
-.exp-table .exp-group-toggle .chev.up { transform: none; }
+button.exp-group-toggle:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; border-radius: 4px; }
+.exp-group-toggle .chev { display: inline-block; width: 14px; transform: rotate(-90deg); transition: transform .15s; }
+.exp-group-toggle .chev.up { transform: none; }
+.exp-section .exp-body .pay-scroll { margin-top: 4px; }
+.exp-table tr.exp-total-row td { font-weight: 700; border-top: 2px solid #cfc4d6; background: #faf8fb; }
 .exp-group-meta { font-weight: 400; color: var(--text-muted); margin-left: 8px; font-size: 13px; }
 a.exp-open-link { display: inline-block; margin: 4px 0 0 16px; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--navy); text-decoration: none; }
 a.exp-open-link:hover { text-decoration: underline; }

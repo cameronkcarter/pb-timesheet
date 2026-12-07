@@ -1,7 +1,7 @@
-// The Expenses tab: every expense in one place, for everyone. One project at
-// a time (This project) or every project at once (All projects): your own
-// expenses first, then everyone else's. Nothing here is secret: all staff see
-// every project's expenses.
+// The Expenses tab: a project's expenses, for everyone, in three tables:
+// Not invoiced (declined, waiting and approved), Invoiced, and Paid (closed
+// until opened), each with a total row. Nothing here is secret: all staff
+// see every project's expenses.
 //
 // Who can change what (firestore.rules has the real check):
 //   - Owners edit their own expense until it's invoiced. Editing an approved
@@ -13,7 +13,7 @@
 //   - Admins invoice them and mark them paid on Invoices.
 // Subconsultant invoices are listed for PMs and admins, marked "Sub".
 import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./db.js";
-import { esc, formatCurrency, showToast, projectColor, markClass, sortProjects, entryDate, projectShortName } from "./util.js";
+import { esc, formatCurrency, showToast, sortProjects, entryDate } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, ICONS } from "./expenses.js";
@@ -33,22 +33,16 @@ let invoices = [];
 const loaded = { people: false, projects: false, expenses: false };
 let navDone = false;
 
-// The page opens on ?project=<id>, else the project you last picked; ?scope=all
-// (the Dashboard's "Expenses owed") opens on All projects.
+// The page opens on ?project=<id>, else the project you last picked.
 const params = new URLSearchParams(location.search);
 const stored = (key) => { try { return localStorage.getItem(key); } catch (_) { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch (_) { /* no storage */ } };
 let selectedId = params.get("project") || stored("pb_expenses_project");
-let scope = params.get("scope") === "all" || (!params.get("project") && stored("pb_expenses_scope") === "all") ? "all" : "project";
 
-const FILTERS = [["waiting", "Waiting"], ["approved", "Approved"], ["invoiced", "Invoiced"], ["paid", "Paid"]];
-const shown = new Set(["waiting", "approved", "invoiced"]); // Paid starts off
-const openGroups = new Set(); // All projects: everyone else's projects opened
+let showPaid = false; // the Paid table starts closed
 let declining = null; // the expense whose decline reason is being typed
 
 const $ = (id) => document.getElementById(id);
-const mineEl = $("expMine");
-const othersEl = $("expOthers");
 
 // ---------- Who and what ----------
 const person = () => people.find((p) => p.id === me);
@@ -97,9 +91,6 @@ const missingReceipt = (e) => receiptsEnabled && e.kind === "project" && !e.rece
   && !!categoryInfo(e.category)?.receipt && !trackedOnly(e, projects);
 const canAddReceipt = (e) => e.kind === "project" && (isAdmin()
   || (!e.invoiced && !e.reimbursed && !e.paid && (manages(e.projectId) || isMine(e))));
-// Yours that need you: declined, or missing a receipt you can still add.
-const needsYou = (e) => isMine(e) && (stageOf(e) === "declined"
-  || (missingReceipt(e) && ["waiting", "approved"].includes(stageOf(e))));
 
 // Paid by: "anyone" (the PM), "owner" (yours once it's invoiced: you or the
 // company; before that it's in the popup) or null.
@@ -128,37 +119,16 @@ function myProjects() {
 // ---------- Picker ----------
 const picker = createProjectPicker({
   root: $("projectPicker"),
-  getData: () => ({ projects, mine: myProjects(), selectedId: scope === "project" ? selectedId : null }),
+  getData: () => ({ projects, mine: myProjects(), selectedId }),
   onPick: (id) => {
     selectedId = id;
-    scope = "project";
     store("pb_expenses_project", id);
-    store("pb_expenses_scope", scope);
     declining = null;
+    showPaid = false;
     render();
   },
-  action: `<div class="segmented segmented-small exp-scope" role="radiogroup" aria-label="Projects">
-      <button type="button" role="radio" data-scope="project">This project</button>
-      <button type="button" role="radio" data-scope="all">All projects</button>
-    </div>
+  action: `<button type="button" class="small secondary" id="downloadReceiptsBtn" hidden>Download receipts</button>
     <button type="button" class="small" id="addExpenseBtn">+ Add Expense</button>`,
-});
-const scopeEl = document.querySelector(".exp-scope");
-
-scopeEl.addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-scope]");
-  if (!btn || btn.dataset.scope === scope) return;
-  scope = btn.dataset.scope;
-  store("pb_expenses_scope", scope);
-  declining = null;
-  render();
-  scopeEl.querySelector(`[data-scope="${scope}"]`)?.focus();
-});
-// Arrows move between the two (a radio group).
-scopeEl.addEventListener("keydown", (e) => {
-  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
-  e.preventDefault();
-  scopeEl.querySelector(`[data-scope="${scope === "all" ? "project" : "all"}"]`).click();
 });
 
 // ---------- Popup ----------
@@ -171,9 +141,16 @@ const editor = createExpenseEditor({
   manages,
 });
 
+// The project's receipts as one PDF: its PM, and admins.
+const canDownload = (project) => !!project && receiptsEnabled && (isAdmin() || project.pmPersonId === me);
+$("downloadReceiptsBtn").addEventListener("click", () => {
+  const project = projectOf(selectedId);
+  if (canDownload(project)) openReceiptsDialog({ project, invoices, expenses, people, onDone: showToast });
+});
+
 $("addExpenseBtn").addEventListener("click", () => {
   pickAnyPayer = false;
-  const onList = scope === "project" && expenseProjects().some((p) => p.id === selectedId);
+  const onList = expenseProjects().some((p) => p.id === selectedId);
   editor.open(null, { kind: "project", projectId: onList ? selectedId : null });
 });
 
@@ -213,13 +190,13 @@ function descHtml(e) {
     : esc(e.category || "Expense");
   const text = `<span class="appr-exp-cat">${what}</span>${e.description ? ` · ${esc(e.description)}` : ""}`;
   const reason = e.declined && e.declineReason ? `<div class="exp-reason">“${esc(e.declineReason)}”</div>` : "";
-  return (canEdit(e) ? `<button type="button" class="appr-exp-desc" data-action="edit" data-id="${e.id}">${text}</button>` : text) + reason;
+  if (canEdit(e)) {
+    return `<button type="button" class="exp-edit-field" data-action="edit" data-id="${e.id}"><span class="exp-edit-text">${text}</span><span class="exp-edit-icon">${ICONS.pencil}</span><span class="sr-only">Edit</span></button>${reason}`;
+  }
+  // Locked once it's on an invoice (or paid).
+  const locked = e.invoiced || e.reimbursed || e.paid || stageOf(e) === "paid";
+  return `<span class="exp-locked">${locked ? `<span class="exp-lock-icon" title="Locked (invoiced)">${ICONS.lock}<span class="sr-only">Locked</span></span>` : ""}<span>${text}</span></span>${reason}`;
 }
-
-const projectCell = (e) => {
-  const p = projectOf(e.projectId);
-  return `<td class="exp-proj"><span class="pay-dot ${p ? markClass(p.id) : ""}" style="--c:${p ? projectColor(p.id) : "#c9c2cf"};"></span>${p ? esc(projectShortName(p)) : "—"}</td>`;
-};
 
 function receiptCell(e) {
   if (e.receipt) {
@@ -230,8 +207,9 @@ function receiptCell(e) {
   return `<td class="exp-rcpt"><span class="exp-rcpt-warn" title="Missing receipt">${ICONS.warn}<span class="sr-only">Missing receipt</span></span>${add}</td>`;
 }
 
-function rowHtml(e, cols) {
-  const lead = `<td class="appr-date">${entryDate(e.date)}</td>${cols.who ? `<td class="appr-who">${esc(nameOf(ownerOf(e)))}</td>` : ""}${cols.project ? projectCell(e) : ""}`;
+function rowHtml(e) {
+  const who = e.kind === "sub" ? "—" : isMine(e) ? "You" : esc(nameOf(ownerOf(e)));
+  const lead = `<td class="appr-date">${entryDate(e.date)}</td><td class="appr-who">${who}</td>`;
   if (declining === e.id) {
     return `<tr class="appr-entry editing" data-id="${e.id}">${lead}
       <td colspan="${receiptsEnabled ? 4 : 3}"><input type="text" class="appr-reason" placeholder="Reason (optional)" aria-label="Reason for declining" /></td>
@@ -241,123 +219,63 @@ function rowHtml(e, cols) {
       </div></td></tr>`;
   }
   return `<tr class="appr-entry ${stageOf(e) === "paid" ? "appr-exp-paid" : ""}" data-id="${e.id}">${lead}
-    <td class="appr-entry-note">${descHtml(e)}</td>
     <td class="num">${formatCurrency(Number(e.amount || 0))}</td>
     ${receiptsEnabled ? receiptCell(e) : ""}
     <td>${payerHtml(e)}</td>
+    <td class="appr-entry-note">${descHtml(e)}</td>
     <td class="num appr-actions"><div class="appr-btns">${actionsHtml(e)}${pill(e)}</div></td></tr>`;
 }
 
-const colCount = (cols) => 5 + (cols.who ? 1 : 0) + (cols.project ? 1 : 0) + (receiptsEnabled ? 1 : 0);
+const colCount = () => 6 + (receiptsEnabled ? 1 : 0);
 
-// groups: [{ head (a header row, optional), list, open }]
-function tableHtml(groups, cols) {
+// One table, with a total row (declined ones don't count).
+function tableHtml(list, opts = {}) {
+  const counted = list.filter((e) => !e.declined);
   return `<div class="pay-scroll"><table class="appr-table appr-exp-table exp-table">
-    <colgroup><col class="c-date" />${cols.who ? '<col class="c-who" />' : ""}${cols.project ? '<col class="c-proj" />' : ""}<col /><col class="c-amt" />${receiptsEnabled ? '<col class="c-rcpt" />' : ""}<col class="c-payer" /><col class="c-state" /></colgroup>
-    <thead><tr><th>Date</th>${cols.who ? "<th>Person</th>" : ""}${cols.project ? "<th>Project</th>" : ""}<th>Description</th><th class="num">Amount</th>${receiptsEnabled ? "<th>Receipt</th>" : ""}<th>Paid by</th><th class="num">Status</th></tr></thead>
-    ${groups.map((g) => `<tbody>${g.head || ""}${g.open === false ? "" : g.list.map((e) => rowHtml(e, cols)).join("")}</tbody>`).join("")}
+    <colgroup><col class="c-date" /><col class="c-who" /><col class="c-amt" />${receiptsEnabled ? '<col class="c-rcpt" />' : ""}<col class="c-payer" /><col /><col class="c-state" /></colgroup>
+    <thead><tr><th>Date</th><th>Person</th><th class="num">Amount</th>${receiptsEnabled ? "<th>Receipt</th>" : ""}<th>Paid by</th><th>Description</th><th class="num">Status</th></tr></thead>
+    <tbody>${list.map(rowHtml).join("")}</tbody>
+    <tfoot><tr class="exp-total-row"><td colspan="2">Total</td>
+      <td class="num">${formatCurrency(sum(counted))}</td><td colspan="${colCount() - 3}"></td></tr></tfoot>
   </table></div>`;
 }
 
 const sum = (list) => list.reduce((t, e) => t + Number(e.amount || 0), 0);
-const STAGES = [["declined", "Needs you"], ["waiting", "Waiting"], ["approved", "Approved"], ["invoiced", "Invoiced"], ["paid", "Paid back"]];
+const newestFirst = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+// Not invoiced: declined, then waiting, then approved, newest first within
+// each, so the Status column reads top down.
+const OPEN_ORDER = { declined: 0, waiting: 1, approved: 2 };
+const openOrder = (a, b) => (OPEN_ORDER[stageOf(a)] - OPEN_ORDER[stageOf(b)]) || newestFirst(a, b);
 
-// What's in view: this project, or every project.
-const inScope = (e) => scope === "all" || e.projectId === selectedId;
 // Subconsultant invoices: PMs and admins only.
 const listed = (e) => e.kind !== "sub" || isAdmin() || manages(e.projectId);
-// The filter chips; your declined ones always show (they need you).
-const passes = (e) => {
-  if (needsYou(e)) return true;
-  const s = stageOf(e);
-  if (s === "declined") return isMine(e) || shown.has("waiting");
-  return shown.has(s);
-};
-const newestFirst = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 
-function renderSummary(all) {
-  const counted = all.filter((e) => !e.declined && e.kind !== "sub");
-  const waiting = counted.filter((e) => stageOf(e) === "waiting");
-  const owed = counted.filter((e) => e.personId && stageOf(e) !== "paid" && !trackedOnly(e, projects));
-  const missing = counted.filter(missingReceipt).length;
-  const stat = (label, value, extra = "") => `<div class="exp-stat ${extra}"><span>${label}</span><strong>${value}</strong></div>`;
-  $("expSummary").innerHTML = stat("Total", formatCurrency(sum(counted)))
-    + stat("Waiting", `${waiting.length} · ${formatCurrency(sum(waiting))}`)
-    + stat("Owed back to staff", formatCurrency(sum(owed)))
-    + (missing ? stat("Missing receipts", missing, "warn") : "");
-}
+const section = (id) => $(id);
+function renderTables(all, project) {
+  const open = all.filter((e) => ["declined", "waiting", "approved"].includes(stageOf(e))).sort(openOrder);
+  const invoicedList = all.filter((e) => stageOf(e) === "invoiced").sort(newestFirst);
+  const paid = all.filter((e) => stageOf(e) === "paid").sort(newestFirst);
 
-function renderFilters(all) {
-  $("expFilters").innerHTML = FILTERS.map(([key, label]) => {
-    const n = all.filter((e) => stageOf(e) === key || (key === "waiting" && stageOf(e) === "declined")).length;
-    return `<button type="button" class="exp-filter ${shown.has(key) ? "on" : ""}" data-filter="${key}" aria-pressed="${shown.has(key)}">${label} <span class="exp-filter-n">${n}</span></button>`;
-  }).join("");
-}
+  // Not invoiced: always shown, with Approve all for the project's PM.
+  const openEl = section("expOpen");
+  const waiting = open.filter((e) => stageOf(e) === "waiting" && e.kind !== "sub");
+  openEl.querySelector(".exp-head-actions").innerHTML = project && manages(project.id) && waiting.length
+    ? `<button type="button" class="small btn-approve-project" data-action="approve-all" data-id="${project.id}">Approve all waiting (${waiting.length})</button>` : "";
+  openEl.querySelector(".exp-body").innerHTML = open.length ? tableHtml(open)
+    : `<div class="empty">${all.length ? "Nothing waiting to be invoiced." : "No expenses on this project yet."}</div>`;
 
-function renderMine(all, project) {
-  const list = all.filter((e) => isMine(e) && passes(e));
-  const cols = { project: scope === "all" };
-  mineEl.querySelector(".exp-title").textContent = project ? `Yours on ${projectShortName(project)}` : "Yours";
-  if (!list.length) {
-    mineEl.querySelector(".exp-body").innerHTML = `<div class="empty">${all.some(isMine) ? "None with these filters." : "No expenses from you yet."}</div>`;
-    return;
-  }
-  const groups = STAGES.map(([key, label]) => {
-    const rows = list.filter((e) => (needsYou(e) ? "declined" : stageOf(e)) === key).sort(newestFirst);
-    return rows.length ? { list: rows, head: `<tr class="appr-group exp-stage-${key}"><td colspan="${colCount(cols)}">${label} <span class="exp-count">${rows.length}</span></td></tr>` } : null;
-  }).filter(Boolean);
-  mineEl.querySelector(".exp-body").innerHTML = tableHtml(groups, cols);
-}
+  const invEl = section("expInvoiced");
+  invEl.hidden = !invoicedList.length;
+  invEl.querySelector(".exp-body").innerHTML = invoicedList.length ? tableHtml(invoicedList) : "";
 
-function renderOthers(all, project) {
-  const list = all.filter((e) => !isMine(e) && listed(e) && passes(e)).sort(newestFirst);
-  const title = othersEl.querySelector(".exp-title");
-  const actions = othersEl.querySelector(".exp-head-actions");
-  const body = othersEl.querySelector(".exp-body");
-  title.textContent = project ? `Everyone else on ${projectShortName(project)}` : "Everyone else";
-  // Approve every waiting expense on the project, yours included.
-  const waitingOn = (projectId) => all.filter((e) => e.projectId === projectId && stageOf(e) === "waiting" && e.kind !== "sub");
-  const approveAll = (projectId) => {
-    const n = manages(projectId) ? waitingOn(projectId).length : 0;
-    return n ? `<button type="button" class="small btn-approve-project" data-action="approve-all" data-id="${projectId}">Approve all waiting (${n})</button>` : "";
-  };
-  // The project's receipts as one PDF: its PM, and admins.
-  const download = project && receiptsEnabled && (isAdmin() || project.pmPersonId === me)
-    ? '<button type="button" class="small secondary" data-action="download-receipts">Download receipts</button>' : "";
-  actions.innerHTML = project ? download + approveAll(project.id) : "";
-  if (!list.length) {
-    body.innerHTML = `<div class="empty">${all.some((e) => !isMine(e) && listed(e)) ? "None with these filters." : "No expenses from anyone else yet."}</div>`;
-    return;
-  }
-  const cols = { who: true };
-  if (project) {
-    body.innerHTML = tableHtml([{ list }], cols);
-    return;
-  }
-  // All projects: one group per project, closed until opened.
-  const byProject = new Map();
-  list.forEach((e) => {
-    if (!byProject.has(e.projectId)) byProject.set(e.projectId, []);
-    byProject.get(e.projectId).push(e);
-  });
-  const order = sortProjects(projects).map((p) => p.id);
-  const groups = [...byProject].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([projectId, rows]) => {
-    const p = projectOf(projectId);
-    const open = openGroups.has(projectId);
-    const waiting = rows.filter((e) => stageOf(e) === "waiting").length;
-    const meta = [`${rows.length} ${rows.length === 1 ? "expense" : "expenses"}`, formatCurrency(sum(rows)), waiting ? `${waiting} waiting` : ""].filter(Boolean).join(" · ");
-    return {
-      open,
-      list: rows,
-      head: `<tr class="appr-group exp-proj-group"><td colspan="${colCount(cols) - 1}">
-          <button type="button" class="exp-group-toggle" data-action="toggle-group" data-id="${projectId}" aria-expanded="${open}">
-            <span class="chev ${open ? "up" : ""}" aria-hidden="true">&#9662;</span>
-            <span class="pay-dot ${p ? markClass(p.id) : ""}" style="--c:${p ? projectColor(p.id) : "#c9c2cf"};"></span>${p ? esc(p.name) : "—"}
-            <span class="exp-group-meta">${meta}</span></button></td>
-          <td class="num">${approveAll(projectId)}</td></tr>`,
-    };
-  });
-  body.innerHTML = tableHtml(groups, cols);
+  // Paid: closed until opened, with its count and total in the header.
+  const paidEl = section("expPaid");
+  paidEl.hidden = !paid.length;
+  const toggle = paidEl.querySelector("[data-action=toggle-paid]");
+  toggle.setAttribute("aria-expanded", String(showPaid));
+  toggle.querySelector(".chev").classList.toggle("up", showPaid);
+  toggle.querySelector(".exp-group-meta").textContent = `${paid.length} · ${formatCurrency(sum(paid))}`;
+  paidEl.querySelector(".exp-body").innerHTML = showPaid && paid.length ? tableHtml(paid) : "";
 }
 
 function render() {
@@ -369,26 +287,16 @@ function render() {
     renderNavUserName(meRec);
   }
   if (!projectOf(selectedId)) selectedId = (myProjects()[0] || sortProjects(projects)[0])?.id || null;
-  if (!selectedId) scope = "all";
-  scopeEl.querySelectorAll("[data-scope]").forEach((b) => {
-    const on = b.dataset.scope === scope;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-checked", String(on));
-    b.tabIndex = on ? 0 : -1;
-  });
-  $("projectPicker").classList.toggle("exp-all", scope === "all");
   picker.render();
+  $("downloadReceiptsBtn").hidden = !canDownload(projectOf(selectedId));
   if (!loaded.expenses) return;
   // Don't redraw under someone typing a decline reason.
   if (declining && document.activeElement?.matches(".appr-reason")) return;
   $("expLoading").hidden = true;
   $("expPage").hidden = false;
-  const project = scope === "project" ? projectOf(selectedId) : null;
-  const all = expenses.filter((e) => inScope(e) && listed(e));
-  renderSummary(all);
-  renderFilters(all);
-  renderMine(all, project);
-  renderOthers(all, project);
+  const project = projectOf(selectedId);
+  const all = expenses.filter((e) => e.projectId === selectedId && listed(e));
+  renderTables(all, project);
 }
 
 // ---------- Actions ----------
@@ -437,15 +345,6 @@ async function changePayer(id, personId) {
 }
 
 $("expPage").addEventListener("click", async (ev) => {
-  const filter = ev.target.closest("[data-filter]");
-  if (filter) {
-    const key = filter.dataset.filter;
-    if (shown.has(key)) shown.delete(key);
-    else shown.add(key);
-    render();
-    $("expFilters").querySelector(`[data-filter="${key}"]`)?.focus();
-    return;
-  }
   const btn = ev.target.closest("button[data-action]");
   if (!btn) return;
   const { action, id } = btn.dataset;
@@ -457,21 +356,15 @@ $("expPage").addEventListener("click", async (ev) => {
     }
     return;
   }
-  if (action === "download-receipts") {
-    const project = projectOf(selectedId);
-    if (project) openReceiptsDialog({ project, invoices, expenses, people, onDone: showToast });
-    return;
-  }
   if (action === "add-receipt") {
     receiptFor = id;
     receiptInput.click();
     return;
   }
-  if (action === "toggle-group") {
-    if (openGroups.has(id)) openGroups.delete(id);
-    else openGroups.add(id);
+  if (action === "toggle-paid") {
+    showPaid = !showPaid;
     render();
-    othersEl.querySelector(`[data-action="toggle-group"][data-id="${id}"]`)?.focus();
+    $("expPaid").querySelector("[data-action=toggle-paid]").focus();
     return;
   }
   if (action === "cancel-decline") {
