@@ -4392,9 +4392,8 @@ button.appr-panel-toggle:hover { background: #faf7fc; }
 table.appr-table { min-width: 900px; }
 table.appr-table.appr-no-money { min-width: 700px; }
 .appr-table col.c-date { width: 128px; }
-.appr-table col.c-who { width: 150px; }
+.appr-table col.c-who { width: 220px; }
 .appr-table col.c-hours { width: 56px; }
-.appr-table col.c-rate { width: 80px; }
 .appr-table col.c-billed { width: 90px; }
 .appr-table col.c-actions.pending { width: 214px; }
 .appr-table col.c-actions.approved { width: 150px; }
@@ -4417,7 +4416,7 @@ table.appr-table.appr-no-money { min-width: 700px; }
 }
 .appr-table tr.appr-entry td { padding-top: 6px; padding-bottom: 6px; background: #fff; }
 .appr-table tr.appr-entry.stripe td { background: #faf8fb; }
-.appr-table tr.appr-entry td.appr-date { padding-left: 22px; }
+.appr-table tr.appr-entry td.appr-date { padding-left: 36px; }
 .appr-table tr.appr-entry .appr-move { font-size: 12px; color: var(--text-muted); }
 .appr-table tr.appr-entry .appr-move:hover { color: var(--navy); }
 .appr-table tr.appr-group td { background: #fff; font-weight: 700; }
@@ -5233,3 +5232,16 @@ table.exp-table { min-width: 820px; }
 .rcpt-prev-body iframe { flex: 1; width: 100%; height: 100%; border: none; background: #ecebee; }
 .rcpt-prev-body iframe[hidden] { display: none; }
 .rcpt-prev-msg { margin: auto; padding: 24px; color: var(--red); font-size: 14px; text-align: center; }
+
+/* Approvals: the rate under the person's name (no Rate column), and the
+   per-entry Change task and Unapprove only on hover (or keyboard focus). */
+.appr-table .appr-person { align-items: center; }
+.appr-table .appr-person-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.appr-table .appr-person-rate { font-size: 12px; font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.appr-table tr.appr-entry .appr-move,
+.appr-table tr.appr-entry .appr-unapprove { opacity: 0; transition: opacity 0.12s; }
+.appr-table tr.appr-entry:hover .appr-move,
+.appr-table tr.appr-entry:hover .appr-unapprove,
+.appr-table tr.appr-entry:focus-within .appr-move,
+.appr-table tr.appr-entry:focus-within .appr-unapprove { opacity: 1; }
+.appr-table tr.appr-sub-head td { padding-left: 24px; }
