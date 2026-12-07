@@ -106,19 +106,6 @@ export function daysBetween(startStr, endStr) {
   return Math.round((end - start) / 86400000);
 }
 
-// Human-readable countdown/overdue label for a due date.
-export function dueLabel(dateStr) {
-  if (!dateStr) return "";
-  const today = new Date(todayISO() + "T00:00:00");
-  const due = new Date(dateStr + "T00:00:00");
-  const days = Math.round((due - today) / 86400000);
-  if (days === 0) return "Due today";
-  if (days === 1) return "Due tomorrow";
-  if (days > 1) return `Due in ${days} days`;
-  if (days === -1) return "1 day overdue";
-  return `${-days} days overdue`;
-}
-
 export function firstOfMonth(date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
@@ -170,11 +157,24 @@ function startToastTimer(el, ms) {
   toastEndsAt = Date.now() + ms;
   toastTimer = setTimeout(() => el.classList.remove("show"), ms);
 }
+// Raw database errors ("Error: Missing or insufficient permissions") read
+// as plain words (M5). The original goes to the console.
+function plainError(message) {
+  const raw = String(message).replace(/^Error:\s*/, "");
+  console.warn(raw);
+  if (/permission|insufficient|unauthori[sz]ed|PERMISSION_DENIED/i.test(raw)) return "Couldn't save. You may not have access to this.";
+  if (/offline|network|unavailable|failed to fetch|deadline|timeout/i.test(raw)) return "Couldn't save. Check your connection and try again.";
+  return "Something went wrong. Try again.";
+}
 export function showToast(message, { action, onAction, sticky = false } = {}) {
   const el = document.getElementById("toast");
   if (!el) return;
   clearTimeout(toastTimer);
-  const stays = sticky || isErrorText(message);
+  const stays = sticky || isErrorText(message) || /^Something went wrong/.test(message);
+  if (/^Error:/.test(message)) message = plainError(message);
+  // Errors are announced right away; other notices politely.
+  el.setAttribute("role", stays ? "alert" : "status");
+  el.setAttribute("aria-live", stays ? "assertive" : "polite");
   el.textContent = "";
   const text = document.createElement("span");
   text.className = "toast-text";
@@ -332,38 +332,6 @@ export function budgetBarHtml(spent, committed, budget, large = false, invoiced 
     <div class="fill spent ${spentOver ? "over" : ""}" style="width:${loggedW}%"></div>
     ${invoiced > 0.005 ? `<div class="fill invoiced" style="width:${Math.min(pct(invoiced), loggedW)}%"></div>` : ""}
     ${overW > 0 ? `<div class="fill over-assigned" style="left:${end - overW}%;width:${overW}%"></div>` : ""}
-  </div>`;
-}
-
-// One assignment / subtask (a dated to-do for a person, e.g. "Draft memo —
-// due Oct 20"), shown under the task it belongs to. Open items get a
-// "Mark complete" button; completed ones show a check and "Reopen".
-export function dueItemHtml(d, { canComplete = false, canEdit = false, canDelete = false, who = "" } = {}) {
-  const today = todayISO();
-  const overdue = !d.completed && d.dueDate < today;
-  const soon = !d.completed && !overdue && daysBetween(today, d.dueDate) <= 3;
-  const short = (iso) => {
-    const dt = new Date(iso + "T00:00:00");
-    return dt.toLocaleDateString("en-US", { month: "short", day: "numeric",
-      ...(dt.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
-  };
-  const days = daysBetween(today, d.dueDate);
-  const rel = days === 0 ? "today" : days === 1 ? "tomorrow" : days > 1 ? `in ${days} days`
-    : days === -1 ? "1 day overdue" : `${-days} days overdue`;
-  const when = d.completed
-    ? `Done${d.completedDate ? " " + short(String(d.completedDate).slice(0, 10)) : ""}`
-    : `${short(d.dueDate)} &middot; ${rel}`;
-  const action = !canComplete ? ""
-    : d.completed
-      ? `<button type="button" class="small secondary due-btn" data-action="reopen-duedate" data-id="${d.id}">Reopen</button>`
-      : `<button type="button" class="small due-btn due-complete" data-action="complete-duedate" data-id="${d.id}">Mark complete</button>`;
-  return `<div class="due-item ${d.completed ? "done" : ""} ${overdue ? "overdue" : ""} ${soon ? "soon" : ""}">
-    <span class="due-mark" aria-hidden="true">${d.completed ? "&#10003;" : ""}</span>
-    <span class="due-title" title="${esc(d.title)}">${esc(d.title)}${who ? ` <span class="due-who">${esc(who)}</span>` : ""}</span>
-    <span class="due-when">${when}</span>
-    ${canEdit && !d.completed ? `<button type="button" class="link-btn due-edit" data-action="edit-duedate" data-id="${d.id}">Edit</button>` : ""}
-    ${action}
-    ${canDelete ? `<button type="button" class="icon-btn due-delete" data-action="delete-duedate" data-id="${d.id}" title="Delete" aria-label="Delete">&times;</button>` : ""}
   </div>`;
 }
 

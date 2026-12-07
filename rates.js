@@ -39,9 +39,6 @@ export function isInternal(project) {
   return !!(project && project.internal);
 }
 
-// A payable Pursuit: its hours are paid at pay rate, after its PM approves.
-export const isPayablePursuit = (project) => isInternal(project) && !!project.payable;
-
 // Pursuit hours that skip approval: every Pursuit but payable ones.
 export function autoApproves(project) {
   return isInternal(project) && !project.payable;

@@ -124,7 +124,20 @@ service cloud.firestore {
 
     // Subtasks and timeline events.
     match /dueDates/{id} {
-      allow read, write: if isStaff();
+      // Subtasks and timeline events. Made as yourself; changed or removed by
+      // who made it, who it's assigned to, the project's manager, or admins.
+      function canChange(data) {
+        return isAdmin()
+          || data.get("createdByPersonId", null) == myPersonId()
+          || myPersonId() in data.get("personIds", [])
+          || manages(data.projectId);
+      }
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && (isAdmin() || request.resource.data.get("createdByPersonId", null) == myPersonId());
+      allow update: if isStaff() && canChange(resource.data)
+        && request.resource.data.get("createdByPersonId", null) == resource.data.get("createdByPersonId", null);
+      allow delete: if isStaff() && canChange(resource.data);
     }
 
     // Message Board. Posts to everyone (toPersonId null) are read by all
@@ -283,8 +296,13 @@ service cloud.firestore {
       }
       // What staff may save: their own, not invoiced, and not approved
       // (except Pursuit hours, which auto-approve unless the Pursuit is payable).
+      // Hours between 0 and 24, on a task of the entry's project.
+      function okHours(data) {
+        return data.hours is number && data.hours > 0 && data.hours <= 24;
+      }
       function okToSave(data) {
-        return mineAndOpen(data)
+        return mineAndOpen(data) && okHours(data)
+          && taskIsOn(data.taskId, data.projectId)
           && (data.get("approved", false) == false
               || (isInternal(data.projectId) && !isPayablePursuit(data.projectId)));
       }
@@ -302,7 +320,8 @@ service cloud.firestore {
             && resource.data.get("invoiced", false) == false
             && onlyChanged([
               "hours", "note", "taskId", "approved", "approvedDate", "declined", "declineReason", "billable"])
-            && taskIsOn(request.resource.data.taskId, resource.data.projectId))
+            && taskIsOn(request.resource.data.taskId, resource.data.projectId)
+            && okHours(request.resource.data))
         // Admins: invoicing (and voiding) and paying, which lock in the rates,
         // and moving a task's hours into Pursuits.
         || (isAdmin() && onlyChanged([

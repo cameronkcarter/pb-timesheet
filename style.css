@@ -1328,97 +1328,6 @@ button:disabled:hover {
   line-height: 1;
 }
 
-/* ---------- Assignments shown under their task ---------- */
-.due-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  font-size: 13px;
-  background: #faf8fb;
-}
-
-.due-item + .due-item {
-  margin-top: 2px;
-}
-
-.due-mark {
-  width: 16px;
-  flex-shrink: 0;
-  text-align: center;
-  color: var(--green);
-  font-weight: 700;
-}
-
-.due-item:not(.done) .due-mark::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #c9bdd1;
-  vertical-align: 2px;
-}
-
-.due-item.soon:not(.done) .due-mark::before { background: #e0a050; }
-.due-item.overdue:not(.done) .due-mark::before { background: var(--red); }
-
-button.small.due-btn {
-  margin: 0;
-  padding: 3px 9px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-button.due-btn.due-complete {
-  background: #fff;
-  color: var(--green);
-  border: 1px solid #b9dcbc;
-}
-
-button.due-btn.due-complete:hover {
-  background: #e8f3e9;
-}
-
-.due-title {
-  flex: 1;
-  font-weight: 600;
-  min-width: 0;
-}
-
-.due-who {
-  font-weight: 400;
-  color: var(--text-muted);
-}
-
-.due-when {
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.due-item.soon .due-when {
-  color: #9a5a16;
-  font-weight: 600;
-}
-
-.due-item.overdue .due-when {
-  color: var(--red);
-  font-weight: 600;
-}
-
-.due-item.done .due-title {
-  color: var(--text-muted);
-  text-decoration: line-through;
-  font-weight: 400;
-}
-
-button.link-btn.due-edit {
-  margin: 0;
-  padding: 0 2px;
-  font-size: 12px;
-}
-
 /* Small "2 due" marker on task rows. */
 .due-chip {
   display: inline-block;
@@ -1435,16 +1344,6 @@ button.link-btn.due-edit {
 .due-chip.overdue {
   background: #fbe3e0;
   color: var(--red);
-}
-
-@media (max-width: 600px) {
-  .due-item {
-    flex-wrap: wrap;
-  }
-  .due-when {
-    width: 100%;
-    padding-left: 28px;
-  }
 }
 
 /* Staff > Features: one checkbox per optional feature. */
@@ -2168,13 +2067,6 @@ button.link-btn.pay-more {
     justify-content: flex-start;
   }
 }
-/* Subtasks stay on one line; long titles are cut off with "…". */
-.due-title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Internal tasks: Task column width matches the name column of the people
    rows below (20px cell padding + 180px + 20px gap, less the 10px header padding), so hours line up. */
 th.internal-task-col {
@@ -5394,3 +5286,30 @@ nav a .nav-count {
 .exp-table tr:hover button.exp-rcpt-more,
 .exp-table button.exp-rcpt-more:focus-visible { opacity: 1; }
 .exp-table button.exp-rcpt-more:hover { border-color: var(--navy); background: #f3e9f6; }
+
+/* Less motion when the computer asks for it (L5). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}
+
+/* One focus ring for every control (M8). Fields keep their own border
+   highlight; on the dark nav the ring is white. */
+:where(button, a, summary, [tabindex], input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+:where(input, select, textarea):focus-visible { outline: 2px solid var(--navy); outline-offset: 0; }
+nav :where(a, button):focus-visible { outline-color: #fff; }
+.toast :where(button):focus-visible { outline-color: #fff; }
+
+/* Small, icon and link buttons get a bigger hit area without looking any
+   bigger (M9). */
+:where(button.icon-btn, button.small, button.link-btn) { position: relative; }
+:where(button.icon-btn, button.small, button.link-btn)::after { content: ""; position: absolute; inset: -4px -3px; }
+
+/* Staging: the banner stays at the top as the page scrolls (W27). */
+.staging-banner {
+  position: sticky; top: 0; z-index: 1000;
+  background: #2a7f8f; color: #fff; text-align: center;
+  padding: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.2px;
+}

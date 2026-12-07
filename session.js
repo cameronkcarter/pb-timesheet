@@ -46,9 +46,8 @@ function renderStagingBanner() {
   if (!IS_STAGING || document.getElementById("stagingBanner")) return;
   const banner = document.createElement("div");
   banner.id = "stagingBanner";
+  banner.className = "staging-banner";
   banner.textContent = "STAGING — previewing changes. Nothing you do here is saved.";
-  banner.style.cssText =
-    "background:#2a7f8f;color:#fff;text-align:center;padding:8px;font-size:13px;font-weight:600;letter-spacing:0.2px;";
   document.body.insertBefore(banner, document.body.firstChild);
 }
 

@@ -107,8 +107,8 @@ export function createSetupPanel({ getData, onCreated, onRemoved, onCancelNew, o
       .sort((a, b) => a.name.localeCompare(b.name));
     billRatesEl.innerHTML = list.map((x) => rateRow(x.id, x.name, personBillRate(x), billRates[x.id], "hr")).join("")
       + (list.length ? "" : '<div class="setup-none">No one is on this project yet.</div>')
-      + (others.length ? `<select class="setup-add-person" aria-label="Add staff">
-          <option value="">+ Add Staff</option>${others.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}
+      + (others.length ? `<select class="setup-add-person" aria-label="Add a rate for someone">
+          <option value="">+ Add Rate</option>${others.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}
         </select>` : "");
     const unitCats = expenseCategories().filter((c) => c.unit && c.rate != null);
     expenseRatesEl.innerHTML = unitCats.map((c) => rateRow(c.name, c.name, c.rate, expenseRates[c.name], c.unit)).join("")

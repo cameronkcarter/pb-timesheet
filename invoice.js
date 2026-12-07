@@ -617,7 +617,7 @@ function totalCells(items) {
 // rows: [{ cls, key, open, cells: [8 <td>s], detail }]
 function gridTable(rows, total = "") {
   return `<div class="pay-scroll"><table class="pay-table inv-table inv-grid">${GRID}${GRID_HEAD}
-    <tbody>${rows.map((r) => `<tr class="${r.cls}" ${r.key ? `data-row="${esc(r.key)}"` : ""}>${r.cells.join("")}</tr>
+    <tbody>${rows.map((r) => `<tr class="${r.cls}" ${r.key ? `data-row="${esc(r.key)}" tabindex="0" aria-expanded="${openRow === r.key}"` : ""}>${r.cells.join("")}</tr>
       ${r.detail ? `<tr class="inv-detail"><td colspan="8">${r.detail}</td></tr>` : ""}`).join("")}
     ${total ? `<tr class="inv-total-row">${total}</tr>` : ""}</tbody>
   </table></div>`;
@@ -778,6 +778,15 @@ invoiceBody.addEventListener("change", (e) => {
 invoiceBody.addEventListener("keydown", (e) => {
   if (e.target.type === "date") lastDateKey = Date.now();
   if (e.key === "Enter" && e.target.dataset.field) e.target.blur();
+  // Rows open from the keyboard too (W26).
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches("tr.inv-row[data-row]")) {
+    e.preventDefault();
+    const key = e.target.dataset.row;
+    openRow = openRow === key ? null : key;
+    openNotes = null;
+    render();
+    [...invoiceBody.querySelectorAll("tr[data-row]")].find((t) => t.dataset.row === key)?.focus();
+  }
 });
 
 invoiceBody.addEventListener("click", async (e) => {
@@ -1279,7 +1288,7 @@ function showPdfPreview(doc, filename, { title, note }) {
 }
 
 // Preview PDF: the invoice in a popup, marked PREVIEW; nothing is saved.
-// Generate Invoice: saves it (under Sent Invoices), locks its hours and
+// Generate Invoice: saves it (under Awaiting Payment), locks its hours and
 // expenses, and downloads the PDF.
 let generating = false; // one invoice at a time, so a double click can't make two
 
@@ -1459,7 +1468,7 @@ async function markPaid(inv) {
     const linkedEntries = timeEntries.filter((entry) => entry.invoiceId === inv.id);
     await TimeEntries.markPaid(linkedEntries.map((entry) => entry.id));
     await Invoices.update(inv.id, { paid: true, paidDate: new Date().toISOString(), sheetSynced: false });
-    showToast("Marked client paid. It's in Paid Invoices until staff are paid.");
+    showToast("Marked client paid. It's under Client Paid until staff are paid.");
     sheet.sync();
   } catch (err) {
     showToast("Error: " + err.message);
