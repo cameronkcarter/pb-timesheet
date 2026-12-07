@@ -321,7 +321,10 @@ service cloud.firestore {
 
       allow read: if isStaff();
       // No pay rate on an entry; everyone reads entries (see payRates).
-      allow create: if isStaff() && okToSave(request.resource.data) && !("rate" in request.resource.data);
+      // (Until the new code ships, the old code still stamps your own rate.)
+      allow create: if isStaff() && okToSave(request.resource.data)
+        && (!("rate" in request.resource.data)
+            || request.resource.data.rate == get(/databases/$(database)/documents/people/$(myPersonId())).data.get("rate", null));
       allow update: if
         // Your own: can't change your pay rate or a "Don't bill" a PM set.
         (isStaff() && mineAndOpen(resource.data) && okToSave(request.resource.data)
