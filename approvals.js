@@ -176,7 +176,9 @@ export function createApprovals({ getData, sessionPersonId }) {
       secondCell = field === "task"
         ? `<td><select class="appr-inline" aria-label="Task">${choices.map((t) =>
             `<option value="${t.id}" ${t.id === e.taskId ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></td>`
-        : `<td class="appr-task"><span class="appr-task-name">${esc(taskName)}</span>${choices.length > 1 ? '<button type="button" class="link-btn appr-move" data-edit-btn="task">Change task</button>' : ""}</td>`;
+        : choices.length > 1
+          ? `<td class="appr-task appr-editable" data-edit="task" title="Change task">${esc(taskName)}</td>`
+          : `<td class="appr-task">${esc(taskName)}</td>`;
     }
     const hoursCell = !can
       ? `<td class="num ${over ? "appr-over" : ""}" ${over ? `title="${esc(over)}"` : ""}>${fmtHrs(Number(e.hours))}</td>`
@@ -222,7 +224,7 @@ export function createApprovals({ getData, sessionPersonId }) {
     return [...r.entries].sort((a, b) => label(a).localeCompare(label(b), undefined, { numeric: true }) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }
 
-  // One project: a heading (its hours, billed and Approve All), then a table
+  // One project: a heading (its hours and billed), then a table
   // with a row per person and their entries under it.
   function projectHtml(g) {
     const fold = folded[view];
@@ -230,8 +232,6 @@ export function createApprovals({ getData, sessionPersonId }) {
         <h3><span class="pay-dot ${g.project ? markClass(g.project.id) : ""}" style="--c:${g.project ? projectColor(g.project.id) : "#c9c2cf"};"></span>${g.project ? esc(g.project.name) : "—"}</h3>
         <div class="appr-proj-side">
           <span class="ts-proj-hrs">${fmtHrs(g.hours)} hrs${money() ? ` · ${formatCurrency(billedSum(g.entries))}` : ""}</span>
-          ${view === "pending" && manages(g.projectId)
-            ? `<button type="button" class="small btn-approve-project" data-action="approve-project" data-id="${g.projectId}">Approve All (${g.entries.length})</button>` : ""}
         </div>
       </div>`;
     const rows = g.rows.map((r) => {
@@ -252,7 +252,7 @@ export function createApprovals({ getData, sessionPersonId }) {
           <td class="num ${over ? "appr-over" : ""}" ${over ? 'title="More than their assigned hours on a task (or none were assigned)"' : ""}>${fmtHrs(r.hours)}</td>
           ${billedCell(billedSum(r.entries))}
           <td class="appr-muted">${detail}</td>
-          ${hasActions() ? `<td class="num appr-actions">${view === "pending" && manages(g.projectId) ? `<button type="button" class="small btn-approve-project" data-action="approve-person" data-key="${esc(r.key)}">${r.entries.length > 1 ? `Approve (${r.entries.length})` : "Approve"}</button>` : ""}</td>` : ""}
+          ${hasActions() ? `<td class="num appr-actions">${view === "pending" && manages(g.projectId) ? `<button type="button" class="small btn-approve-project" data-action="approve-person" data-key="${esc(r.key)}">Approve all (${r.entries.length})</button>` : ""}</td>` : ""}
         </tr>
         ${open ? rowEntries(r).map(entryRowHtml).join("") : ""}`;
     }).join("");
@@ -412,7 +412,6 @@ export function createApprovals({ getData, sessionPersonId }) {
   // The project a button acts on.
   function actionProjectId(btn) {
     const { action, id, key } = btn.dataset;
-    if (action === "approve-project") return id;
     if (action === "approve-person") return key.split("|")[0];
     return itemOf(id)?.projectId;
   }
@@ -507,10 +506,6 @@ export function createApprovals({ getData, sessionPersonId }) {
     if (action === "approve-person") {
       const r = gs.flatMap((g) => g.rows).find((x) => x.key === btn.dataset.key);
       if (r) return approveItems(r.entries, `${r.name}'s hours approved.`);
-    }
-    if (action === "approve-project") {
-      const g = gs.find((x) => x.projectId === btn.dataset.id);
-      if (g) return approveItems(g.entries, "Approved.");
     }
   }
 
