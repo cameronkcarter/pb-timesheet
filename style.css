@@ -5292,3 +5292,16 @@ table.exp-table { min-width: 820px; }
 .field-error { color: var(--red); font-size: 13px; margin-top: 4px; }
 .load-error { background: #fdecea; color: var(--red); text-align: center; padding: 8px; font-size: 14px; font-weight: 600; }
 .load-error .link-btn { color: var(--red); text-decoration: underline; font-weight: 600; margin: 0 0 0 6px; }
+
+/* Timesheet day table (under the calendar): the Your Entries look, with the
+   project in the first column and the pencil and x together at the end. */
+.ts-day-table col.c-proj { width: 150px; }
+.ts-day-table col.c-task { width: 26%; }
+.ts-day-table col.c-edit { width: 70px; }
+.ts-day-table td.ts-day-proj { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-day-table td.ts-day-proj .pay-dot { vertical-align: 1px; }
+.ts-day-table td.ts-task { font-weight: 500; }
+.ts-day-btns { display: inline-flex; align-items: center; gap: 4px; }
+.exp-table.ts-day-table tbody tr.appr-entry td.exp-edit { padding-right: 8px; }
+.ts-day-table tr.in-form td { background: #f3ecf7; }
+.ts-day-table tr.in-form td:first-child { box-shadow: inset 3px 0 0 var(--navy); }

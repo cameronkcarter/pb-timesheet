@@ -240,18 +240,14 @@ document.getElementById("calNext").addEventListener("click", () => shiftCalendar
 calTodayBtn.addEventListener("click", () => selectDay(todayISO()));
 
 // ---------- The selected day's entries ----------
-// Each row's Edit loads it into the Log hours form below (see
-// startFormEdit). Invoiced entries are locked.
+// The same table look as Your Entries: Project, Task, Hours, Note, Status,
+// then the pencil (loads the entry into the Log hours form below, see
+// startFormEdit) and x. Invoiced entries show a lock instead.
 
 const isLocked = (e) => e.invoiced || e.paid;
 const declineNote = (e) => (e.declined && !e.approved && e.declineReason ? `<div class="declined-note">${esc(e.declineReason)}</div>` : "");
-// A value shown the same size as its edit box, so opening a row moves nothing.
-const cellText = (text, cls = "") => `<div class="cell ${cls}">${text}</div>`;
-// Day rows: Edit (into the Log hours form) and x.
-const dayActions = () => `<div class="row-btns">
-    <button type="button" class="small secondary" data-action="form-edit">Edit</button>
-    <button type="button" class="icon-btn" data-action="delete-entry" title="Delete" aria-label="Delete entry">&times;</button>
-  </div>`;
+const LOCK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const PENCIL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 function renderDay() {
   if (!selectedPersonId) return;
   const entries = myEntriesOn(selectedDay);
@@ -260,23 +256,30 @@ function renderDay() {
     dayEntries.innerHTML = `<div class="empty day-empty">Nothing logged this day yet.</div>`;
     return;
   }
-  dayEntries.innerHTML = `<div class="table-scroll"><table class="day-table entry-table">
-      <colgroup><col class="c-project" /><col class="c-task" /><col /><col class="c-hours" /><col class="c-status" /><col class="c-actions" /></colgroup>
-      <thead><tr><th>Project</th><th>Task</th><th>Note</th><th class="num">Hours</th><th>Status</th><th></th></tr></thead>
-      <tbody>${entries.map(dayRowHtml).join("")}</tbody>
+  const showStatus = entries.some((e) => statusPill(e));
+  dayEntries.innerHTML = `<div class="pay-scroll"><table class="appr-table exp-table ts-entries ts-day-table">
+      <colgroup><col class="c-proj" /><col class="c-task" /><col class="c-hrs" /><col />${showStatus ? '<col class="c-state" />' : ""}<col class="c-edit" /></colgroup>
+      <thead><tr><th>Project</th><th>Task</th><th class="num">Hours</th><th>Note</th>${showStatus ? '<th class="exp-state">Status</th>' : ""}<th class="exp-edit"><span class="sr-only">Edit</span></th></tr></thead>
+      <tbody>${entries.map((e) => dayRowHtml(e, showStatus)).join("")}</tbody>
     </table></div>`;
 }
 
-function dayRowHtml(e) {
+function dayRowHtml(e, showStatus) {
   const project = projects.find((p) => p.id === e.projectId);
   const task = tasks.find((t) => t.id === e.taskId);
-  return `<tr class="${formEditId === e.id ? "in-form" : ""}" data-entry-id="${e.id}">
-    <td class="day-project" title="${esc(project?.name || "")}"><span class="cal-swatch ${markClass(e.projectId)}" style="--c:${projectColor(e.projectId)};"></span>${project ? esc(projectShortName(project)) : "—"}</td>
-    <td class="cell-td">${cellText(task ? esc(task.name) : "—", "cell-task")}</td>
-    <td class="cell-td">${cellText(esc(e.note || ""))}${declineNote(e)}</td>
-    <td class="cell-td num">${cellText(fmtHrs(Number(e.hours || 0)), "cell-hours")}</td>
-    <td class="day-status">${statusPill(e)}</td>
-    <td class="cell-td">${isLocked(e) ? "" : dayActions()}</td>
+  const actions = isLocked(e)
+    ? `<span class="exp-row-lock" title="Locked: on an invoice">${LOCK_ICON}<span class="sr-only">Locked</span></span>`
+    : `<div class="ts-day-btns">
+        <button type="button" class="exp-row-edit" data-action="form-edit" title="Edit in Log hours" aria-label="Edit entry">${PENCIL_ICON}</button>
+        <button type="button" class="ts-del" data-action="delete-entry" title="Delete entry" aria-label="Delete entry">&times;</button>
+      </div>`;
+  return `<tr class="appr-entry ${formEditId === e.id ? "in-form" : ""}" data-entry-id="${e.id}">
+    <td class="ts-day-proj" title="${esc(project?.name || "")}"><span class="pay-dot ${markClass(e.projectId)}" style="--c:${projectColor(e.projectId)};"></span>${project ? esc(projectShortName(project)) : "—"}</td>
+    <td class="ts-task">${task ? esc(task.name) : "—"}</td>
+    <td class="num">${fmtHrs(Number(e.hours || 0))}</td>
+    <td class="appr-entry-note ${e.note ? "" : "appr-muted"}">${e.note ? esc(e.note) : "No note"}${declineNote(e)}</td>
+    ${showStatus ? `<td class="exp-state">${statusPill(e)}</td>` : ""}
+    <td class="exp-edit">${actions}</td>
   </tr>`;
 }
 
@@ -717,7 +720,6 @@ const inListKind = (e) => {
 const taskChoices = (e) => tasks
   .filter((t) => t.projectId === e.projectId && (!t.closed || t.id === e.taskId))
   .sort(byTaskName);
-const LOCK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
 function listEntryHtml(e, showStatus) {
   const field = listEdit && listEdit.id === e.id ? listEdit.field : null;
