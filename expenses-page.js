@@ -19,7 +19,7 @@ import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, expenseLabel, ICONS } from "./expenses.js";
 import { openReceiptsDialog } from "./receipts-pdf.js";
 import { openReceiptPreview } from "./receipt-preview.js";
-import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, getReceiptBlob, ReceiptError, ACCEPT } from "./receipts.js";
+import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, getReceiptBlob, ReceiptError, ACCEPT, receiptCount, receiptNames } from "./receipts.js";
 import { isInternal } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -247,10 +247,13 @@ function receiptCell(e) {
     // + (on hover) adds more files to the end of the same receipt PDF.
     const more = canAddReceipt(e)
       ? `<button type="button" class="exp-rcpt-more" data-action="add-more-receipt" data-id="${e.id}" title="Add more to this receipt" aria-label="Add more to this receipt">+</button>` : "";
-    const n = Number(e.receipt.files) || 1;
+    // Several files: a count on the icon, every file name on hover.
+    const n = receiptCount(e.receipt);
+    const names = receiptNames(e.receipt);
     const count = n > 1 ? `<span class="exp-rcpt-count" aria-hidden="true">${n}</span>` : "";
-    const title = n > 1 ? `${e.receipt.fileName || "Receipt"} (${n} receipts)` : (e.receipt.fileName || "Receipt");
-    return `<td class="exp-rcpt"><span class="exp-rcpt-has"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(title)}" aria-label="${n > 1 ? `Open receipt (${n} files)` : "Open receipt"}">${ICONS.receipt}${count}</button>${more}</span></td>`;
+    const unit = Number(e.receipt.files) ? "files" : "pages";
+    const title = names.length > 1 ? names.join("\n") : n > 1 ? `${names[0]} (${n} ${unit})` : names[0];
+    return `<td class="exp-rcpt"><span class="exp-rcpt-has"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(title)}" aria-label="${n > 1 ? `Open receipt (${n} ${unit})` : "Open receipt"}">${ICONS.receipt}${count}</button>${more}</span></td>`;
   }
   // Mileage: no receipt needed.
   if (e.kind === "project" && categoryInfo(e.category) && !categoryInfo(e.category).receipt) {
@@ -586,14 +589,17 @@ receiptInput.addEventListener("change", async () => {
   let saved = null;
   try {
     const oldPath = more ? exp.receipt.path : null;
-    const added = files.length;
+    const added = files.map((f) => f.name);
     if (more) {
       const blob = await getReceiptBlob(oldPath);
       files.unshift(new File([blob], exp.receipt.fileName || "Receipt.pdf", { type: "application/pdf" }));
     }
     const built = await buildReceipt(files);
     // How many files make up the receipt (older receipts count as one).
-    if (more) built.files = (exp.receipt.files || 1) + added;
+    if (more) {
+      built.files = receiptCount(exp.receipt) + added.length;
+      built.fileNames = [...receiptNames(exp.receipt), ...added];
+    }
     saved = await saveReceiptFile(exp, built, me);
     await Expenses.update(exp.id, { receipt: saved });
     if (oldPath && oldPath !== saved.path) deleteReceiptFile(oldPath);

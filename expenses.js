@@ -5,7 +5,7 @@ import { Expenses, Settings } from "./db.js";
 import { showToast, closeOnBackdropClick, esc, formatCurrency, todayISO, confirmDialog, projectShortName, projectColor, markClass } from "./util.js";
 import { notifyEntries } from "./notifications.js";
 import { isInternal } from "./rates.js";
-import { receiptsOn, buildReceipt, ReceiptError, ACCEPT, ALLOWED, saveReceiptFile, deleteReceiptFile, openReceipt } from "./receipts.js";
+import { receiptsOn, buildReceipt, ReceiptError, ACCEPT, ALLOWED, saveReceiptFile, deleteReceiptFile, openReceipt, receiptNames } from "./receipts.js";
 
 // An expense on an unpaid Pursuit: tracked only, never paid back.
 export const trackedOnly = (e, projects) => {
@@ -426,7 +426,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     receiptBox.hidden = !uploads;
     if (!uploads) return;
     $("expenseReceiptName").textContent = readingReceipt ? "Reading…"
-      : r ? `${r.fileName} · ${r.pages} page${r.pages === 1 ? "" : "s"}` : "";
+      : r ? `${receiptNames(r).join(", ")} · ${r.pages} page${r.pages === 1 ? "" : "s"}` : "";
     $("expenseReceiptOpen").hidden = !r || readingReceipt;
     $("expenseReceiptRemove").hidden = !r || readingReceipt;
     receiptPick.hidden = readingReceipt;

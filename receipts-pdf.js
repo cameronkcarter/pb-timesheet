@@ -502,7 +502,7 @@ function receiptCellHtml(e, got) {
   if (!e.receipt) return needsReceipt(e) ? '<span class="rcpt-dl-missing">Missing</span>' : '<span class="rcpt-dl-na">Not needed</span>';
   if (!got) return '<span class="rcpt-dl-na">Checking…</span>';
   if (!got.ok) return `<span class="rcpt-dl-bad" title="${esc(got.reason)}">Can't open</span>`;
-  const files = Number(e.receipt.files) || 1;
+  const files = Number(e.receipt.files) || 1;   // older receipts: shown by pages alone
   return `<span class="rcpt-dl-ok">${files > 1 ? `${files} files · ` : ""}${plural(got.pages, "page")}</span>`;
 }
 
