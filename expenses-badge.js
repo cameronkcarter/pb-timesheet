@@ -39,7 +39,7 @@ export function mountExpensesBadge(person) {
     projects = list;
     if (!listening && (person.isAdmin || list.some((p) => p.pmPersonId === person.id))) {
       listening = true;
-      Expenses.listen((l) => { expenses = l; draw(); });
+      Expenses.listenWaiting((l) => { expenses = l; draw(); });
     }
     draw();
   });

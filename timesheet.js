@@ -91,7 +91,8 @@ if (selectedPersonId) {
   Projects.listen((data) => { projects = data; applyAdminNavVisibility(people.find((p) => p.id === selectedPersonId), projects); renderAll(); });
   Tasks.listen((data) => { tasks = data; renderAll(); });
   Assignments.listen((data) => { assignments = data; renderLogForm(); });
-  TimeEntries.listen((data) => { timeEntries = data; renderAll(); });
+  // Only your own hours: this page shows nothing else (E1).
+  TimeEntries.listenFor(selectedPersonId, (data) => { timeEntries = data; renderAll(); });
 }
 
 function renderAll() {

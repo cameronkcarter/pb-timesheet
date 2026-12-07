@@ -33,5 +33,5 @@ export function mountApprovalsBadge(person) {
     link.setAttribute("aria-label", `Approvals, ${n} waiting`);
   };
   Projects.listen((list) => { projects = list; draw(); });
-  TimeEntries.listen((list) => { entries = list; draw(); });
+  TimeEntries.listenWaiting((list) => { entries = list; draw(); });
 }

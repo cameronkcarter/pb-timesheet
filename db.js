@@ -43,7 +43,46 @@ function startLoad() {
   };
 }
 
+// Pages that show a whole collection share one listener for it, so a nav
+// badge on that page reads from what the page already loaded (E1).
+const whole = {}; // collection name -> { subs: Set, rows }
+
 function listenCollection(name, callback, orderByField, constraints = []) {
+  if (!constraints.length) {
+    let w = whole[name];
+    if (!w) {
+      w = whole[name] = { subs: new Set(), rows: null };
+      w.stop = listenQuery(name, (rows) => { w.rows = rows; w.subs.forEach((f) => f(rows)); }, orderByField, []);
+    }
+    const loaded = startLoad();
+    const sub = (rows) => { callback(rows); loaded(); };
+    w.subs.add(sub);
+    if (w.rows) Promise.resolve().then(() => w.subs.has(sub) && sub(w.rows));
+    return () => {
+      w.subs.delete(sub);
+      loaded();
+      if (!w.subs.size && whole[name] === w) { delete whole[name]; w.stop(); }
+    };
+  }
+  return listenQuery(name, callback, orderByField, constraints);
+}
+
+// Only the records a page shows: `match` is the same test as `constraints`,
+// for staging (which keeps a local copy of everything) and for sharing a
+// whole-collection listener this page already has. Firestore gets no
+// orderBy here (with a filter it would need an index), so rows are sorted
+// in the browser.
+function listenWhere(name, callback, orderByField, constraints, match) {
+  const sortRows = (rows) => (orderByField
+    ? [...rows].sort((a, b) => (a[orderByField] < b[orderByField] ? -1 : a[orderByField] > b[orderByField] ? 1 : 0))
+    : rows);
+  if (IS_STAGING || whole[name]) {
+    return listenCollection(name, (rows) => callback(rows.filter(match)), orderByField);
+  }
+  return listenQuery(name, (rows) => callback(sortRows(rows)), null, constraints);
+}
+
+function listenQuery(name, callback, orderByField, constraints = []) {
   const loaded = startLoad();
   if (IS_STAGING) return listenTest(name, (rows) => { callback(rows); loaded(); }, orderByField);
   let unsub = null;
@@ -407,6 +446,12 @@ export const Assignments = {
 //   invoiced, invoicedDate, invoiceId, paid, paidDate }
 export const TimeEntries = {
   listen: (cb) => listenCollection("timeEntries", cb, "date"),
+  // One person's hours (the Timesheet page).
+  listenFor: (personId, cb) => listenWhere("timeEntries", cb, "date",
+    [where("personId", "==", personId)], (e) => e.personId === personId),
+  // Hours not yet approved (the Approvals badge in the nav).
+  listenWaiting: (cb) => listenWhere("timeEntries", cb, "date",
+    [where("approved", "==", false)], (e) => e.approved === false),
   // No pay rate on the entry: everyone reads entries (see People above).
   add: ({ rate: _rate, ...data }) => add("timeEntries", {
     note: null,
@@ -436,6 +481,9 @@ export const TimeEntries = {
 //   subPaid, subPaidDate (subconsultant invoices: we've paid the sub) }
 export const Expenses = {
   listen: (cb) => listenCollection("expenses", cb, "date"),
+  // Expenses not yet approved (the Expenses badge in the nav).
+  listenWaiting: (cb) => listenWhere("expenses", cb, "date",
+    [where("approved", "==", false)], (e) => e.approved === false),
   add: (data) => add("expenses", {
     personId: null, subId: null, category: null, quantity: null, rate: null,
     approved: false, approvedDate: null, declined: false, declineReason: null,
