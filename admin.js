@@ -184,6 +184,33 @@ function excelSheets() {
   };
 }
 
+// "Export This View": the hours the Overview counts for the project and
+// period picked, one row each (the backup below is everything).
+document.getElementById("exportView").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const entries = analytics.viewEntries().sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (!entries.length) return showToast("No hours in this view.");
+  btn.disabled = true;
+  try {
+    const XLSX = await loadXlsx();
+    const name = (list, id) => list.find((x) => x.id === id)?.name || "";
+    const rows = entries.map((x) => ({
+      Date: x.date, Project: name(projects, x.projectId), Task: name(tasks, x.taskId), Person: name(people, x.personId),
+      Hours: Number(x.hours || 0), Kind: analytics.kindLabel(x),
+      Status: x.invoiced ? "Invoiced" : x.approved ? "Approved" : "Waiting", Note: x.note || "",
+    }));
+    const book = XLSX.utils.book_new();
+    const sheet = XLSX.utils.json_to_sheet(rows);
+    sheet["!cols"] = [{ wch: 11 }, { wch: 30 }, { wch: 30 }, { wch: 20 }, { wch: 7 }, { wch: 10 }, { wch: 10 }, { wch: 60 }];
+    XLSX.utils.book_append_sheet(book, sheet, "Hours");
+    XLSX.writeFile(book, `Hours - ${analytics.viewLabel().replace(/[\\/:*?"<>|]/g, "")} - ${today()}.xlsx`);
+  } catch (err) {
+    showToast("Couldn't export. Check your connection and try again.");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 document.getElementById("downloadExcel").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   btn.disabled = true;

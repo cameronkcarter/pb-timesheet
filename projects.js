@@ -3,7 +3,7 @@ import {
   formatCurrency, formatDate, showToast,
   todayISO, toISODate, addDays, daysBetween, projectColor, fmtHrs, closeOnBackdropClick, budgetBarHtml, sortProjects, subtaskActionsHtml, esc, confirmDialog,
   projectShortName, hoursBarHtml, hoursScale,
-  compactHeader, avatarHtml, personHtml,
+  compactHeader, avatarHtml, personHtml, formState, closeUnlessChanged,
 } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createItemEditor, isSubtask, setItemCompleted, deleteItem } from "./subtasks.js";
@@ -11,7 +11,7 @@ import {
   billedAmount, assignedHours, assignmentRate, isInternal, taskBudgetUse,
 } from "./rates.js";
 import { createProjectEditor } from "./project-editor.js";
-import { createProjectPicker } from "./project-picker.js";
+import { createProjectPicker, isArchived } from "./project-picker.js";
 import { notify, notifyEntries } from "./notifications.js";
 import { createExpenseEditor, expenseStatus, expenseQtyText, countsToward } from "./expenses.js";
 import { createSetupPanel } from "./setup-panel.js";
@@ -33,6 +33,7 @@ const urlParams = new URLSearchParams(location.search);
 let selectedProjectId = urlParams.get("project");
 // Pursuits (internal projects) have their own tab.
 const clientProjects = () => projects.filter((p) => !isInternal(p));
+const activeClientProjects = () => clientProjects().filter((p) => !isArchived(p));
 let projectPicked = !!selectedProjectId;
 // Admins: Edit Project Info swaps the panels below the picker for the
 // project's setup; + New Project fills it in blank (?new=1). The page
@@ -74,6 +75,11 @@ function currentPerson() {
 function isAdmin() {
   const me = currentPerson();
   return !!(me && me.isAdmin);
+}
+
+// Admins edit every project; a PM edits everything on their own.
+function canEditProject(project) {
+  return !!project && (isAdmin() || (!!project.pmPersonId && project.pmPersonId === sessionPersonId));
 }
 
 function canManage(dueDateRecord) {
@@ -164,7 +170,7 @@ function myProjects() {
   const assignedProjectIds = new Set(
     assignments.filter((a) => a.personId === sessionPersonId).map((a) => a.projectId)
   );
-  return sortProjects(clientProjects().filter((p) =>
+  return sortProjects(activeClientProjects().filter((p) =>
     assignedProjectIds.has(p.id) || p.pmPersonId === sessionPersonId));
 }
 
@@ -177,11 +183,15 @@ function renderAll() {
 }
 
 // ---------- Project picker ----------
-// One card: search and your projects as chips (see project-picker.js), then
-// the open project (name, client, PM, a few numbers, Edit Project Info).
+// One card: search and your projects as chips (see project-picker.js) on a
+// tinted band, then the open project (name, client, PM, a few numbers,
+// Edit Project Info).
 const picker = createProjectPicker({
   root: document.getElementById("projectPicker"),
-  getData: () => ({ projects: clientProjects(), mine: myProjects(), selectedId: creating ? null : selectedProjectId }),
+  getData: () => ({
+    projects: activeClientProjects(), mine: myProjects(), selectedId: creating ? null : selectedProjectId,
+    archived: clientProjects().filter(isArchived),
+  }),
   onPick: (id) => pickProject(id),
   action: '<button type="button" id="openAddProject" class="small" hidden>+ New Project</button>',
 });
@@ -227,10 +237,11 @@ async function okToLeaveSetup() {
 // Tasks & Budgets and Timeline, or the project's setup in their place.
 function renderMode() {
   const me = currentPerson();
-  if (me && !me.isAdmin) { editing = false; creating = false; }
-  const admin = isAdmin();
-  const inSetup = admin && (editing || creating);
-  editInfoBtn.hidden = !admin || creating || !selectedProjectId || !clientProjects().length;
+  const canEdit = canEditProject(projects.find((p) => p.id === selectedProjectId));
+  if (me && !me.isAdmin) creating = false;
+  if (me && !canEdit && !creating) editing = false;
+  const inSetup = creating ? isAdmin() : canEdit && editing;
+  editInfoBtn.hidden = !canEdit || creating || !selectedProjectId || !clientProjects().length;
   editInfoBtn.textContent = editing ? "← Back to Tasks & Budgets" : "Edit Project Info";
   editInfoBtn.classList.toggle("secondary", !editing);
   editInfoBtn.classList.toggle("back-btn", editing);
@@ -294,7 +305,7 @@ function renderProjectCards() {
 
   const mine = myProjects();
   if (!projectPicked || !clients.some((p) => p.id === selectedProjectId)) {
-    selectedProjectId = (mine[0] || sortProjects(clients)[0]).id;
+    selectedProjectId = (mine[0] || sortProjects(activeClientProjects())[0] || sortProjects(clients)[0]).id;
   }
   picker.render();
 }
@@ -321,7 +332,7 @@ async function pickProject(id) {
 // for approval (billable); hours and open tasks (internal).
 function renderProjectStats(project) {
   const internal = isInternal(project);
-  const entries = timeEntries.filter((e) => e.projectId === project.id);
+  const entries = timeEntries.filter((e) => e.projectId === project.id && !e.declined);
   const hours = loggedHours(entries);
   const stat = (value, label) => `<div><b>${value}</b>${label}</div>`;
   if (internal) {
@@ -330,8 +341,13 @@ function renderProjectStats(project) {
     projectStats.innerHTML = `<div class="project-stat-row">${stat(`${fmtHrs(hours)} hrs`, "logged")}${stat(open, open === 1 ? "open task" : "open tasks")}${stat(peopleCount, peopleCount === 1 ? "person" : "people")}</div>`;
     return;
   }
-  const budget = tasks.filter((t) => t.projectId === project.id).reduce((s, t) => s + Number(t.budget || 0), 0);
-  const spent = billedAmount(entries, ctx());
+  // Same as the Budget table's Total row: tasks and expenses, without
+  // declined hours (W20).
+  const budget = tasks.filter((t) => t.projectId === project.id).reduce((s, t) => s + Number(t.budget || 0), 0)
+    + Number(project.expenseBudget || 0)
+    + (project.subconsultants || []).reduce((s, sub) => s + Number(sub.budget || 0), 0);
+  const spent = billedAmount(entries, ctx())
+    + expenses.filter((e) => e.projectId === project.id && countsToward(e)).reduce((s, e) => s + Number(e.amount || 0), 0);
   const pct = budget > 0 ? Math.round((spent / budget) * 100) : null;
   const waitingHrs = loggedHours(entries.filter((e) => !e.approved && !e.declined && !e.invoiced));
   projectStats.innerHTML = `<div class="project-stat-row">
@@ -401,7 +417,6 @@ function renderBudget() {
   const project = projects.find((p) => p.id === selectedProjectId);
   if (!project) return;
   const internal = isInternal(project);
-  const admin = isAdmin();
   const projectTasks = selectedProjectTasks();
   const thead = document.querySelector("#budgetTable thead");
   const cols = 6;
@@ -419,12 +434,13 @@ function renderBudget() {
   renderProjectStats(project);
   projectHeadName.textContent = project.name;
   projectHeadMeta.textContent = [
+    isArchived(project) ? "Archived" : "",
     project.client || (internal ? "Internal" : ""),
     project.client && internal ? "Internal" : "",
     pm ? `PM: ${pm.name}` : "",
   ].filter(Boolean).join(" · ");
   budgetHeading.textContent = internal ? "Tasks" : "Tasks & Budgets";
-  editProjectBtn.style.display = admin ? "" : "none";
+  editProjectBtn.style.display = canEditProject(project) ? "" : "none";
   barLegend.style.display = internal ? "none" : "";
 
   // Column widths (the Spent heading row would otherwise set them).
@@ -863,7 +879,7 @@ function monthStart(iso, add = 0) {
 
 function renderGantt() {
   const project = projects.find((p) => p.id === selectedProjectId);
-  editTimelineBtn.style.display = project && isAdmin() ? "" : "none";
+  editTimelineBtn.style.display = canEditProject(project) ? "" : "none";
   if (!project) {
     ganttChart.innerHTML = "";
     return;
@@ -877,7 +893,7 @@ function renderGantt() {
   if (scheduledTasks.length === 0 && projectDueDates.length === 0) {
     ganttChart.innerHTML = "";
     ganttEmpty.style.display = "block";
-    ganttEmpty.innerHTML = isAdmin()
+    ganttEmpty.innerHTML = canEditProject(project)
       ? `No task dates set for this project yet. <a href="#" data-edit-timeline="${project.id}">Set task dates</a>`
       : "No task dates set for this project yet.";
     return;
@@ -922,7 +938,7 @@ function renderGantt() {
   };
 
   const row = (label, track, cls = "") => `<div class="gantt-row ${cls}"><div class="gantt-label-col">${label}</div><div class="gantt-track">${track}</div></div>`;
-  const projectLabel = isAdmin()
+  const projectLabel = canEditProject(project)
     ? `<span class="gantt-project-clickable" data-edit-timeline="${project.id}" title="Edit task dates">Whole project</span>`
     : "Whole project";
   const projectDots = projectDueDates.filter((d) => !d.taskId).map(dotHtml).join("");
@@ -1045,7 +1061,9 @@ function openTimelineModal(projectId) {
   updateTimelineSave();
 
   timelineModal.style.display = "flex";
+  timelineOpened = formState(timelineModal);
 }
+let timelineOpened = "";
 
 // Length in days or weeks; an end before its start turns the row red.
 function updateTimelineRow(row) {
@@ -1070,11 +1088,14 @@ timelineModalRows.addEventListener("input", (e) => {
 
 function closeTimelineModal() {
   timelineModal.style.display = "none";
+  timelineOpened = "";
 }
+// Cancel, × or the backdrop: ask first if a date was changed.
+const tryCloseTimeline = () => closeUnlessChanged(timelineModal, timelineOpened, closeTimelineModal, "Your date changes");
 
-document.getElementById("modalCancelTimeline").addEventListener("click", closeTimelineModal);
-document.getElementById("modalCloseTimeline").addEventListener("click", closeTimelineModal);
-closeOnBackdropClick(timelineModal, closeTimelineModal);
+document.getElementById("modalCancelTimeline").addEventListener("click", tryCloseTimeline);
+document.getElementById("modalCloseTimeline").addEventListener("click", tryCloseTimeline);
+closeOnBackdropClick(timelineModal, tryCloseTimeline);
 
 document.getElementById("modalSaveTimeline").addEventListener("click", async () => {
   const rows = [...timelineModalRows.querySelectorAll("[data-task-id]")];

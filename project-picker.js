@@ -7,11 +7,17 @@
 //              sections instead of one "mine" row (Timesheet: Projects, Pursuits)
 //              more (optional): the list under the dropdown chip instead of
 //              every project (Pursuits: the closed ones)
+//              archived (optional): archived projects, found by search and
+//              listed under "Show archived" at the end of the dropdown
 //   onPick   — (projectId) => void
 //   action   — optional HTML for a button beside the search (e.g. + New Project)
 //   label    — heading over the chips (default "Your Projects")
 //   moreLabel, placeholder, noun — wording for other pages (Pursuits)
 import { esc, projectColor, markClass, projectShortName } from "./util.js";
+
+// A client project an admin archived (project.closed): kept with all its
+// hours, expenses and invoices, but out of the everyday lists.
+export const isArchived = (p) => !!(p && p.closed && !p.internal);
 
 const SEARCH_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 
@@ -36,13 +42,15 @@ export function createProjectPicker({
   const chips = root.querySelector(".project-chips");
   const others = root.querySelector(".other-projects");
   let othersOpen = false;
+  let archivedOpen = false;
 
   const dot = (p) => `<i aria-hidden="true" class="${markClass(p.id)}" style="--c:${projectColor(p.id)};"></i>`;
 
   function matches(query) {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return getData().projects
+    const { projects, archived = [] } = getData();
+    return [...projects, ...archived]
       .filter((p) => [p.name, p.client, p.shortName, p.projectNumber].some((v) => String(v || "").toLowerCase().includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, 12);
@@ -54,16 +62,16 @@ export function createProjectPicker({
     results.innerHTML = list.length
       ? list.map((p, i) => `<button type="button" class="picker-result ${i === 0 ? "first" : ""}" data-project-card="${p.id}">
           ${dot(p)}<span class="picker-result-name">${esc(p.name)}</span>
-          <span class="picker-result-meta">${esc([p.client, p.projectNumber].filter(Boolean).join(" · "))}</span></button>`).join("")
-      : '<div class="picker-none">No ${esc(noun)} match.</div>';
+          <span class="picker-result-meta">${esc([p.client, p.projectNumber, isArchived(p) ? "Archived" : ""].filter(Boolean).join(" · "))}</span></button>`).join("")
+      : `<div class="picker-none">No ${esc(noun)} match.</div>`;
   }
 
   function render() {
-    const { projects, mine, selectedId, groups, more } = getData();
+    const { projects, mine, selectedId, groups, more, archived = [] } = getData();
     const mineIds = new Set(mine.map((p) => p.id));
     const rest = projects.filter((p) => !mineIds.has(p.id)).sort((x, y) => x.name.localeCompare(y.name));
     const dropdown = more || projects;
-    const selected = projects.find((p) => p.id === selectedId);
+    const selected = [...projects, ...archived].find((p) => p.id === selectedId);
     const chip = (p) => `<button type="button" class="project-chip ${markClass(p.id)} ${p.id === selectedId ? "on" : ""}" data-project-card="${p.id}"
       style="--c:${projectColor(p.id)};" title="${esc(p.name)}"><i aria-hidden="true"></i>${esc(projectShortName(p))}</button>`;
     root.classList.toggle("grouped", !!groups);
@@ -74,12 +82,15 @@ export function createProjectPicker({
       return;
     }
     chips.innerHTML = [...mine, ...(selected && !mineIds.has(selected.id) ? [selected] : [])].map(chip).join("")
-      + ((more ? more.length : rest.length) ? `<button type="button" class="project-chip project-chip-more" data-action="all-projects" aria-expanded="${othersOpen}">
+      + ((more ? more.length : rest.length) || archived.length ? `<button type="button" class="project-chip project-chip-more" data-action="all-projects" aria-expanded="${othersOpen}">
           ${esc(moreLabel)} (${dropdown.length}) <span class="chev ${othersOpen ? "up" : ""}" aria-hidden="true">&#9662;</span></button>` : "");
     others.hidden = !othersOpen;
-    others.innerHTML = [...dropdown].sort((x, y) => x.name.localeCompare(y.name))
-      .map((p) => `<button type="button" class="other-project ${markClass(p.id)} ${p.id === selectedId ? "on" : ""}" data-project-card="${p.id}"
-        style="--c:${projectColor(p.id)};"><i aria-hidden="true"></i>${esc(p.name)}</button>`).join("");
+    const item = (p, cls = "") => `<button type="button" class="other-project ${cls} ${markClass(p.id)} ${p.id === selectedId ? "on" : ""}" data-project-card="${p.id}"
+        style="--c:${projectColor(p.id)};"><i aria-hidden="true"></i>${esc(p.name)}</button>`;
+    const byName = (x, y) => x.name.localeCompare(y.name);
+    others.innerHTML = [...dropdown].sort(byName).map((p) => item(p)).join("")
+      + (archived.length ? `<button type="button" class="link-btn other-archived-toggle" data-action="show-archived" aria-expanded="${archivedOpen}">${archivedOpen ? "Hide" : "Show"} archived (${archived.length})</button>`
+        + (archivedOpen ? [...archived].sort(byName).map((p) => item(p, "archived")).join("") : "") : "");
   }
 
   function pick(id) {
@@ -91,6 +102,11 @@ export function createProjectPicker({
   }
 
   root.addEventListener("click", (e) => {
+    if (e.target.closest('[data-action="show-archived"]')) {
+      archivedOpen = !archivedOpen;
+      render();
+      return;
+    }
     if (e.target.closest('[data-action="all-projects"]')) {
       othersOpen = !othersOpen;
       render();

@@ -29,7 +29,6 @@ service cloud.firestore {
     function isStaff() { return signedIn() && exists(staffPath()); }
     function isAdmin() { return isStaff() && get(staffPath()).data.isAdmin == true; }
     function myPersonId() { return get(staffPath()).data.personId; }
-    function myRate() { return get(/databases/$(database)/documents/people/$(myPersonId())).data.rate; }
     function isInternal(projectId) {
       return get(/databases/$(database)/documents/projects/$(projectId)).data.get("internal", false) == true;
     }
@@ -72,6 +71,19 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Pay rates (S2): admins, and each person their own. Kept apart from
+    // People, which every staff member reads.
+    match /payRates/{personId} {
+      allow read: if isAdmin() || (isStaff() && resource.data.personId == myPersonId());
+      allow write: if isAdmin() && request.resource.data.personId == personId;
+      allow delete: if isAdmin();
+    }
+
+    // The pay rate each invoiced or paid hour was locked at. Admins only.
+    match /payLocks/{personId} {
+      allow read, write: if isAdmin();
+    }
+
     // Staff can start an unpaid Pursuit (admins make one payable and set
     // its PM), and rename, recolor, close or reopen one.
     match /projects/{id} {
@@ -85,6 +97,13 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(["name", "shortName", "color", "internal", "payable", "closed", "pmPersonId", "createdByPersonId", "createdAt"]);
       allow update: if isStaff() && resource.data.get("internal", false) == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "shortName", "color", "closed"]);
+      // Its PM edits anything on it (Cam, Dec 7): info, PM, project rates,
+      // budgets, archive. Whether it's a Pursuit, and whether a Pursuit is
+      // paid, stay with admins (pay is admin-only).
+      allow update: if isPmOf(id)
+        && request.resource.data.get("internal", false) == resource.data.get("internal", false)
+        && request.resource.data.get("payable", false) == resource.data.get("payable", false);
+      allow delete: if isPmOf(id);
     }
 
     // Staff can add tasks to Pursuits, rename them and close/reopen them.
@@ -97,11 +116,17 @@ service cloud.firestore {
         && request.resource.data.get("budget", 0) == 0;
       allow update: if isStaff() && isInternal(resource.data.projectId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["closed", "name"]);
+      // The project's PM adds, edits and removes its tasks, budgets and dates
+      // (a task stays on its project; admins move tasks between projects).
+      allow create: if manages(request.resource.data.projectId);
+      allow update: if manages(resource.data.projectId)
+        && request.resource.data.projectId == resource.data.projectId;
+      allow delete: if manages(resource.data.projectId);
     }
 
     // Who's on a task and their hours: the project's manager (admins when it
     // has none). Admins can also move a task into Pursuits, and remove
-    // assignments when removing a task or project.
+    // assignments when removing a task or project; PMs too on their own.
     match /assignments/{id} {
       allow read: if isStaff();
       allow create: if manages(request.resource.data.projectId)
@@ -124,7 +149,20 @@ service cloud.firestore {
 
     // Subtasks and timeline events.
     match /dueDates/{id} {
-      allow read, write: if isStaff();
+      // Subtasks and timeline events. Made as yourself; changed or removed by
+      // who made it, who it's assigned to, the project's manager, or admins.
+      function canChange(data) {
+        return isAdmin()
+          || data.get("createdByPersonId", null) == myPersonId()
+          || myPersonId() in data.get("personIds", [])
+          || manages(data.projectId);
+      }
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && (isAdmin() || request.resource.data.get("createdByPersonId", null) == myPersonId());
+      allow update: if isStaff() && canChange(resource.data)
+        && request.resource.data.get("createdByPersonId", null) == resource.data.get("createdByPersonId", null);
+      allow delete: if isStaff() && canChange(resource.data);
     }
 
     // Message Board. Posts to everyone (toPersonId null) are read by all
@@ -166,7 +204,9 @@ service cloud.firestore {
       allow create: if isStaff()
         && request.resource.data.byPersonId == myPersonId()
         && request.resource.data.read == false
-        && (isAdmin() || isPmOf(request.resource.data.projectId));
+        && (isAdmin() || isPmOf(request.resource.data.projectId)
+          // anyone can tell a project's PM that hours need approval again
+          || request.resource.data.personId == get(/databases/$(database)/documents/projects/$(request.resource.data.projectId)).data.get("pmPersonId", null));
       allow update: if isStaff() && resource.data.personId == myPersonId()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read"]);
       allow delete: if isStaff()
@@ -281,18 +321,27 @@ service cloud.firestore {
       }
       // What staff may save: their own, not invoiced, and not approved
       // (except Pursuit hours, which auto-approve unless the Pursuit is payable).
+      // Hours between 0 and 24, on a task of the entry's project.
+      function okHours(data) {
+        return data.hours is number && data.hours > 0 && data.hours <= 24;
+      }
       function okToSave(data) {
-        return mineAndOpen(data)
+        return mineAndOpen(data) && okHours(data)
+          && taskIsOn(data.taskId, data.projectId)
           && (data.get("approved", false) == false
               || (isInternal(data.projectId) && !isPayablePursuit(data.projectId)));
       }
 
       allow read: if isStaff();
-      allow create: if isStaff() && okToSave(request.resource.data) && request.resource.data.rate == myRate();
+      // No pay rate on an entry; everyone reads entries (see payRates).
+      // (Until the new code ships, the old code still stamps your own rate.)
+      allow create: if isStaff() && okToSave(request.resource.data)
+        && (!("rate" in request.resource.data)
+            || request.resource.data.rate == get(/databases/$(database)/documents/people/$(myPersonId())).data.get("rate", null));
       allow update: if
         // Your own: can't change your pay rate or a "Don't bill" a PM set.
         (isStaff() && mineAndOpen(resource.data) && okToSave(request.resource.data)
-            && request.resource.data.rate == resource.data.rate
+            && request.resource.data.get("rate", null) == resource.data.get("rate", null)
             && request.resource.data.get("billable", true) == resource.data.get("billable", true))
         // The project's manager, until invoiced: approve/decline, fix hours and
         // notes, move to another task on the same project, "Don't bill".
@@ -300,7 +349,8 @@ service cloud.firestore {
             && resource.data.get("invoiced", false) == false
             && onlyChanged([
               "hours", "note", "taskId", "approved", "approvedDate", "declined", "declineReason", "billable"])
-            && taskIsOn(request.resource.data.taskId, resource.data.projectId))
+            && taskIsOn(request.resource.data.taskId, resource.data.projectId)
+            && okHours(request.resource.data))
         // Admins: invoicing (and voiding) and paying, which lock in the rates,
         // and moving a task's hours into Pursuits.
         || (isAdmin() && onlyChanged([

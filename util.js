@@ -1,3 +1,6 @@
+// Sheets: Escape, focus kept inside, focus returned (see sheet-focus.js).
+import "./sheet-focus.js";
+
 // Escape text for safe use inside HTML (names, notes, etc.).
 export function esc(str) {
   return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -103,19 +106,6 @@ export function daysBetween(startStr, endStr) {
   return Math.round((end - start) / 86400000);
 }
 
-// Human-readable countdown/overdue label for a due date.
-export function dueLabel(dateStr) {
-  if (!dateStr) return "";
-  const today = new Date(todayISO() + "T00:00:00");
-  const due = new Date(dateStr + "T00:00:00");
-  const days = Math.round((due - today) / 86400000);
-  if (days === 0) return "Due today";
-  if (days === 1) return "Due tomorrow";
-  if (days > 1) return `Due in ${days} days`;
-  if (days === -1) return "1 day overdue";
-  return `${-days} days overdue`;
-}
-
 export function firstOfMonth(date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
@@ -167,11 +157,24 @@ function startToastTimer(el, ms) {
   toastEndsAt = Date.now() + ms;
   toastTimer = setTimeout(() => el.classList.remove("show"), ms);
 }
+// Raw database errors ("Error: Missing or insufficient permissions") read
+// as plain words (M5). The original goes to the console.
+function plainError(message) {
+  const raw = String(message).replace(/^Error:\s*/, "");
+  console.warn(raw);
+  if (/permission|insufficient|unauthori[sz]ed|PERMISSION_DENIED/i.test(raw)) return "Couldn't save. You may not have access to this.";
+  if (/offline|network|unavailable|failed to fetch|deadline|timeout/i.test(raw)) return "Couldn't save. Check your connection and try again.";
+  return "Something went wrong. Try again.";
+}
 export function showToast(message, { action, onAction, sticky = false } = {}) {
   const el = document.getElementById("toast");
   if (!el) return;
   clearTimeout(toastTimer);
-  const stays = sticky || isErrorText(message);
+  const stays = sticky || isErrorText(message) || /^Something went wrong/.test(message);
+  if (/^Error:/.test(message)) message = plainError(message);
+  // Errors are announced right away; other notices politely.
+  el.setAttribute("role", stays ? "alert" : "status");
+  el.setAttribute("aria-live", stays ? "assertive" : "polite");
   el.textContent = "";
   const text = document.createElement("span");
   text.className = "toast-text";
@@ -278,6 +281,25 @@ export function dateRange(entries) {
 // Close a modal when its dark backdrop is clicked — but only if the click
 // both started and ended on the backdrop. Otherwise dragging to select text
 // in a field and releasing outside the dialog would close it.
+// What a form holds right now (fields, ticks, picked buttons and how many
+// rows), to tell whether anything changed since it opened (W18).
+export function formState(root) {
+  const fields = [...root.querySelectorAll("input, select, textarea")]
+    .map((el) => (el.type === "checkbox" || el.type === "radio" ? el.checked : el.value));
+  const picked = [...root.querySelectorAll('[aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], .on, .selected')]
+    .map((el) => el.dataset.value || el.dataset.color || el.textContent.trim());
+  return JSON.stringify([fields, picked]);
+}
+
+// Close a sheet, asking first when something in it changed since `opened`
+// (a formState from when it opened). Resolves true when it closed.
+export async function closeUnlessChanged(root, opened, close, what = "Your changes") {
+  if (opened && formState(root) !== opened
+    && !(await confirmDialog(`${what} will be lost.`, { title: "Discard changes?", confirmText: "Discard", danger: true }))) return false;
+  close();
+  return true;
+}
+
 export function closeOnBackdropClick(overlay, close) {
   let downOnBackdrop = false;
   overlay.addEventListener("mousedown", (e) => { downOnBackdrop = e.target === overlay; });
@@ -313,38 +335,6 @@ export function budgetBarHtml(spent, committed, budget, large = false, invoiced 
   </div>`;
 }
 
-// One assignment / subtask (a dated to-do for a person, e.g. "Draft memo —
-// due Oct 20"), shown under the task it belongs to. Open items get a
-// "Mark complete" button; completed ones show a check and "Reopen".
-export function dueItemHtml(d, { canComplete = false, canEdit = false, canDelete = false, who = "" } = {}) {
-  const today = todayISO();
-  const overdue = !d.completed && d.dueDate < today;
-  const soon = !d.completed && !overdue && daysBetween(today, d.dueDate) <= 3;
-  const short = (iso) => {
-    const dt = new Date(iso + "T00:00:00");
-    return dt.toLocaleDateString("en-US", { month: "short", day: "numeric",
-      ...(dt.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
-  };
-  const days = daysBetween(today, d.dueDate);
-  const rel = days === 0 ? "today" : days === 1 ? "tomorrow" : days > 1 ? `in ${days} days`
-    : days === -1 ? "1 day overdue" : `${-days} days overdue`;
-  const when = d.completed
-    ? `Done${d.completedDate ? " " + short(String(d.completedDate).slice(0, 10)) : ""}`
-    : `${short(d.dueDate)} &middot; ${rel}`;
-  const action = !canComplete ? ""
-    : d.completed
-      ? `<button type="button" class="small secondary due-btn" data-action="reopen-duedate" data-id="${d.id}">Reopen</button>`
-      : `<button type="button" class="small due-btn due-complete" data-action="complete-duedate" data-id="${d.id}">Mark complete</button>`;
-  return `<div class="due-item ${d.completed ? "done" : ""} ${overdue ? "overdue" : ""} ${soon ? "soon" : ""}">
-    <span class="due-mark" aria-hidden="true">${d.completed ? "&#10003;" : ""}</span>
-    <span class="due-title" title="${esc(d.title)}">${esc(d.title)}${who ? ` <span class="due-who">${esc(who)}</span>` : ""}</span>
-    <span class="due-when">${when}</span>
-    ${canEdit && !d.completed ? `<button type="button" class="link-btn due-edit" data-action="edit-duedate" data-id="${d.id}">Edit</button>` : ""}
-    ${action}
-    ${canDelete ? `<button type="button" class="icon-btn due-delete" data-action="delete-duedate" data-id="${d.id}" title="Delete" aria-label="Delete">&times;</button>` : ""}
-  </div>`;
-}
-
 // Branded stand-ins for the browser's alert() and confirm(): a small card
 // centered over the page. Paragraphs in the message are split on blank
 // lines. Both resolve once answered — confirmDialog to true (OK) or false
@@ -371,9 +361,21 @@ export function showDialog({ title = "", message = "", confirmText = "OK", cance
       if (lastFocus && lastFocus.focus) lastFocus.focus();
       resolve(answer);
     };
+    // Enter presses whichever button has focus (so Enter on Cancel cancels);
+    // Tab stays inside the dialog.
     const onKey = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); }
-      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done(true); }
+      if (e.key === "Enter") {
+        e.preventDefault(); e.stopPropagation();
+        const btn = document.activeElement?.closest?.("[data-answer]");
+        if (btn && overlay.contains(btn)) done(btn.dataset.answer === "yes");
+      }
+      if (e.key === "Tab") {
+        const btns = [...overlay.querySelectorAll("button")];
+        const i = btns.indexOf(document.activeElement);
+        e.preventDefault();
+        btns[(i + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
+      }
     };
     overlay.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-answer]");
@@ -382,7 +384,8 @@ export function showDialog({ title = "", message = "", confirmText = "OK", cance
     });
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(overlay);
-    overlay.querySelector('[data-answer="yes"]').focus();
+    // A destructive choice starts on Cancel, so Enter alone can't do it.
+    (danger && overlay.querySelector('[data-answer="no"]') || overlay.querySelector('[data-answer="yes"]')).focus();
   });
 }
 
@@ -449,4 +452,78 @@ export function avatarHtml(id, name, people, cls = "") {
 // The circle, then the name.
 export function personHtml(id, name, people, cls = "") {
   return `<span class="pb-person${cls ? ` ${cls}` : ""}">${avatarHtml(id, name, people)}<span class="pb-person-name">${esc(name)}</span></span>`;
+}
+
+// ---------- Saving and errors ----------
+// Runs a save with its button showing "Saving…" (and disabled, so a second
+// click can't save twice). Writes made offline are kept in this browser and
+// sent once it's back online, but Firestore doesn't confirm them until then,
+// so after a few seconds without an answer the save counts as queued.
+// Resolves to { result } or { queued: true }; a save that fails throws.
+export async function saveWith(btn, work, { savingText = "Saving…", waitMs = 8000 } = {}) {
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = savingText; }
+  try {
+    const wait = typeof navigator !== "undefined" && navigator.onLine === false ? 300 : waitMs;
+    let timer;
+    const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(QUEUED), wait); });
+    const out = await Promise.race([Promise.resolve().then(work).then((result) => ({ result })), timeout]);
+    clearTimeout(timer);
+    return out;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+const QUEUED = { queued: true };
+export const QUEUED_MESSAGE = "Saved. It'll sync when you're back online.";
+
+// Marks fields that need fixing, all at once, each with its message right
+// under it (or, with `into`, listed in that element, for fields side by side
+// on one line). errors: [[input, message], ...]. Typing in a field clears its
+// mark. Returns true when there were errors (focusing the first).
+export function showFieldErrors(errors, { into = null } = {}) {
+  errors.forEach(([el, message]) => {
+    if (!el) return;
+    clearFieldError(el);
+    el.setAttribute("aria-invalid", "true");
+    const msg = document.createElement("div");
+    msg.className = "field-error";
+    msg.id = `${el.id || "f" + Math.random().toString(36).slice(2, 8)}-error`;
+    msg.textContent = message;
+    el.setAttribute("aria-describedby", msg.id);
+    if (into) into.append(msg);
+    else (el.closest(".money-input, .field-wrap") || el).after(msg);
+    const clear = () => { clearFieldError(el); el.removeEventListener("input", clear); el.removeEventListener("change", clear); };
+    el.addEventListener("input", clear);
+    el.addEventListener("change", clear);
+  });
+  errors.find(([el]) => el)?.[0].focus();
+  return errors.length > 0;
+}
+
+export function clearFieldError(el) {
+  if (!el) return;
+  el.removeAttribute("aria-invalid");
+  const id = el.getAttribute("aria-describedby");
+  if (id && id.endsWith("-error")) {
+    document.getElementById(id)?.remove();
+    el.removeAttribute("aria-describedby");
+  }
+}
+
+export function clearFieldErrors(root) {
+  root?.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
+}
+
+// A bar across the top when data can't be loaded, so a failed load doesn't
+// look like an empty page. Retry reloads the page.
+export function showLoadError() {
+  if (typeof document === "undefined" || document.getElementById("loadError")) return;
+  const bar = document.createElement("div");
+  bar.id = "loadError";
+  bar.className = "load-error";
+  bar.setAttribute("role", "alert");
+  bar.innerHTML = `<span>Can't load the latest data.</span> <button type="button" class="link-btn">Retry</button>`;
+  bar.querySelector("button").addEventListener("click", () => window.location.reload());
+  document.body.insertBefore(bar, document.body.firstChild);
 }

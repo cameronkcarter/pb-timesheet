@@ -3,7 +3,7 @@
 // on the Projects page and the Dashboard. The editor's markup is created here
 // so both pages get the same pop-up.
 import { DueDates, Assignments } from "./db.js";
-import { showToast, closeOnBackdropClick, esc, confirmDialog, avatarHtml } from "./util.js";
+import { showToast, closeOnBackdropClick, esc, confirmDialog, avatarHtml, formState, closeUnlessChanged, showFieldErrors, clearFieldErrors } from "./util.js";
 
 // A subtask has people; an event (shown on the timeline) doesn't.
 export function isSubtask(d) {
@@ -128,9 +128,13 @@ export function createItemEditor({ getData, sessionPersonId, projectChoices, can
     </label>`).join("");
   }
 
+  let opened = "";
   function close() {
     modal.style.display = "none";
+    opened = "";
   }
+  // Cancel, × or the backdrop: ask first if something was changed.
+  const tryClose = () => closeUnlessChanged(modal, opened, close);
 
   // open(record) to edit; open(null, { mode, projectId, taskId, personId }) to add.
   function open(record, preset = {}) {
@@ -156,15 +160,17 @@ export function createItemEditor({ getData, sessionPersonId, projectChoices, can
     fillPeople(record ? record.personIds : (preset.personId ? [preset.personId] : (mode === "subtask" ? [sessionPersonId] : [])));
     deleteBtn.style.display = record && canManage(record) ? "inline-block" : "none";
 
+    clearFieldErrors(modal);
     modal.style.display = "flex";
+    opened = formState(modal);
     titleInput.focus();
   }
 
   projectSelect.addEventListener("change", () => fillTasks(projectSelect.value, ""));
   titleInput.addEventListener("keydown", (e) => { if (e.key === "Enter") saveBtn.click(); });
-  $("itemCancel").addEventListener("click", close);
-  $("itemClose").addEventListener("click", close);
-  closeOnBackdropClick(modal, close);
+  $("itemCancel").addEventListener("click", tryClose);
+  $("itemClose").addEventListener("click", tryClose);
+  closeOnBackdropClick(modal, tryClose);
 
   deleteBtn.addEventListener("click", async () => {
     if (await deleteItem(editing)) close();
@@ -178,11 +184,22 @@ export function createItemEditor({ getData, sessionPersonId, projectChoices, can
     const personIds = mode === "subtask"
       ? [...peoplePills.querySelectorAll(".itemPerson:checked")].map((cb) => cb.value)
       : [];
-    if (!title) { titleInput.focus(); return showToast("Give it a name."); }
-    if (!projectId) return showToast("Select a project.");
-    if (mode === "subtask" && !taskId) return showToast("Choose a task.");
-    if (!dueDate) return showToast(mode === "event" ? "Pick a date." : "Pick a due date.");
-    if (mode === "subtask" && personIds.length === 0) return showToast("Assign it to at least one person.");
+    // Every problem at once, next to its field (W15).
+    clearFieldErrors(modal);
+    const errors = [];
+    if (!title) errors.push([titleInput, "Give it a name."]);
+    if (!projectId) errors.push([projectSelect, "Choose a project."]);
+    if (mode === "subtask" && !taskId) errors.push([taskSelect, "Choose a task."]);
+    if (!dueDate) errors.push([dateInput, mode === "event" ? "Pick a date." : "Pick a due date."]);
+    if (mode === "subtask" && personIds.length === 0) errors.push([peoplePills, "Assign it to at least one person."]);
+    if (errors.length) {
+      showFieldErrors(errors);
+      errors[0][0].focus?.();
+      return;
+    }
+    const label = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving…";
     try {
       if (editing) {
         await DueDates.update(editing.id, { projectId, taskId, title, dueDate, personIds });
@@ -194,7 +211,10 @@ export function createItemEditor({ getData, sessionPersonId, projectChoices, can
       close();
       await addToTask(projectId, taskId, personIds);
     } catch (err) {
-      showToast("Error: " + err.message);
+      showToast("Couldn't save. Check your connection and try again.");
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = label;
     }
   });
 

@@ -17,11 +17,11 @@ import { People, Projects, Tasks, Assignments, TimeEntries, DueDates, Invoices, 
 import {
   esc, fmtHrs, showToast, projectColor, projectShortName, formatCurrency, avatarHtml, personHtml,
   closeOnBackdropClick, confirmDialog, alertDialog, PROJECT_COLOR_CHOICES,
-  compactHeader,
+  compactHeader, formState, closeUnlessChanged,
 } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
-import { isInternal, payRateOf, personPayRate } from "./rates.js";
-import { removeProject } from "./project-editor.js";
+import { isInternal, payRateOf, personPayRate, lockedPayRate } from "./rates.js";
+import { removeProject, hasHistory } from "./project-editor.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseLabel, expenseStatus } from "./expenses.js";
 
@@ -74,8 +74,10 @@ const sumAmt = (list) => list.reduce((s, e) => s + Number(e.amount || 0), 0);
 const pursuitExpenses = (p) => expenses.filter((e) => e.projectId === p.id && !e.declined);
 const money = (n) => "$" + Math.round(n || 0).toLocaleString("en-US");
 // What hours cost at pay rate: locked once paid, else the current rate.
-const costOf = (list) => list.reduce((s, e) => s + Number(e.hours || 0)
-  * (e.paid && e.rate != null ? Number(e.rate) : personPayRate(people.find((x) => x.id === e.personId))), 0);
+const costOf = (list) => list.reduce((s, e) => {
+  const person = people.find((x) => x.id === e.personId);
+  return s + Number(e.hours || 0) * ((e.paid ? lockedPayRate(e, person) : null) ?? personPayRate(person, e.date));
+}, 0);
 // Budget used, as a bar with "$880 left"; over budget turns red.
 const leftText = (cost, budget) => (cost > budget ? `${money(cost - budget)} over` : `${money(budget - cost)} left`);
 function budgetBarHtml(cost, budget) {
@@ -216,7 +218,7 @@ $("pursuitHero").addEventListener("click", async (e) => {
       const total = toPay.reduce((s, x) => s + Number(x.hours || 0) * payRateOf(x, ctx), 0);
       if (!(await confirmDialog(`${fmtHrs(sumHrs(toPay))} hrs, ${formatCurrency(total)} at each person's current pay rate (locked in once paid)${expToPay.some((x) => x.personId) ? `, plus ${formatCurrency(sumAmt(expToPay.filter((x) => x.personId)))} in expenses paid back` : ""}.`,
         { title: "Mark these paid?", confirmText: "Mark Paid" }))) return;
-      if (toPay.length) await TimeEntries.markPaid(toPay.map((x) => x.id), Object.fromEntries(toPay.map((x) => [x.id, payRateOf(x, ctx)])));
+      if (toPay.length) await TimeEntries.markPaid(toPay.map((x) => x.id), Object.fromEntries(toPay.map((x) => [x.id, { personId: x.personId, rate: payRateOf(x, ctx) }])));
       if (expToPay.length) await Expenses.markPaid(expToPay.map((x) => x.id));
       showToast("Marked paid.");
     }
@@ -369,9 +371,13 @@ function openTasksModal(addRow = false) {
   const list = tasks.filter((t) => t.projectId === p.id).sort((a, b) => (!!a.closed - !!b.closed) || byName(a, b));
   rowsEl.innerHTML = list.map(editRow).join("") + (addRow || !list.length ? editRow() : "");
   tasksModal.style.display = "flex";
+  tasksOpened = formState(tasksModal);
   (addRow ? rowsEl.lastElementChild : rowsEl.firstElementChild)?.querySelector("input")?.focus();
 }
-const closeTasksModal = () => { tasksModal.style.display = "none"; };
+let tasksOpened = "";
+const closeTasksModal = () => { tasksModal.style.display = "none"; tasksOpened = ""; };
+// Cancel, × or the backdrop: ask first if something was changed.
+const tryCloseTasks = () => closeUnlessChanged(tasksModal, tasksOpened, closeTasksModal, "Your changes to the tasks");
 
 $("editTasksBtn").addEventListener("click", () => openTasksModal(false));
 $("quickAddBtn").addEventListener("click", () => openTasksModal(true));
@@ -386,9 +392,9 @@ rowsEl.addEventListener("click", (e) => {
 rowsEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches(".edit-task-name")) $("tasksModalAdd").click();
 });
-$("tasksModalCancel").addEventListener("click", closeTasksModal);
-$("tasksModalClose").addEventListener("click", closeTasksModal);
-closeOnBackdropClick(tasksModal, closeTasksModal);
+$("tasksModalCancel").addEventListener("click", tryCloseTasks);
+$("tasksModalClose").addEventListener("click", tryCloseTasks);
+closeOnBackdropClick(tasksModal, tryCloseTasks);
 
 $("tasksModalSave").addEventListener("click", async () => {
   const p = current();
@@ -489,11 +495,15 @@ function openPursuitModal(p, { payable: pay = null } = {}) {
   pickedColor = p ? projectColor(p.id) : firstFreeColor(null);
   renderSwatches();
   $("pursuitSave").textContent = p ? "Save" : "Create Pursuit";
-  $("pursuitRemove").hidden = !p || !isAdmin();
+  // Delete only a Pursuit with nothing logged on it; others are closed.
+  $("pursuitRemove").hidden = !p || !isAdmin() || hasHistory(p.id, { timeEntries, expenses, invoices });
   modal.style.display = "flex";
+  pursuitOpened = formState(modal);
   (pay ? $("pursuitPm") : $("pursuitName")).focus();
 }
-const closeModal = () => { modal.style.display = "none"; };
+let pursuitOpened = "";
+const closeModal = () => { modal.style.display = "none"; pursuitOpened = ""; };
+const tryCloseModal = () => closeUnlessChanged(modal, pursuitOpened, closeModal, "Your changes to this Pursuit");
 
 $("pursuitPay").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-value]");
@@ -507,9 +517,9 @@ $("pursuitColor").addEventListener("click", (e) => {
   pickedColor = b.dataset.color;
   renderSwatches();
 });
-$("pursuitCancel").addEventListener("click", closeModal);
-$("pursuitModalClose").addEventListener("click", closeModal);
-closeOnBackdropClick(modal, closeModal);
+$("pursuitCancel").addEventListener("click", tryCloseModal);
+$("pursuitModalClose").addEventListener("click", tryCloseModal);
+closeOnBackdropClick(modal, tryCloseModal);
 $("newPursuitBtn").addEventListener("click", () => openPursuitModal(null));
 
 $("pursuitSave").addEventListener("click", async () => {

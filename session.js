@@ -46,9 +46,8 @@ function renderStagingBanner() {
   if (!IS_STAGING || document.getElementById("stagingBanner")) return;
   const banner = document.createElement("div");
   banner.id = "stagingBanner";
+  banner.className = "staging-banner";
   banner.textContent = "STAGING — previewing changes. Nothing you do here is saved.";
-  banner.style.cssText =
-    "background:#2a7f8f;color:#fff;text-align:center;padding:8px;font-size:13px;font-weight:600;letter-spacing:0.2px;";
   document.body.insertBefore(banner, document.body.firstChild);
 }
 
@@ -129,5 +128,20 @@ export function renderNavUserName(person) {
   el.textContent = person.name;
   // Loaded here (not imported above) since notifications.js uses this file.
   import("./notifications.js").then((m) => m.mountBell(person)).catch((err) => console.warn(err));
+  import("./approvals-badge.js").then((m) => m.mountApprovalsBadge(person)).catch((err) => console.warn(err));
   import("./expenses-badge.js").then((m) => m.mountExpensesBadge(person)).catch((err) => console.warn(err));
+  if (person.isAdmin) movePayRatesOnce();
+}
+
+// The first time an admin opens the app after pay rates became admin-only,
+// move them off People and time entries (see movePayRates in db.js).
+function movePayRatesOnce() {
+  const PAY_MOVED = IS_STAGING ? "pb_staging_pay_moved" : "pb_pay_rates_moved_v1";
+  const store = IS_STAGING ? sessionStorage : localStorage;
+  if (store.getItem(PAY_MOVED)) return;
+  store.setItem(PAY_MOVED, "running");
+  import("./db.js")
+    .then((m) => m.movePayRates())
+    .then(() => store.setItem(PAY_MOVED, "done"))
+    .catch((err) => { store.removeItem(PAY_MOVED); console.warn("Couldn't move pay rates.", err); });
 }

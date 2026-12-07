@@ -1,5 +1,5 @@
 import { People, Projects, Tasks, TimeEntries, Invoices, Expenses, Settings } from "./db.js";
-import { requireSession, wireLogout, enforceAdmin, renderNavUserName } from "./session.js";
+import { requireSession, wireLogout, enforceAdmin, renderNavUserName, IS_STAGING } from "./session.js";
 import {
   formatCurrency, showToast, fmtHrs, confirmDialog,
   lastDayOfMonth, formatShortMDY, toISODate, sortProjects, esc, projectColor, projectShortName, personHtml,
@@ -617,7 +617,7 @@ function totalCells(items) {
 // rows: [{ cls, key, open, cells: [8 <td>s], detail }]
 function gridTable(rows, total = "") {
   return `<div class="pay-scroll"><table class="pay-table inv-table inv-grid">${GRID}${GRID_HEAD}
-    <tbody>${rows.map((r) => `<tr class="${r.cls}" ${r.key ? `data-row="${esc(r.key)}"` : ""}>${r.cells.join("")}</tr>
+    <tbody>${rows.map((r) => `<tr class="${r.cls}" ${r.key ? `data-row="${esc(r.key)}" tabindex="0" aria-expanded="${openRow === r.key}"` : ""}>${r.cells.join("")}</tr>
       ${r.detail ? `<tr class="inv-detail"><td colspan="8">${r.detail}</td></tr>` : ""}`).join("")}
     ${total ? `<tr class="inv-total-row">${total}</tr>` : ""}</tbody>
   </table></div>`;
@@ -778,6 +778,15 @@ invoiceBody.addEventListener("change", (e) => {
 invoiceBody.addEventListener("keydown", (e) => {
   if (e.target.type === "date") lastDateKey = Date.now();
   if (e.key === "Enter" && e.target.dataset.field) e.target.blur();
+  // Rows open from the keyboard too (W26).
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches("tr.inv-row[data-row]")) {
+    e.preventDefault();
+    const key = e.target.dataset.row;
+    openRow = openRow === key ? null : key;
+    openNotes = null;
+    render();
+    [...invoiceBody.querySelectorAll("tr[data-row]")].find((t) => t.dataset.row === key)?.focus();
+  }
 });
 
 invoiceBody.addEventListener("click", async (e) => {
@@ -1032,10 +1041,10 @@ async function buildPdf(data) {
   doc.setTextColor(...PURPLE);
   doc.text("INVOICE", marginX, 24);
 
-  if (data.isPreview) {
+  if (data.isPreview || IS_STAGING) {
     doc.setFontSize(10);
     doc.setTextColor(200, 40, 40);
-    doc.text("PREVIEW - not yet invoiced", marginX, 31);
+    doc.text(IS_STAGING ? "STAGING TEST - not a real invoice" : "PREVIEW - not yet invoiced", marginX, 31);
   }
 
   try {
@@ -1246,7 +1255,7 @@ async function buildPdf(data) {
   }
 
   const periodKey = `${data.invoiceDate.getFullYear()}.${String(data.invoiceDate.getMonth() + 1).padStart(2, "0")}`;
-  return { doc, filename: `${data.isPreview ? "PREVIEW_" : ""}Place Builders Invoice_${data.project.name}_${periodKey}.pdf` };
+  return { doc, filename: `${IS_STAGING ? "STAGING_" : data.isPreview ? "PREVIEW_" : ""}Place Builders Invoice_${data.project.name}_${periodKey}.pdf` };
 }
 
 // Shows an invoice PDF in a popup on the page (Preview PDF, View PDF), with
@@ -1279,11 +1288,14 @@ function showPdfPreview(doc, filename, { title, note }) {
 }
 
 // Preview PDF: the invoice in a popup, marked PREVIEW; nothing is saved.
-// Generate Invoice: saves it (under Sent Invoices), locks its hours and
+// Generate Invoice: saves it (under Awaiting Payment), locks its hours and
 // expenses, and downloads the PDF.
+let generating = false; // one invoice at a time, so a double click can't make two
+
 async function generate(row, isPreview) {
   const { project, entries, exps } = row;
   if (!project || (entries.length === 0 && exps.length === 0)) return;
+  if (!isPreview && generating) return;
   const periodLabel = periodLabelFor(row.from, row.to);
   const invoiceNumber = row.number.trim() || nextInvoiceNumber();
   if (!isPreview && invoices.some((i) => i.invoiceNumber === invoiceNumber) &&
@@ -1301,6 +1313,7 @@ async function generate(row, isPreview) {
 
   const buttons = [...invoiceBody.querySelectorAll(".inv-actions button")];
   buttons.forEach((x) => { x.disabled = true; });
+  if (!isPreview) generating = true;
   try {
     const computed = computeInvoiceData(project, entries, exps);
     const invoiceDate = new Date();
@@ -1311,6 +1324,7 @@ async function generate(row, isPreview) {
   } catch (err) {
     showToast("Error: " + err.message);
   } finally {
+    if (!isPreview) generating = false;
     buttons.forEach((x) => { x.disabled = false; });
   }
 }
@@ -1320,7 +1334,11 @@ async function generate(row, isPreview) {
 async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLabel, computed }) {
   const { project, entries, exps } = row;
   try {
-    const ref = await Invoices.add({
+    const closing = [...entries, ...row.unbilled];
+    // Lock in today's rates: what was billed, and what each person is paid.
+    const billRates = Object.fromEntries(closing.map((e) => [e.id, entryRate(e)]));
+    const payRates = Object.fromEntries(closing.map((e) => [e.id, { personId: e.personId, rate: payRateOf(e, { projects, people }) }]));
+    const ref = await Invoices.create({
       projectId: project.id,
       projectName: project.name,
       invoiceNumber,
@@ -1342,13 +1360,7 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
       expenseTotal: computed.expenseTotal,
       total: Math.round((computed.laborTotal + computed.expenseTotal) * 100) / 100,
       sheetSynced: false,
-    });
-    const closing = [...entries, ...row.unbilled];
-    // Lock in today's rates: what was billed, and what each person is paid.
-    const billRates = Object.fromEntries(closing.map((e) => [e.id, entryRate(e)]));
-    const payRates = Object.fromEntries(closing.map((e) => [e.id, payRateOf(e, { projects, people })]));
-    if (closing.length) await TimeEntries.markInvoiced(closing.map((e) => e.id), ref.id, billRates, payRates);
-    if (exps.length) await Expenses.markInvoiced(exps.map((e) => e.id), ref.id);
+    }, { entryIds: closing.map((e) => e.id), billRates, payRates, expenseIds: exps.map((e) => e.id) });
     notifyEntries([...closing, ...exps.map((e) => ({ ...e, isExpense: true }))], { by: sessionPersonId, data: { people, projects }, verb: "invoiced" });
     delete drafts[project.id];
     openRow = `inv:${ref.id}`;
@@ -1363,7 +1375,7 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
 }
 
 // A past invoice's PDF, rebuilt from what was saved when it was made.
-// The invoice's receipts as one PDF, two per page, shown in a preview.
+// The invoice's receipts as one PDF, shown in a preview.
 async function receiptsPdf(row, btn) {
   const label = btn.textContent;
   btn.disabled = true;
@@ -1457,7 +1469,7 @@ async function markPaid(inv) {
     const linkedEntries = timeEntries.filter((entry) => entry.invoiceId === inv.id);
     await TimeEntries.markPaid(linkedEntries.map((entry) => entry.id));
     await Invoices.update(inv.id, { paid: true, paidDate: new Date().toISOString(), sheetSynced: false });
-    showToast("Marked client paid. It's in Paid Invoices until staff are paid.");
+    showToast("Marked client paid. It's under Client Paid until staff are paid.");
     sheet.sync();
   } catch (err) {
     showToast("Error: " + err.message);

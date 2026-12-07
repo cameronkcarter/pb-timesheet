@@ -5,20 +5,28 @@
 // a heading and subtotal per invoice, and the total. Then the receipts in the
 // same order, each with a caption (date, category, amount, person).
 //
-// Two per page (the default) pairs receipt-sized pages on a letter sheet:
-// tall ones side by side, wide ones top and bottom. Pages already about
-// letter size (hotel folios, vendor invoices) get a sheet of their own, since
-// at half size they'd be hard to read. One per page gives every receipt its
-// own sheet.
+// The receipts are packed onto as few letter sheets as stays readable: most
+// receipts and phone photos four to a sheet, wide or long ones two, and
+// pages already about letter size (hotel folios, vendor invoices) a sheet of
+// their own, since smaller they'd be hard to read.
 import { esc, closeOnBackdropClick, projectShortName } from "./util.js";
 import { loadPdfLib, getReceiptBlob, ReceiptError } from "./receipts.js";
+import { openPdfPreview } from "./receipt-preview.js";
 import { categoryInfo, expenseQtyText } from "./expenses.js";
 
 const LETTER = [612, 792];   // points
 const MARGIN = 36;
 const CAPTION = 16;          // room for a caption above a receipt
 const GAP = 18;              // between two receipts on a sheet
-const FULL_PAGE = 540;       // a page whose shorter side is this big is "letter size"
+// Document pages (letter, legal, A4, or bigger) keep a sheet of their own:
+// smaller, their text would be too small to read. Phone photos come out of
+// receipts.js at 594 x 792 (or narrower), so they don't count.
+const DOC_SIZES = [[612, 792], [612, 1008], [595, 842]];
+const isDocPage = (w, h) => {
+  const [a, b] = [Math.min(w, h), Math.max(w, h)];
+  return a > 620 || DOC_SIZES.some(([x, y]) => Math.abs(a - x) <= 8 && Math.abs(b - y) <= 8);
+};
+const MIN_SCALE = 0.4;       // a receipt shares a sheet only if it's shrunk to no less than this
 const PURPLE = [92, 38, 112];        // same as the invoice PDF
 const PURPLE_TINT = [240, 232, 245];
 const AMBER = [138, 79, 16];
@@ -246,7 +254,7 @@ export async function readReceipt(receipt) {
 
 // fetched: optional Map of receipt path → readReceipt result (from the
 // preview), so files aren't downloaded twice.
-export async function buildReceiptsPdf({ title, project, what, expenses, perPage = 2, fetched = null }) {
+export async function buildReceiptsPdf({ title, project, what, expenses, fetched = null }) {
   const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
   const out = await PDFDocument.create();
   out.setTitle(plain(title));
@@ -285,7 +293,7 @@ export async function buildReceiptsPdf({ title, project, what, expenses, perPage
       slots.push({
         p, width, height,
         caption: embedded.length > 1 ? `${caption}  (page ${i + 1} of ${embedded.length})` : caption,
-        full: Math.min(width, height) >= FULL_PAGE,
+        full: isDocPage(width, height),
       });
     });
   }
@@ -302,25 +310,41 @@ export async function buildReceiptsPdf({ title, project, what, expenses, perPage
   };
   const inner = { x: MARGIN, y: MARGIN, w: LETTER[0] - 2 * MARGIN, h: LETTER[1] - 2 * MARGIN };
 
-  for (let i = 0; i < slots.length; i++) {
-    const s = slots[i];
+  // As few sheets as stays readable. Each receipt page gets the layout with
+  // the most on a sheet where it's shrunk to no less than MIN_SCALE: four to
+  // a sheet (2 x 2) for most receipts and phone photos, two for wide or long
+  // ones (side by side or stacked, whichever shows them bigger), and a sheet
+  // of its own for document pages. Order never changes.
+  const half = { w: (inner.w - GAP) / 2, h: (inner.h - GAP) / 2 };
+  const top = inner.y + half.h + GAP;
+  const right = inner.x + half.w + GAP;
+  const LAYOUTS = {
+    grid: [{ x: inner.x, y: top, ...half }, { x: right, y: top, ...half }, { x: inner.x, y: inner.y, ...half }, { x: right, y: inner.y, ...half }],
+    cols: [{ ...inner, w: half.w }, { ...inner, x: right, w: half.w }],
+    rows: [{ ...inner, y: top, h: half.h }, { ...inner, h: half.h }],
+  };
+  const scaleIn = (s, box) => Math.min(box.w / s.width, (box.h - CAPTION) / s.height, 1.5);
+  const worst = (group, boxes) => Math.min(...group.map((s, j) => scaleIn(s, boxes[j])));
+
+  for (let i = 0; i < slots.length;) {
     const sheet = out.addPage(LETTER);
-    const next = slots[i + 1];
-    if (perPage === 1 || s.full || !next || next.full) {
-      draw(sheet, s, inner);
-      continue;
+    // The run of receipt-sized pages from here (letter-size ones stand alone).
+    let run = 0;
+    while (run < 4 && i + run < slots.length && !slots[i + run].full) run++;
+    let group = [slots[i]];
+    let boxes = [inner];
+    // Four (or three) in a grid if they all fit, else two, else one.
+    const k = [4, 3].find((n) => n <= run && worst(slots.slice(i, i + n), LAYOUTS.grid) >= MIN_SCALE);
+    if (k) {
+      group = slots.slice(i, i + k);
+      boxes = LAYOUTS.grid;
+    } else if (run >= 2) {
+      const pair = slots.slice(i, i + 2);
+      const best = worst(pair, LAYOUTS.cols) >= worst(pair, LAYOUTS.rows) ? LAYOUTS.cols : LAYOUTS.rows;
+      if (worst(pair, best) >= MIN_SCALE) { group = pair; boxes = best; }
     }
-    // Two on a sheet: side by side if the first is tall, else top and bottom.
-    if (s.height >= s.width) {
-      const w = (inner.w - GAP) / 2;
-      draw(sheet, s, { ...inner, w });
-      draw(sheet, next, { ...inner, x: inner.x + w + GAP, w });
-    } else {
-      const h = (inner.h - GAP) / 2;
-      draw(sheet, s, { ...inner, y: inner.y + h + GAP, h });
-      draw(sheet, next, { ...inner, h });
-    }
-    i++;
+    group.forEach((s, j) => draw(sheet, s, boxes[j]));
+    i += group.length;
   }
 
   const blob = new Blob([await out.save()], { type: "application/pdf" });
@@ -431,22 +455,22 @@ export function receiptsList({ project, invoice = null, which = null, groups = n
 // Builds the receipts PDF without saving it: { ok, blob, fileName, title,
 // what, count, missing, failed }. Not ok (with a message) when there's no
 // receipt to put in it, so it never comes out empty without saying why.
-export async function receiptsPdfFor({ perPage = 2, fetched = null, ...opts }) {
+export async function receiptsPdfFor({ fetched = null, ...opts }) {
   const { project } = opts;
   const { list, what, long } = receiptsList(opts);
   if (!list.length) return { ok: false, message: "No expenses in that set." };
   if (!list.some((e) => e.receipt)) return { ok: false, message: "None of these expenses has a receipt yet." };
   const title = `${project.name} - Expense Receipts - ${what}`;
-  const { blob, missing, failed, attached } = await buildReceiptsPdf({ title, project, what: long, expenses: list, perPage, fetched });
+  const { blob, missing, failed, attached } = await buildReceiptsPdf({ title, project, what: long, expenses: list, fetched });
   if (!attached) return { ok: false, error: true, message: failedText(failed) };
   return { ok: true, blob, fileName: `${projectShortName(project)} - Expense Receipts - ${what}.pdf`, title, what: long, count: list.length, missing, failed };
 }
 
 // ---------- The dialog (Expenses tab) ----------
-// Step 1: a table of the project's invoices (and Not invoiced), each with its
-// expense count, receipts and total. Tick one or more, pick a layout.
-// Step 2 (Preview): every expense that goes in, in order, with its receipt
-// checked (downloaded and opened) before anything is built, then Download.
+// A table of the project's invoices (and Not invoiced), each with its
+// expense count, receipts and total. Tick one or more, then Preview builds
+// the PDF and shows it (Download is there). Receipts that can't be opened
+// are named; with none to put in, nothing is built.
 const MARKUP = `
 <div id="rcptDlModal" class="modal-overlay" style="display:none;">
   <div class="modal sheet-modal rcpt-dl-modal" role="dialog" aria-modal="true" aria-labelledby="rcptDlTitle">
@@ -455,32 +479,16 @@ const MARKUP = `
       <button type="button" class="icon-btn sheet-close" id="rcptDlClose" aria-label="Close">&times;</button>
     </div>
     <div class="sheet-body">
-      <div id="rcptDlPick">
-        <table class="rcpt-dl-table">
-          <thead><tr>
-            <th class="rcpt-dl-check"><input type="checkbox" id="rcptDlAll" aria-label="Select all" /></th>
-            <th>Invoice</th><th>Date</th><th class="num">Expenses</th><th class="num">Receipts</th><th class="num">Total</th>
-          </tr></thead>
-          <tbody id="rcptDlRows"></tbody>
-          <tfoot><tr class="rcpt-dl-sum">
-            <td></td><td colspan="2" id="rcptDlSumLabel"></td><td class="num" id="rcptDlSumCount"></td><td class="num" id="rcptDlSumRcpt"></td><td class="num" id="rcptDlSumTotal"></td>
-          </tr></tfoot>
-        </table>
-        <div class="field">
-          <div class="rcpt-dl-label" id="rcptDlLayoutLabel">Layout</div>
-          <div class="segmented" role="radiogroup" aria-labelledby="rcptDlLayoutLabel" id="rcptDlLayout">
-            <button type="button" role="radio" data-per="2">2 per page</button>
-            <button type="button" role="radio" data-per="1">1 per page</button>
-          </div>
-        </div>
-      </div>
-      <div id="rcptDlPreview" hidden>
-        <table class="rcpt-dl-table rcpt-dl-list">
-          <thead><tr><th>Date</th><th>Person</th><th>Expense</th><th class="num">Amount</th><th class="rcpt-dl-st">Receipt</th></tr></thead>
-          <tbody id="rcptDlItems"></tbody>
-          <tfoot><tr class="rcpt-dl-sum"><td colspan="3" id="rcptDlItemsLabel"></td><td class="num" id="rcptDlItemsTotal"></td><td class="rcpt-dl-st" id="rcptDlItemsRcpt"></td></tr></tfoot>
-        </table>
-      </div>
+      <table class="rcpt-dl-table">
+        <thead><tr>
+          <th class="rcpt-dl-check"><input type="checkbox" id="rcptDlAll" aria-label="Select all" /></th>
+          <th>Invoice</th><th>Date</th><th class="num">Expenses</th><th class="num">Receipts</th><th class="num">Total</th>
+        </tr></thead>
+        <tbody id="rcptDlRows"></tbody>
+        <tfoot><tr class="rcpt-dl-sum">
+          <td></td><td colspan="2" id="rcptDlSumLabel"></td><td class="num" id="rcptDlSumCount"></td><td class="num" id="rcptDlSumRcpt"></td><td class="num" id="rcptDlSumTotal"></td>
+        </tr></tfoot>
+      </table>
       <div class="field-error" id="rcptDlError" role="alert" hidden></div>
     </div>
     <div class="sheet-foot">
@@ -494,28 +502,16 @@ const MARKUP = `
 const receiptsText = (g) => (g.receipts >= g.needed ? String(g.receipts)
   : `<span class="rcpt-dl-missing" title="${g.needed - g.receipts} missing">${g.receipts} of ${g.needed}</span>`);
 
-const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
-const needsReceipt = (e) => !categoryInfo(e.category) || !!categoryInfo(e.category).receipt;
-
-// A receipt's cell in the preview, from its check (undefined: still checking).
-function receiptCellHtml(e, got) {
-  if (!e.receipt) return needsReceipt(e) ? '<span class="rcpt-dl-missing">Missing</span>' : '<span class="rcpt-dl-na">Not needed</span>';
-  if (!got) return '<span class="rcpt-dl-na">Checking…</span>';
-  if (!got.ok) return `<span class="rcpt-dl-bad" title="${esc(got.reason)}">Can't open</span>`;
-  const files = Number(e.receipt.files) || 1;
-  return `<span class="rcpt-dl-ok">${files > 1 ? `${files} files · ` : ""}${plural(got.pages, "page")}</span>`;
-}
-
 let dlg = null;
 export function openReceiptsDialog({ project, invoices, expenses, people, onDone }) {
   if (!dlg) {
     document.body.insertAdjacentHTML("beforeend", MARKUP);
     const $ = (id) => document.getElementById(id);
-    dlg = { $, modal: $("rcptDlModal"), per: 2, ctx: null, opener: null, groups: [], step: 1, run: 0, fetched: null, list: [] };
+    dlg = { $, modal: $("rcptDlModal"), ctx: null, opener: null, groups: [], run: 0 };
     const close = () => { dlg.run++; dlg.modal.style.display = "none"; dlg.opener?.focus?.(); };
     dlg.close = close;
     $("rcptDlClose").addEventListener("click", close);
-    $("rcptDlCancel").addEventListener("click", () => (dlg.step === 2 ? showStep(1) : close()));
+    $("rcptDlCancel").addEventListener("click", close);
     closeOnBackdropClick(dlg.modal, close);
     dlg.modal.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
     const boxFor = (key) => [...$("rcptDlRows").querySelectorAll("input[data-key]")].find((b) => b.dataset.key === key);
@@ -552,143 +548,41 @@ export function openReceiptsDialog({ project, invoices, expenses, people, onDone
       $("rcptDlRows").querySelectorAll("input[type=checkbox]").forEach((b) => { b.checked = on; });
       sum();
     });
-    const layout = $("rcptDlLayout");
-    const setPer = (n) => {
-      dlg.per = n;
-      layout.querySelectorAll("button").forEach((b) => {
-        const on = Number(b.dataset.per) === n;
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-checked", String(on));
-        b.tabIndex = on ? 0 : -1;
-      });
-    };
-    dlg.setPer = setPer;
-    layout.addEventListener("click", (e) => { const b = e.target.closest("[data-per]"); if (b) setPer(Number(b.dataset.per)); });
-    layout.addEventListener("keydown", (e) => {
-      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
-      e.preventDefault();
-      setPer(dlg.per === 2 ? 1 : 2);
-      layout.querySelector(`[data-per="${dlg.per}"]`).focus();
-    });
-
-    // ---- Step 2: the preview ----
-    const drawItems = () => {
-      const { list, fetched } = dlg;
-      let label = null;
-      const rows = [];
-      list.forEach((e) => {
-        if (e.groupLabel && e.groupLabel !== label) {
-          label = e.groupLabel;
-          rows.push(`<tr class="rcpt-dl-group"><td colspan="5">${esc(label)}</td></tr>`);
-        }
-        const desc = [e.category || "Expense", e.description].filter(Boolean).join(": ");
-        rows.push(`<tr>
-          <td class="rcpt-dl-date">${esc(mdy(e.date))}</td>
-          <td>${esc(e.personName)}</td>
-          <td class="rcpt-dl-desc">${esc(desc)}</td>
-          <td class="num">${money(e.amount)}</td>
-          <td class="rcpt-dl-st">${receiptCellHtml(e, e.receipt && fetched.get(e.receipt.path))}</td>
-        </tr>`);
-      });
-      $("rcptDlItems").innerHTML = rows.join("");
-      const withRcpt = list.filter((e) => e.receipt);
-      const checked = withRcpt.filter((e) => fetched.has(e.receipt.path));
-      const good = withRcpt.filter((e) => fetched.get(e.receipt.path)?.ok);
-      const failed = withRcpt.filter((e) => fetched.get(e.receipt.path)?.ok === false);
-      const needed = list.filter((e) => e.receipt || needsReceipt(e)).length;
-      const pages = good.reduce((t, e) => t + fetched.get(e.receipt.path).pages, 0);
-      const done = checked.length === withRcpt.length;
-      $("rcptDlItemsLabel").textContent = plural(list.length, "expense");
-      $("rcptDlItemsTotal").textContent = money(list.reduce((t, e) => t + (Number(e.amount) || 0), 0));
-      $("rcptDlItemsRcpt").innerHTML = !done ? "Checking…"
-        : good.length >= needed ? `${plural(good.length, "receipt")} · ${plural(pages, "page")}`
-          : `<span class="rcpt-dl-missing">${good.length} of ${needed} receipts</span>`;
-      const go = $("rcptDlGo");
-      if (!withRcpt.length) {
-        showError("None of these expenses has a receipt yet.");
-        go.disabled = true;
-      } else if (!done) {
-        go.disabled = true;
-      } else if (!good.length) {
-        showError(failedText(failed.map((e) => ({ e, reason: fetched.get(e.receipt.path).reason }))));
-        go.disabled = true;
-      } else {
-        showError(failed.length ? `${failedText(failed.map((e) => ({ e, reason: fetched.get(e.receipt.path).reason })))} Download leaves ${failed.length === 1 ? "it" : "them"} out.` : "");
-        go.disabled = false;
-      }
-    };
-    const preview = async () => {
-      const { project: p, expenses: all, people: ppl } = dlg.ctx;
+    $("rcptDlGo").addEventListener("click", async () => {
+      const { project: p, expenses: all, people: ppl, onDone: done } = dlg.ctx;
       const groups = picked();
       if (!groups.length) return;
-      const { list, long } = receiptsList({ project: p, groups, expenses: all, people: ppl });
       const run = ++dlg.run;
-      dlg.list = list;
-      dlg.groupsPicked = groups;
-      dlg.fetched = dlg.fetched || new Map();
-      $("rcptDlProject").textContent = `${p.name} · ${long} · ${dlg.per} per page`;
-      showStep(2);
-      drawItems();
-      // Download and open each receipt now, a few at a time, so the preview
-      // shows any that can't be read before anything is built.
-      const todo = [...new Set(list.filter((e) => e.receipt && !dlg.fetched.get(e.receipt.path)?.ok).map((e) => e.receipt.path))];
-      todo.forEach((path) => dlg.fetched.delete(path));
-      drawItems();
-      const byPath = new Map(list.filter((e) => e.receipt).map((e) => [e.receipt.path, e.receipt]));
-      let next = 0;
-      const worker = async () => {
-        while (next < todo.length && run === dlg.run) {
-          const path = todo[next++];
-          const got = await readReceipt(byPath.get(path));
-          if (run !== dlg.run) return;
-          dlg.fetched.set(path, got);
-          drawItems();
-        }
-      };
-      await Promise.all([worker(), worker(), worker()]);
-    };
-    const download = async () => {
-      const { project: p, expenses: all, people: ppl, onDone: done } = dlg.ctx;
+      showError("");
       const go = $("rcptDlGo");
       go.disabled = true;
       go.textContent = "Building…";
       try {
-        const res = await downloadReceipts({ project: p, groups: dlg.groupsPicked, expenses: all, people: ppl, perPage: dlg.per, fetched: dlg.fetched });
+        const res = await receiptsPdfFor({ project: p, groups, expenses: all, people: ppl });
+        if (run !== dlg.run) return;   // closed while it built
         if (!res.ok) { showError(res.message); return; }
         close();
-        done?.(res.message, res.error ? { sticky: true } : undefined);
+        const n = res.count;
+        openPdfPreview({
+          title: `Expense Receipts - ${p.name}`,
+          sub: [res.what, `${n} expense${n === 1 ? "" : "s"}`, res.missing ? `${res.missing} without a receipt` : ""].filter(Boolean).join(" · "),
+          blob: res.blob,
+          fileName: res.fileName,
+        });
+        if (res.failed.length) done?.(`${failedText(res.failed)} The PDF leaves ${res.failed.length === 1 ? "it" : "them"} out.`, { sticky: true });
       } catch (e) {
         console.warn(e);
-        showError("Couldn't build the PDF. Check your connection and try again.");
+        if (run === dlg.run) showError("Couldn't build the PDF. Check your connection and try again.");
       } finally {
-        go.textContent = "Download";
-        if (dlg.step === 2) go.disabled = false;
+        go.textContent = "Preview";
+        go.disabled = !picked().length;
       }
-    };
-    $("rcptDlGo").addEventListener("click", () => {
-      if (dlg.step === 1) preview();
-      else download();
     });
-    const showStep = (n) => {
-      dlg.step = n;
-      if (n === 1) {
-        dlg.run++;
-        $("rcptDlProject").textContent = dlg.ctx.project.name;
-      }
-      $("rcptDlPick").hidden = n !== 1;
-      $("rcptDlPreview").hidden = n !== 2;
-      dlg.modal.querySelector(".rcpt-dl-modal").classList.toggle("wide", n === 2);
-      $("rcptDlCancel").textContent = n === 2 ? "Back" : "Cancel";
-      $("rcptDlGo").textContent = n === 2 ? "Download" : "Preview";
-      showError("");
-      if (n === 1) sum();
-    };
-    dlg.showStep = showStep;
   }
   const { $ } = dlg;
   dlg.ctx = { project, invoices, expenses, people, onDone };
   dlg.opener = document.activeElement;
-  dlg.fetched = new Map();
+  $("rcptDlProject").textContent = project.name;
   // Newest first in the table; downloaded oldest first.
   dlg.groups = receiptGroups(project, invoices, expenses);
   const shown = [...dlg.groups].reverse();
@@ -710,8 +604,7 @@ export function openReceiptsDialog({ project, invoices, expenses, people, onDone
   const first = shown.find((g) => g.key !== "open" && g.receipts) || shown.find((g) => g.receipts)
     || shown.find((g) => g.key !== "open") || shown[0];
   if (first) dlg.boxFor(first.key).checked = true;
-  dlg.setPer(2);
-  dlg.showStep(1);
+  dlg.sum();
   dlg.modal.style.display = "flex";
   ($("rcptDlRows").querySelector("input") || $("rcptDlCancel")).focus();
 }

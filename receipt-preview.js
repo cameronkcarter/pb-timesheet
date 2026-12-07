@@ -111,7 +111,47 @@ export function openReceiptPreview(items, index = 0) {
 }
 
 
-// One ready-made PDF (the Invoices tab's receipts PDF).
+// One ready-made PDF (the receipts PDFs), in the same popup as the invoice
+// PDF: the PDF filling the page, with Download and Close.
 export function openPdfPreview({ title, sub = "", blob, fileName }) {
-  openReceiptPreview([{ blob, title, sub, fileName }], 0);
+  const url = URL.createObjectURL(blob);
+  const opener = document.activeElement;
+  const overlay = document.createElement("div");
+  overlay.className = "pdf-preview";
+  overlay.innerHTML = `<div class="pdf-preview-box" role="dialog" aria-modal="true">
+      <div class="pdf-preview-head">
+        <strong></strong><span></span>
+        <button type="button" class="secondary small" data-pdf="download">Download</button>
+        <button type="button" class="small" data-pdf="close">Close</button>
+      </div>
+      <iframe></iframe>
+    </div>`;
+  overlay.querySelector(".pdf-preview-box").setAttribute("aria-label", title);
+  overlay.querySelector("strong").textContent = title;
+  overlay.querySelector(".pdf-preview-head span").textContent = sub;
+  const frame = overlay.querySelector("iframe");
+  frame.title = title;
+  frame.src = url;
+  const close = () => {
+    overlay.remove();
+    URL.revokeObjectURL(url);
+    document.removeEventListener("keydown", onKey);
+    opener?.focus?.();
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  overlay.addEventListener("click", (e) => {
+    const action = e.target.closest("[data-pdf]")?.dataset.pdf;
+    if (action === "download") {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName.replace(/[\\/:*?"<>|]+/g, "-");
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }
+    if (action === "close" || e.target === overlay) close();
+  });
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(overlay);
+  overlay.querySelector('[data-pdf="download"]').focus();
 }

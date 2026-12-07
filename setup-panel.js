@@ -8,7 +8,7 @@ import {
 } from "./util.js";
 import { personBillRate, isInternal } from "./rates.js";
 import { expenseCategories, applyExpenseSettings } from "./expenses.js";
-import { removeProject } from "./project-editor.js";
+import { removeProject, archiveProject, hasHistory } from "./project-editor.js";
 
 // getData() → { people, projects, tasks, assignments, dueDates, timeEntries, invoices, expenses }
 // onCreated(id), onRemoved(), onCancelNew(), onSaved()
@@ -107,8 +107,8 @@ export function createSetupPanel({ getData, onCreated, onRemoved, onCancelNew, o
       .sort((a, b) => a.name.localeCompare(b.name));
     billRatesEl.innerHTML = list.map((x) => rateRow(x.id, x.name, personBillRate(x), billRates[x.id], "hr")).join("")
       + (list.length ? "" : '<div class="setup-none">No one is on this project yet.</div>')
-      + (others.length ? `<select class="setup-add-person" aria-label="Add staff">
-          <option value="">+ Add Staff</option>${others.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}
+      + (others.length ? `<select class="setup-add-person" aria-label="Add a rate for someone">
+          <option value="">+ Add Rate</option>${others.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}
         </select>` : "");
     const unitCats = expenseCategories().filter((c) => c.unit && c.rate != null);
     expenseRatesEl.innerHTML = unitCats.map((c) => rateRow(c.name, c.name, c.rate, expenseRates[c.name], c.unit)).join("")
@@ -182,7 +182,14 @@ export function createSetupPanel({ getData, onCreated, onRemoved, onCancelNew, o
     ratesEditor.hidden = true;
     renderRatesSummary();
     saveBtn.textContent = p ? "Save Changes" : "Create Project";
-    $("setupRemove").hidden = !p;
+    // Delete only an empty project; one with history is archived instead.
+    const removeBtn = $("setupRemove");
+    removeBtn.hidden = !p;
+    if (p) {
+      const keep = hasHistory(p.id, getData());
+      removeBtn.textContent = !keep ? "Delete Project" : p.closed ? "Restore Project" : "Archive Project";
+      removeBtn.classList.toggle("item-delete", !keep);
+    }
     saved = JSON.stringify(readForm());
     isDirty();
   }
@@ -262,7 +269,13 @@ export function createSetupPanel({ getData, onCreated, onRemoved, onCancelNew, o
   });
 
   $("setupRemove").addEventListener("click", async () => {
-    const removed = await removeProject(shownId, getData());
+    const data = getData();
+    const p = project();
+    if (p && hasHistory(p.id, data)) {
+      if (await archiveProject(p, !p.closed)) fill(data.projects.find((x) => x.id === p.id) ? { ...p, closed: !p.closed } : p);
+      return;
+    }
+    const removed = await removeProject(shownId, data);
     if (!removed) return;
     shownId = null;
     onRemoved();

@@ -28,7 +28,7 @@
   </div>
   <span class="nav-spacer"></span>
   <span id="navUserName" class="nav-user-name"></span>
-  <a href="#" id="logoutLink">Log Out</a>
+  <a href="#" id="logoutLink">Sign Out</a>
 </nav>
 
 <main>
@@ -89,6 +89,10 @@
           <label for="modalPersonBillRate">Default bill rate <span class="field-optional">charged to clients</span></label>
           <div class="money-input"><span>$</span><input type="number" id="modalPersonBillRate" min="0" step="0.01" placeholder="150" /><span>/hr</span></div>
         </div>
+      </div>
+      <div class="field" id="modalRateFromField" hidden>
+        <label for="modalRateFrom">New rates start</label>
+        <input type="date" id="modalRateFrom" />
       </div>
     </div>
     <div class="sheet-foot">

@@ -2,16 +2,17 @@ import { People, Projects, Tasks, Assignments, TimeEntries } from "./db.js";
 import {
   todayISO, toISODate, getWeekStart, monthKey, showToast, fmtHrs, confirmDialog, dateRange, entryDate,
   firstOfMonth, addMonths, addDays, formatMonthLabel, projectColor, markClass, projectShortName, sortProjects, esc,
-  hoursBarHtml, hoursScale,
+  hoursBarHtml, hoursScale, saveWith, QUEUED_MESSAGE, showFieldErrors, clearFieldErrors,
 } from "./util.js";
+import { notify } from "./notifications.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { assignedHours, isInternal, autoApproves } from "./rates.js";
 
 // Three cards: a calendar of your hours (two weeks, or the whole month), the
-// selected day (its entries and a form to log more), and the month's hours
-// by project and task, each task opening to its entries. A day entry's Edit
-// opens it in the Log hours form; in the list, Edit -> Save changes it in place.
+// selected day (its entries and a form to log more), and your entries for
+// the month by project and task. A day entry's Edit opens it in the Log
+// hours form; in the list, click hours or a note to change it in place.
 
 const selectedPersonId = requireSession();
 
@@ -30,11 +31,12 @@ let calAnchor = selectedDay; // a day in the week or month the calendar shows
 let calMode = "weeks";       // last week and this one, or "month"
 let showOtherTasks = false;  // tasks on the project you're not assigned to
 let addingTask = false;      // the "+ New task" box on internal projects
-let openListKey = null;      // "<projectId>|<taskId>" open in the list
+let listKind = "projects";   // the list shows client projects or Pursuits
 let listMonth = null;        // month the list shows, if moved with its arrows; else the calendar's
-let editingId = null;         // entry open for editing in the list (one at a time)
+let listEdit = null;          // { id, field: "hours" | "note" | "task" } being changed in the list
 let formEditId = null;        // day entry loaded into the Log hours form by its Edit button
 try { if (localStorage.getItem("pb_timesheet_cal") === "month") calMode = "month"; } catch (_) { /* no storage */ }
+try { if (localStorage.getItem("pb_timesheet_list") === "pursuits") listKind = "pursuits"; } catch (_) { /* no storage */ }
 // timesheet.html?day=YYYY-MM-DD opens that day (e.g. "Fix" on a declined entry).
 const linkedDay = new URLSearchParams(location.search).get("day");
 if (/^\d{4}-\d{2}-\d{2}$/.test(linkedDay || "")) {
@@ -113,12 +115,17 @@ function myEntriesOn(iso) {
   return myEntries().filter((e) => e.date === iso);
 }
 
+// The same pills as the Expenses tab. Hours on a Pursuit that isn't paid
+// need no approval, so they have none.
 function statusPill(e) {
-  if (e.paid) return '<span class="pill green">Paid</span>';
-  if (e.invoiced) return '<span class="pill blue">Invoiced</span>';
-  if (e.approved) return '<span class="pill teal">Approved</span>';
-  if (e.declined) return '<span class="pill red">Declined</span>';
-  return '<span class="pill orange">Pending Approval</span>';
+  const project = projects.find((p) => p.id === e.projectId);
+  if (isInternal(project) && !project.payable) return "";
+  const [label, cls] = e.paid ? ["Paid", "paid"]
+    : e.invoiced ? ["Invoiced", "invoiced"]
+    : e.approved ? ["Approved", "paid"]
+    : e.declined ? ["Declined", "unsynced"]
+    : ["Waiting", "pending"];
+  return `<span class="pay-status ${cls}">${label}</span>`;
 }
 
 // ---------- Calendar ----------
@@ -233,44 +240,14 @@ document.getElementById("calNext").addEventListener("click", () => shiftCalendar
 calTodayBtn.addEventListener("click", () => selectDay(todayISO()));
 
 // ---------- The selected day's entries ----------
-// Each row's Edit loads it into the Log hours form below (see
-// startFormEdit). Invoiced entries are locked.
-
-// While a list row is open for editing, the list isn't redrawn under it
-// (unless forced, e.g. by opening or closing the row).
-const holdRedraw = (container, force) => !force && !!container.querySelector("tr.editing");
+// The same table look as Your Entries: Project, Task, Hours, Note, Status,
+// then the pencil (loads the entry into the Log hours form below, see
+// startFormEdit) and x. Invoiced entries show a lock instead.
 
 const isLocked = (e) => e.invoiced || e.paid;
 const declineNote = (e) => (e.declined && !e.approved && e.declineReason ? `<div class="declined-note">${esc(e.declineReason)}</div>` : "");
-// The note box grows to show the whole note (see fitNotes).
-const noteInput = (e) => `<textarea class="cell edit-note" rows="1" placeholder="What did you work on?" aria-label="Note">${esc(e.note || "")}</textarea>`;
-const hoursInput = (e) => `<input type="number" class="cell cell-hours edit-hours" min="0" step="0.25" value="${Number(e.hours || 0)}" aria-label="Hours" />`;
-// A value shown the same size as its edit box, so opening a row moves nothing.
-const cellText = (text, cls = "") => `<div class="cell ${cls}">${text}</div>`;
-// Day rows: Edit (into the Log hours form) and x.
-const dayActions = () => `<div class="row-btns">
-    <button type="button" class="small secondary" data-action="form-edit">Edit</button>
-    <button type="button" class="icon-btn" data-action="delete-entry" title="Delete" aria-label="Delete entry">&times;</button>
-  </div>`;
-// List rows: three fixed slots, so nothing shifts: Cancel (only while
-// editing), Edit / Save, and x.
-const rowActions = (e) => {
-  const editing = editingId === e.id;
-  return `<div class="row-btns">
-    <button type="button" class="link-btn ${editing ? "" : "invisible"}" data-action="cancel-entry" ${editing ? "" : 'tabindex="-1" aria-hidden="true"'}>Cancel</button>
-    ${editing
-      ? '<button type="button" class="small" data-action="save-entry">Save</button>'
-      : '<button type="button" class="small secondary" data-action="edit-entry">Edit</button>'}
-    <button type="button" class="icon-btn" data-action="delete-entry" title="Delete" aria-label="Delete entry">&times;</button>
-  </div>`;
-};
-function fitNotes(container) {
-  container.querySelectorAll("textarea.edit-note").forEach((t) => {
-    t.style.height = "auto";
-    t.style.height = `${t.scrollHeight + 2}px`;
-  });
-}
-
+const LOCK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const PENCIL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 function renderDay() {
   if (!selectedPersonId) return;
   const entries = myEntriesOn(selectedDay);
@@ -279,23 +256,30 @@ function renderDay() {
     dayEntries.innerHTML = `<div class="empty day-empty">Nothing logged this day yet.</div>`;
     return;
   }
-  dayEntries.innerHTML = `<div class="table-scroll"><table class="day-table entry-table">
-      <colgroup><col class="c-project" /><col class="c-task" /><col /><col class="c-hours" /><col class="c-status" /><col class="c-actions" /></colgroup>
-      <thead><tr><th>Project</th><th>Task</th><th>Note</th><th class="num">Hours</th><th>Status</th><th></th></tr></thead>
-      <tbody>${entries.map(dayRowHtml).join("")}</tbody>
+  const showStatus = entries.some((e) => statusPill(e));
+  dayEntries.innerHTML = `<div class="pay-scroll"><table class="appr-table exp-table ts-entries ts-day-table">
+      <colgroup><col class="c-proj" /><col class="c-task" /><col class="c-hrs" /><col />${showStatus ? '<col class="c-state" />' : ""}<col class="c-edit" /></colgroup>
+      <thead><tr><th>Project</th><th>Task</th><th class="num">Hours</th><th>Note</th>${showStatus ? '<th class="exp-state">Status</th>' : ""}<th class="exp-edit"><span class="sr-only">Edit</span></th></tr></thead>
+      <tbody>${entries.map((e) => dayRowHtml(e, showStatus)).join("")}</tbody>
     </table></div>`;
 }
 
-function dayRowHtml(e) {
+function dayRowHtml(e, showStatus) {
   const project = projects.find((p) => p.id === e.projectId);
   const task = tasks.find((t) => t.id === e.taskId);
-  return `<tr class="${formEditId === e.id ? "in-form" : ""}" data-entry-id="${e.id}">
-    <td class="day-project" title="${esc(project?.name || "")}"><span class="cal-swatch ${markClass(e.projectId)}" style="--c:${projectColor(e.projectId)};"></span>${project ? esc(projectShortName(project)) : "—"}</td>
-    <td class="cell-td">${cellText(task ? esc(task.name) : "—", "cell-task")}</td>
-    <td class="cell-td">${cellText(esc(e.note || ""))}${declineNote(e)}</td>
-    <td class="cell-td num">${cellText(fmtHrs(Number(e.hours || 0)), "cell-hours")}</td>
-    <td class="day-status">${statusPill(e)}</td>
-    <td class="cell-td">${isLocked(e) ? "" : dayActions()}</td>
+  const actions = isLocked(e)
+    ? `<span class="exp-row-lock" title="Locked: on an invoice">${LOCK_ICON}<span class="sr-only">Locked</span></span>`
+    : `<div class="ts-day-btns">
+        <button type="button" class="exp-row-edit" data-action="form-edit" title="Edit in Log hours" aria-label="Edit entry">${PENCIL_ICON}</button>
+        <button type="button" class="ts-del" data-action="delete-entry" title="Delete entry" aria-label="Delete entry">&times;</button>
+      </div>`;
+  return `<tr class="appr-entry ${formEditId === e.id ? "in-form" : ""}" data-entry-id="${e.id}">
+    <td class="ts-day-proj" title="${esc(project?.name || "")}"><span class="pay-dot ${markClass(e.projectId)}" style="--c:${projectColor(e.projectId)};"></span>${project ? esc(projectShortName(project)) : "—"}</td>
+    <td class="ts-task">${task ? esc(task.name) : "—"}</td>
+    <td class="num">${fmtHrs(Number(e.hours || 0))}</td>
+    <td class="appr-entry-note ${e.note ? "" : "appr-muted"}">${e.note ? esc(e.note) : "No note"}${declineNote(e)}</td>
+    ${showStatus ? `<td class="exp-state">${statusPill(e)}</td>` : ""}
+    <td class="exp-edit">${actions}</td>
   </tr>`;
 }
 
@@ -313,42 +297,6 @@ function approvalFields(projectId, taskId) {
 // Hours you have on a day, not counting one entry (the one being changed).
 function otherHoursOn(iso, exceptId) {
   return sumHrs(myEntriesOn(iso).filter((e) => e.id !== exceptId));
-}
-
-// Opens one list entry for editing (closing any other) or, with null, closes it.
-function setEditing(id) {
-  editingId = id;
-  renderList(true);
-  const row = listView.querySelector("tr.editing");
-  row?.querySelector(".edit-hours")?.focus();
-}
-
-async function saveEntry(row) {
-  const entry = timeEntries.find((x) => x.id === row.dataset.entryId);
-  if (!entry) return setEditing(null);
-  const hours = Number(row.querySelector(".edit-hours").value);
-  const note = row.querySelector(".edit-note").value.trim();
-  if (!(hours > 0)) return showToast("Enter hours worked.");
-  if (otherHoursOn(entry.date, entry.id) + hours > 24) return showToast("That's more than 24 hours for this day — check the hours.");
-  if (!note) return showToast("Add a note describing what you worked on.");
-  const changes = {};
-  if (hours !== Number(entry.hours || 0)) changes.hours = hours;
-  if (note !== (entry.note || "")) changes.note = note;
-  if (!Object.keys(changes).length) return setEditing(null);
-  // Undo puts the old values (and any decline) back. An entry that was
-  // approved stays sent for approval again.
-  const before = { declined: !!entry.declined, declineReason: entry.declineReason || null };
-  Object.keys(changes).forEach((k) => { before[k] = k === "hours" ? Number(entry.hours || 0) : entry[k] || ""; });
-  try {
-    await TimeEntries.update(entry.id, { ...changes, ...approvalFields(entry.projectId, entry.taskId) });
-    setEditing(null);
-    showToast("Entry updated.", {
-      action: "Undo",
-      onAction: () => TimeEntries.update(entry.id, before).catch((err) => showToast("Error: " + err.message)),
-    });
-  } catch (err) {
-    showToast("Error: " + err.message);
-  }
 }
 
 // Delete after a confirm, with Undo (which adds it back; an approved entry
@@ -371,49 +319,25 @@ async function deleteEntry(entry) {
   }
 }
 
-[dayEntries, listView].forEach((container) => {
-  container.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-action]");
-    const row = btn?.closest("tr[data-entry-id]");
-    if (!row) return;
-    const action = btn.dataset.action;
-    if (action === "edit-entry") setEditing(row.dataset.entryId);
-    if (action === "form-edit") {
-      const entry = timeEntries.find((x) => x.id === row.dataset.entryId);
-      if (formEditId === entry?.id) clearForm();
-      else if (entry) startFormEdit(entry);
-    }
-    if (action === "cancel-entry") setEditing(null);
-    if (action === "save-entry") saveEntry(row);
-    if (action === "delete-entry") {
-      const entry = timeEntries.find((x) => x.id === row.dataset.entryId);
-      if (entry) deleteEntry(entry);
-    }
-  });
-});
-// In the list: Enter saves (rather than adding a line to the note); Escape cancels.
-listView.addEventListener("keydown", (e) => {
-  const row = e.target.closest("tr.editing");
+dayEntries.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action]");
+  const row = btn?.closest("tr[data-entry-id]");
   if (!row) return;
-  if (e.key === "Enter") {
-    e.preventDefault();
-    saveEntry(row);
+  const entry = timeEntries.find((x) => x.id === row.dataset.entryId);
+  if (!entry) return;
+  if (btn.dataset.action === "form-edit") {
+    if (formEditId === entry.id) clearForm();
+    else startFormEdit(entry);
   }
-  if (e.key === "Escape") setEditing(null);
+  if (btn.dataset.action === "delete-entry") deleteEntry(entry);
 });
-listView.addEventListener("input", (e) => {
-  if (e.target.matches("textarea.edit-note")) fitNotes(e.target.parentElement);
-});
-
-// Note boxes re-fit when the page width changes.
-window.addEventListener("resize", () => fitNotes(listView));
 
 // ---------- Log hours for the selected day ----------
 // Projects you can log to: the ones you're assigned on, plus every open
 // Pursuit (internal project), which is open to everyone.
 function myProjects() {
   const ids = new Set(assignments.filter((a) => a.personId === selectedPersonId).map((a) => a.projectId));
-  return sortProjects(projects.filter((p) => (ids.has(p.id) && !isInternal(p)) || (isInternal(p) && !p.closed)));
+  return sortProjects(projects.filter((p) => !p.closed && (ids.has(p.id) || isInternal(p))));
 }
 const PINNED_PURSUITS = ["RFPs", "Business Development", "Education"];
 function pursuitOrder(list) {
@@ -441,23 +365,10 @@ function myTaskOptions() {
     .sort((a, b) => (!a.assignment - !b.assignment) || byTaskName(a.task, b.task));
 }
 
-// The entry this person already has for the selected day + task, if any —
-// logging again replaces it rather than adding a second one.
-function existingEntry() {
-  return myEntriesOn(selectedDay).find((e) => e.taskId === selectedTaskId);
-}
-
-// When editing an entry and switching it to a task that already has its own
-// entry that day, the two would collide.
-function editConflict() {
-  const existing = existingEntry();
-  return !!(formEditId && existing && existing.id !== formEditId);
-}
-
 // Loads a day entry into the Log hours form (Update Entry). Its Edit again,
 // Escape or picking another day puts the form back.
 function startFormEdit(entry) {
-  if (editingId) setEditing(null);
+  if (listEdit) { listEdit = null; renderList(true); }
   formEditId = entry.id;
   projectPicked = true;
   selectedProjectId = entry.projectId;
@@ -602,31 +513,26 @@ async function saveNewTask() {
   }
 }
 
-// Notes under the form: replacing an existing entry for this day, and/or
-// going past the hours assigned on this task (allowed — it's flagged for
-// your PM).
+// Notes under the form: going past the hours assigned on this task
+// (allowed — it's flagged for your PM). Logging a task that already has
+// hours that day adds a separate entry.
 function renderExistingHint() {
-  const existing = selectedTaskId ? existingEntry() : null;
-  const replacingId = formEditId || existing?.id;
   const notes = [];
-  submitEntry.textContent = formEditId || existing ? "Update Entry" : "Log Hours";
+  submitEntry.textContent = formEditId ? "Update Entry" : "Log Hours";
   submitEntry.disabled = false;
-  if (editConflict()) {
-    notes.push("You already have hours on that task this day — edit that entry instead");
-    submitEntry.disabled = true;
-  } else if (existing && (existing.invoiced || existing.paid)) {
-    notes.push("Already invoiced for this day — can't be changed");
-    submitEntry.disabled = true;
-  } else if (selectedTaskId) {
-    if (existing && !formEditId) notes.push(`Replaces the ${fmtHrs(Number(existing.hours))} hrs already logged here`);
+  if (selectedTaskId) {
     const option = myTaskOptions().find((c) => c.task.id === selectedTaskId);
     const hours = Number(entryHours.value) || 0;
-    if (hours > 0 && otherHoursOn(selectedDay, replacingId) + hours > 24) {
+    const already = myEntriesOn(selectedDay).filter((e) => e.taskId === selectedTaskId && e.id !== formEditId);
+    if (already.length && !formEditId) {
+      notes.push(`You already have ${fmtHrs(sumHrs(already))} hrs on this task this day. This adds a separate entry`);
+    }
+    if (hours > 0 && otherHoursOn(selectedDay, formEditId) + hours > 24) {
       notes.push("That's more than 24 hours for this day");
     }
     const assigned = option?.assignment ? assignedHours(option.assignment, { projects, people }) : 0;
     if (option?.assignment && assigned > 0 && hours > 0) {
-      const after = loggedOnTask(selectedTaskId, replacingId) + hours;
+      const after = loggedOnTask(selectedTaskId, formEditId) + hours;
       if (after - assigned > 0.005) {
         notes.push(`${fmtHrs(after - assigned)} hrs past your ${fmtHrs(assigned)} assigned — that's OK, your PM will see it`);
       }
@@ -718,6 +624,31 @@ function clearForm() {
   renderDay();
 }
 
+// Changing an approved entry sends it back to its PM, so ask first, and let
+// the PM know once it's saved. Pursuit hours that approve themselves don't ask.
+const needsReapproval = (entry) => entry && entry.approved && !autoApproves(projects.find((p) => p.id === entry.projectId));
+
+async function confirmReapproval(entry) {
+  if (!needsReapproval(entry)) return true;
+  return confirmDialog("Your PM will need to approve it again.", { title: "Change approved hours?", confirmText: "Change Hours" });
+}
+
+function tellPm(entry) {
+  if (!needsReapproval(entry)) return;
+  const project = projects.find((p) => p.id === entry.projectId);
+  const me = people.find((p) => p.id === selectedPersonId);
+  if (!project?.pmPersonId || project.pmPersonId === selectedPersonId) return;
+  notify({
+    to: project.pmPersonId, by: selectedPersonId, projectId: project.id,
+    text: `${me?.name || "Someone"} changed approved hours on ${projectShortName(project)} (${entryDate(entry.date)}). It needs your approval again.`,
+    link: "approvals.html",
+  });
+}
+
+const entryErrors = document.createElement("div");
+entryErrors.className = "entry-errors";
+existingHint.before(entryErrors);
+
 submitEntry.addEventListener("click", async () => {
   const projectId = selectedProjectId;
   const taskId = selectedTaskId;
@@ -725,126 +656,266 @@ submitEntry.addEventListener("click", async () => {
   const hours = Number(entryHours.value);
   const note = entryNote.value.trim();
 
+  clearFieldErrors(entryForm);
+  entryErrors.innerHTML = "";
   if (!projectId || !taskId) return showToast("Choose a task first.");
-  if (!hours || hours <= 0) return showToast("Enter hours worked.");
-  if (!note) return showToast("Add a note describing what you worked on.");
-  if (editConflict()) return showToast("You already have hours on that task this day — edit that entry instead.");
+  const errors = [];
+  if (!hours || hours <= 0) errors.push([entryHours, "Enter hours worked."]);
+  else if (otherHoursOn(date, formEditId) + hours > 24) errors.push([entryHours, "That's more than 24 hours for this day."]);
+  if (!note) errors.push([entryNote, "Add a note describing what you worked on."]);
+  if (showFieldErrors(errors, { into: entryErrors })) return;
 
-  const existing = existingEntry();
-  if (existing && (existing.invoiced || existing.paid)) {
-    return showToast("This day/task has already been invoiced and can't be changed here.");
-  }
-  if (otherHoursOn(date, formEditId || existing?.id) + hours > 24) {
-    return showToast("That's more than 24 hours for this day — check the hours.");
-  }
-
+  const editing = formEditId && timeEntries.find((e) => e.id === formEditId);
+  if (editing && !(await confirmReapproval(editing))) return;
   try {
-    const editing = formEditId && timeEntries.find((e) => e.id === formEditId);
-    if (editing) {
-      // Can move the entry to another task or project on the same day. Undo
-      // puts the old values (and any decline) back; an entry that was
-      // approved stays sent for approval again.
-      const before = {
-        projectId: editing.projectId, taskId: editing.taskId, hours: Number(editing.hours || 0), note: editing.note || "",
-        declined: !!editing.declined, declineReason: editing.declineReason || null,
-      };
-      await TimeEntries.update(editing.id, { projectId, taskId, hours, note, ...approvalFields(projectId, taskId) });
-      showToast("Entry updated.", {
-        action: "Undo",
-        onAction: () => TimeEntries.update(editing.id, before).catch((err) => showToast("Error: " + err.message)),
-      });
-    } else if (existing) {
-      await TimeEntries.update(existing.id, { hours, note, ...approvalFields(projectId, taskId) });
-      showToast("Entry updated.");
-    } else {
-      const person = people.find((p) => p.id === selectedPersonId);
-      await TimeEntries.add({
-        personId: selectedPersonId, projectId, taskId, date, hours, note,
-        rate: person ? person.rate : 0, ...approvalFields(projectId, taskId),
-      });
-      showToast("Hours logged.");
-    }
+    let undo = null;
+    let message;
+    const out = await saveWith(submitEntry, async () => {
+      if (editing) {
+        // Can move the entry to another task or project on the same day. Undo
+        // puts the old values back (an approved entry stays sent for approval
+        // again).
+        const before = {
+          projectId: editing.projectId, taskId: editing.taskId, hours: Number(editing.hours || 0), note: editing.note || "",
+          declined: !!editing.declined, declineReason: editing.declineReason || null,
+        };
+        await TimeEntries.update(editing.id, { projectId, taskId, hours, note, ...approvalFields(projectId, taskId) });
+        tellPm(editing);
+        message = "Entry updated.";
+        undo = () => TimeEntries.update(editing.id, before);
+      } else {
+        // A task that already has hours this day gets a second entry.
+        const ref = await TimeEntries.add({
+          personId: selectedPersonId, projectId, taskId, date, hours, note, ...approvalFields(projectId, taskId),
+        });
+        message = "Hours logged.";
+        if (ref?.id) undo = () => TimeEntries.remove(ref.id);
+      }
+    });
     clearForm();
+    if (out.queued) return showToast(QUEUED_MESSAGE);
+    showToast(message, undo ? { action: "Undo", onAction: () => undo().catch((err) => showToast("Error: " + err.message)) } : {});
   } catch (err) {
     showToast("Error: " + err.message);
   }
 });
 
-// ---------- The month's hours ----------
-// The month the calendar shows (or one picked with the list's arrows),
-// grouped by project, then task (with all-time totals, so e.g. hours on one
-// proposal add up across months). Click a task to see its entries; Edit
-// changes an entry's hours and note.
+// ---------- Your entries ----------
+// The month the calendar shows (or one picked with the arrows), for client
+// projects or Pursuits: a table per project, laid out like the Expenses
+// tables (Date | Task | Hours | Notes | Status) under the project's name,
+// newest first, with a total.
+// Click an entry's task, hours or note to change it in place (Enter or
+// clicking away saves, Escape cancels); x deletes. A change sends the entry
+// for approval again. Invoiced and paid entries are locked.
 const listAnchor = () => listMonth || firstOfMonth(new Date(calAnchor + "T00:00:00"));
+const listKindEl = document.getElementById("listKind");
+const inListKind = (e) => {
+  const internal = isInternal(projects.find((p) => p.id === e.projectId));
+  return listKind === "pursuits" ? internal : !internal;
+};
+// Tasks an entry can move to: the project's open tasks (and its own).
+const taskChoices = (e) => tasks
+  .filter((t) => t.projectId === e.projectId && (!t.closed || t.id === e.taskId))
+  .sort(byTaskName);
+
+function listEntryHtml(e, showStatus) {
+  const field = listEdit && listEdit.id === e.id ? listEdit.field : null;
+  const can = !isLocked(e);
+  const hours = fmtHrs(Number(e.hours || 0));
+  const taskText = esc(tasks.find((t) => t.id === e.taskId)?.name || "—");
+  const noteText = e.note ? esc(e.note) : "No note";
+  const choices = can ? taskChoices(e) : [];
+  const taskCell = field === "task"
+    ? `<td><select class="appr-inline" aria-label="Task">${choices.map((t) =>
+        `<option value="${t.id}" ${t.id === e.taskId ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></td>`
+    : choices.length > 1
+      ? `<td class="ts-task appr-editable" data-edit="task" title="Change task">${taskText}</td>`
+      : `<td class="ts-task">${taskText}</td>`;
+  const hoursCell = !can
+    ? `<td class="num">${hours}</td>`
+    : field === "hours"
+      ? `<td class="num"><input type="number" class="appr-inline appr-inline-hours" min="0" step="0.25" value="${Number(e.hours || 0)}" aria-label="Hours" /></td>`
+      : `<td class="num appr-editable" data-edit="hours" title="Change hours">${hours}</td>`;
+  const noteCell = !can
+    ? `<td class="appr-entry-note ${e.note ? "" : "appr-muted"}">${noteText}${declineNote(e)}</td>`
+    : field === "note"
+      ? `<td><textarea class="appr-inline appr-inline-note" rows="1" placeholder="What did you work on?" aria-label="Note">${esc(e.note || "")}</textarea>${declineNote(e)}</td>`
+      : `<td class="appr-entry-note appr-editable ${e.note ? "" : "appr-muted"}" data-edit="note" title="Change note">${noteText}${declineNote(e)}</td>`;
+  const edit = can
+    ? '<button type="button" class="ts-del" data-action="delete-entry" title="Delete entry" aria-label="Delete entry">&times;</button>'
+    : `<span class="exp-row-lock" title="Locked: on an invoice">${LOCK_ICON}<span class="sr-only">Locked</span></span>`;
+  return `<tr class="appr-entry ${field ? "editing" : ""}" data-entry-id="${e.id}">
+    <td class="appr-date"><button type="button" class="ts-day" data-action="go-day" title="Open this day">${entryDate(e.date)}</button></td>
+    ${taskCell}${hoursCell}${noteCell}
+    ${showStatus ? `<td class="exp-state">${statusPill(e)}</td>` : ""}
+    <td class="exp-edit">${edit}</td>
+  </tr>`;
+}
 
 function renderList(force = false) {
-  if (!selectedPersonId || holdRedraw(listView, force)) return;
+  if (!selectedPersonId) return;
+  // Don't redraw under someone typing in an entry.
+  if (!force && listEdit && listView.contains(document.activeElement) && document.activeElement.matches("input, select, textarea")) return;
   const anchor = listAnchor();
   // No going past this month.
   listNextBtn.disabled = monthKey(anchor) >= monthKey(new Date(todayISO() + "T00:00:00"));
-  const mine = myEntries();
-  const month = mine.filter((e) => e.date.startsWith(monthKey(anchor)));
+  listKindEl.querySelectorAll("button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.value === listKind);
+    b.setAttribute("aria-checked", b.dataset.value === listKind);
+  });
+  const month = myEntries().filter((e) => e.date.startsWith(monthKey(anchor)) && inListKind(e));
   listTitle.textContent = `— ${formatMonthLabel(anchor)}${month.length ? ` · ${fmtHrs(sumHrs(month))} hrs` : ""}`;
   if (!month.length) {
-    listView.innerHTML = `<div class="empty">Nothing logged in ${esc(formatMonthLabel(anchor))}.</div>`;
+    listView.innerHTML = `<div class="empty">No ${listKind === "pursuits" ? "Pursuit" : "project"} hours in ${esc(formatMonthLabel(anchor))}.</div>`;
     return;
   }
+  const showStatus = month.some((e) => statusPill(e));
   const order = sortProjects(projects).map((p) => p.id);
   const projectIds = [...new Set(month.map((e) => e.projectId))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  const taskName = (id) => tasks.find((t) => t.id === id)?.name || "—";
+  const newestFirst = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : byTaskName(
+    { name: tasks.find((t) => t.id === a.taskId)?.name || "" }, { name: tasks.find((t) => t.id === b.taskId)?.name || "" }));
 
-  listView.innerHTML = `<div class="pay-scroll"><table class="pay-table appr-table list-table entry-table">
-    <colgroup><col class="c-date" /><col class="c-task" /><col class="c-hours" /><col /><col class="c-actions" /><col class="c-chev" /></colgroup>
-    <thead><tr><th>Date</th><th>Task</th><th class="num">Hours</th><th>Notes</th><th></th><th></th></tr></thead>
-    ${projectIds.map((pid) => {
-      const project = projects.find((p) => p.id === pid);
-      const pEntries = month.filter((e) => e.projectId === pid);
-      const taskIds = [...new Set(pEntries.map((e) => e.taskId))].sort((a, b) => taskName(a).localeCompare(taskName(b), undefined, { numeric: true }));
-      return `<tbody>
-        <tr class="appr-group"><td colspan="2"><span class="pay-dot ${markClass(pid)}" style="--c:${projectColor(pid)};"></span><strong>${project ? esc(project.name) : "—"}</strong></td><td class="num">${fmtHrs(sumHrs(pEntries))}</td><td colspan="3"></td></tr>
-        ${taskIds.map((tid) => {
-          const key = `${pid}|${tid}`;
-          const open = openListKey === key;
-          const tEntries = pEntries.filter((e) => e.taskId === tid).sort((a, b) => (a.date < b.date ? -1 : 1));
-          const allTime = sumHrs(mine.filter((e) => e.taskId === tid));
-          const thisMonth = sumHrs(tEntries);
-          const declined = tEntries.some((e) => e.declined && !e.approved);
-          return `<tr class="appr-row ${open ? "open" : ""}" data-key="${esc(key)}">
-            <td class="appr-date">${dateRange(tEntries)}</td>
-            <td class="appr-task">${esc(taskName(tid))}</td>
-            <td class="num appr-subtotal">${fmtHrs(thisMonth)}</td>
-            <td class="appr-note appr-muted">${declined ? '<span class="pill red">Declined</span> ' : ""}${tEntries.length} ${tEntries.length === 1 ? "entry" : "entries"}${allTime - thisMonth > 0.005 ? ` · ${fmtHrs(allTime)} hrs all time` : ""}</td>
-            <td></td>
-            <td class="num"><span class="chev ${open ? "up" : ""}">&#9662;</span></td>
-          </tr>
-          ${open ? tEntries.map((e) => {
-            const editing = editingId === e.id;
-            return `<tr class="appr-entry ${editing ? "editing" : ""}" data-entry-id="${e.id}">
-              <td class="appr-date">${entryDate(e.date)}</td>
-              <td class="appr-task">${statusPill(e)}</td>
-              <td class="cell-td num">${editing ? hoursInput(e) : cellText(fmtHrs(Number(e.hours || 0)), "cell-hours")}</td>
-              <td class="cell-td">${editing ? noteInput(e) : cellText(esc(e.note || ""))}${declineNote(e)}</td>
-              <td class="cell-td" colspan="2">${isLocked(e) ? "" : rowActions(e)}</td>
-            </tr>`;
-          }).join("") : ""}`;
-        }).join("")}
-      </tbody>`;
-    }).join("")}
-  </table></div>`;
-  fitNotes(listView);
+  listView.innerHTML = projectIds.map((pid) => {
+    const project = projects.find((p) => p.id === pid);
+    const pEntries = month.filter((e) => e.projectId === pid).sort(newestFirst);
+    return `<div class="ts-proj">
+      <div class="ts-proj-head">
+        <h3><span class="pay-dot ${markClass(pid)}" style="--c:${projectColor(pid)};"></span>${project ? esc(project.name) : "—"}</h3>
+        <span class="ts-proj-hrs">${fmtHrs(sumHrs(pEntries))} hrs</span>
+      </div>
+      <div class="pay-scroll"><table class="appr-table exp-table ts-entries">
+        <colgroup><col class="c-date" /><col class="c-task" /><col class="c-hrs" /><col />${showStatus ? '<col class="c-state" />' : ""}<col class="c-edit" /></colgroup>
+        <thead><tr><th>Date</th><th>Task</th><th class="num">Hours</th><th>Notes</th>${showStatus ? '<th class="exp-state">Status</th>' : ""}<th class="exp-edit"><span class="sr-only">Delete</span></th></tr></thead>
+        <tbody>${pEntries.map((e) => listEntryHtml(e, showStatus)).join("")}</tbody>
+        <tfoot><tr class="exp-total-row"><td colspan="2">Total</td><td class="num">${fmtHrs(sumHrs(pEntries))}</td><td colspan="${showStatus ? 3 : 2}"></td></tr></tfoot>
+      </table></div>
+    </div>`;
+  }).join("");
 }
+
+// Click hours or a note (or Change task) to change just that.
+function startListEdit(id, field) {
+  listEdit = { id, field };
+  renderList(true);
+  const el = listView.querySelector(".appr-inline");
+  if (!el) return;
+  el.focus();
+  if (el.tagName === "SELECT") {
+    try { el.showPicker(); } catch (_) { /* not supported: it's focused */ }
+  } else if (el.tagName === "TEXTAREA") {
+    fitListNote(el);
+    el.setSelectionRange(el.value.length, el.value.length);
+  } else {
+    el.select();
+  }
+}
+
+function fitListNote(el) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
+
+function cancelListEdit() {
+  listEdit = null;
+  renderList(true);
+}
+
+// Saves the field being changed, if it did, with Undo. The entry goes back
+// for approval (see approvalFields).
+async function commitListEdit(el) {
+  if (!listEdit) return;
+  const { id, field } = listEdit;
+  listEdit = null;
+  const entry = timeEntries.find((x) => x.id === id);
+  if (!entry || isLocked(entry)) return renderList(true);
+  let key = field;
+  let value = el.value;
+  let message;
+  if (field === "hours") {
+    value = Number(value);
+    if (value === Number(entry.hours || 0)) return renderList(true);
+    if (!(value > 0)) { renderList(true); return showToast("Enter hours worked."); }
+    if (otherHoursOn(entry.date, entry.id) + value > 24) { renderList(true); return showToast("That's more than 24 hours for this day — check the hours."); }
+    message = `Hours ${fmtHrs(Number(entry.hours || 0))} → ${fmtHrs(value)}.`;
+  } else if (field === "note") {
+    value = value.trim();
+    if (value === (entry.note || "")) return renderList(true);
+    if (!value) { renderList(true); return showToast("Add a note describing what you worked on."); }
+    message = "Note saved.";
+  } else {
+    key = "taskId";
+    if (value === entry.taskId) return renderList(true);
+    message = `Moved to ${tasks.find((t) => t.id === value)?.name || "that task"}.`;
+  }
+  const before = {
+    [key]: key === "note" ? entry.note || "" : key === "hours" ? Number(entry.hours || 0) : entry[key],
+    approved: !!entry.approved, approvedDate: entry.approvedDate || null,
+    declined: !!entry.declined, declineReason: entry.declineReason || null,
+  };
+  renderList(true);
+  if (!(await confirmReapproval(entry))) return;
+  try {
+    await TimeEntries.update(id, { [key]: value, ...approvalFields(entry.projectId, key === "taskId" ? value : entry.taskId) });
+    tellPm(entry);
+    showToast(message, {
+      action: "Undo",
+      onAction: () => TimeEntries.update(id, before).catch((err) => showToast("Error: " + err.message)),
+    });
+  } catch (err) {
+    showToast("Error: " + err.message);
+  }
+}
+
+listView.addEventListener("click", (e) => {
+  const row = e.target.closest("tr[data-entry-id]");
+  if (!row) return;
+  const entry = timeEntries.find((x) => x.id === row.dataset.entryId);
+  if (!entry) return;
+  const btn = e.target.closest("[data-action]");
+  if (btn?.dataset.action === "go-day") {
+    selectDay(entry.date);
+    return dayCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (btn?.dataset.action === "delete-entry") return deleteEntry(entry);
+  const cell = e.target.closest("[data-edit]");
+  if (cell && !(listEdit && listEdit.id === entry.id && listEdit.field === cell.dataset.edit)) startListEdit(entry.id, cell.dataset.edit);
+});
+// Enter saves (a note doesn't take new lines); Escape cancels.
+listView.addEventListener("keydown", (e) => {
+  if (!e.target.matches(".appr-inline")) return;
+  if (e.key === "Enter") {
+    e.preventDefault();
+    e.target.blur();
+  }
+  if (e.key === "Escape") {
+    e.preventDefault();
+    cancelListEdit();
+  }
+});
+listView.addEventListener("focusout", (e) => {
+  if (e.target.matches(".appr-inline") && listEdit) commitListEdit(e.target);
+});
+listView.addEventListener("change", (e) => {
+  if (e.target.matches("select.appr-inline")) e.target.blur();
+});
+listView.addEventListener("input", (e) => {
+  if (e.target.matches("textarea.appr-inline")) fitListNote(e.target);
+});
+
+listKindEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-value]");
+  if (!btn || btn.dataset.value === listKind) return;
+  listKind = btn.dataset.value;
+  listEdit = null;
+  try { localStorage.setItem("pb_timesheet_list", listKind); } catch (_) { /* no storage */ }
+  renderList(true);
+});
 
 function shiftList(n) {
   listMonth = addMonths(listAnchor(), n);
-  editingId = null;
+  listEdit = null;
   renderList(true);
 }
 document.getElementById("listPrev").addEventListener("click", () => shiftList(-1));
 listNextBtn.addEventListener("click", () => shiftList(1));
-
-listView.addEventListener("click", (e) => {
-  const row = e.target.closest("tr.appr-row");
-  if (!row) return;
-  openListKey = openListKey === row.dataset.key ? null : row.dataset.key;
-  renderList();
-});

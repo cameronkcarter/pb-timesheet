@@ -10,7 +10,9 @@
 
   --navy: var(--civic-purple);  /* primary: buttons, links, headings accents */
   --navy-light: #8a46a8;
-  --accent: #d98936;            /* selected nav tab */
+  --accent: #d98936;            /* orange: today line, events, spent bars */
+  --accent-strong: #ad6219;     /* selected nav tab (white text at 4.6:1) */
+  --input-border: #968e9c;      /* form fields (3:1 on white); cards keep --border */
   --bg: #f7f4ee;
   --card: #ffffff;
   --border: #e6e0e8;
@@ -73,9 +75,9 @@ nav a:hover {
 
 nav [hidden] { display: none !important; }
 /* A line under a page's title (Approvals). */
-.page-intro { margin: -8px 0 16px; color: var(--text-muted); font-size: 14px; }
+
 nav a.active {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
 }
 
@@ -219,7 +221,7 @@ input[type="date"],
 textarea {
   width: 100%;
   padding: 9px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--input-border);
   border-radius: 6px;
   font-size: 14px;
   background: #fff;
@@ -573,18 +575,6 @@ td.accordion-cell {
   gap: 6px;
 }
 
-.inline-form {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-  flex-wrap: wrap;
-}
-
-.inline-form > div {
-  flex: 1;
-  min-width: 140px;
-}
-
 .toast {
   position: fixed;
   bottom: 20px;
@@ -914,12 +904,6 @@ button.ts-task-more:hover { background: #f6f1f8; }
 #existingHint.warn { margin-top: 8px; }
 
 /* The month's hours: like Approvals, entries open under their task. */
-.list-table { margin-top: 0; }
-.list-table col.c-actions { width: 150px; }
-.list-table tr.appr-entry td.cell-td { padding: 1px 1px; }
-.list-table .cell { font-size: 13px; }
-.list-table .appr-task .pill { font-size: 11px; padding: 1px 7px; }
-.list-table .appr-note .pill { font-size: 11px; padding: 1px 7px; margin-right: 4px; }
 
 @media (max-width: 600px) {
   /* Scrolls sideways, like other tables on phones. */
@@ -1332,97 +1316,6 @@ button:disabled:hover {
   line-height: 1;
 }
 
-/* ---------- Assignments shown under their task ---------- */
-.due-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  font-size: 13px;
-  background: #faf8fb;
-}
-
-.due-item + .due-item {
-  margin-top: 2px;
-}
-
-.due-mark {
-  width: 16px;
-  flex-shrink: 0;
-  text-align: center;
-  color: var(--green);
-  font-weight: 700;
-}
-
-.due-item:not(.done) .due-mark::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #c9bdd1;
-  vertical-align: 2px;
-}
-
-.due-item.soon:not(.done) .due-mark::before { background: #e0a050; }
-.due-item.overdue:not(.done) .due-mark::before { background: var(--red); }
-
-button.small.due-btn {
-  margin: 0;
-  padding: 3px 9px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-button.due-btn.due-complete {
-  background: #fff;
-  color: var(--green);
-  border: 1px solid #b9dcbc;
-}
-
-button.due-btn.due-complete:hover {
-  background: #e8f3e9;
-}
-
-.due-title {
-  flex: 1;
-  font-weight: 600;
-  min-width: 0;
-}
-
-.due-who {
-  font-weight: 400;
-  color: var(--text-muted);
-}
-
-.due-when {
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.due-item.soon .due-when {
-  color: #9a5a16;
-  font-weight: 600;
-}
-
-.due-item.overdue .due-when {
-  color: var(--red);
-  font-weight: 600;
-}
-
-.due-item.done .due-title {
-  color: var(--text-muted);
-  text-decoration: line-through;
-  font-weight: 400;
-}
-
-button.link-btn.due-edit {
-  margin: 0;
-  padding: 0 2px;
-  font-size: 12px;
-}
-
 /* Small "2 due" marker on task rows. */
 .due-chip {
   display: inline-block;
@@ -1439,16 +1332,6 @@ button.link-btn.due-edit {
 .due-chip.overdue {
   background: #fbe3e0;
   color: var(--red);
-}
-
-@media (max-width: 600px) {
-  .due-item {
-    flex-wrap: wrap;
-  }
-  .due-when {
-    width: 100%;
-    padding-left: 28px;
-  }
 }
 
 /* Staff > Features: one checkbox per optional feature. */
@@ -2172,27 +2055,10 @@ button.link-btn.pay-more {
     justify-content: flex-start;
   }
 }
-/* Subtasks stay on one line; long titles are cut off with "…". */
-.due-title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Internal tasks: Task column width matches the name column of the people
    rows below (20px cell padding + 180px + 20px gap, less the 10px header padding), so hours line up. */
 th.internal-task-col {
   width: 210px;
-}
-
-.person-email {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.person-email.missing {
-  color: #9a5a16;
-  font-weight: 600;
 }
 
 /* Login: Google sign-in button. */
@@ -2473,23 +2339,6 @@ table.inv-people {
 }
 /* "Review" on each project ready to invoice: solid, the page's main action.
    Once open it turns to an outlined "Close". */
-.inv-review {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 64px;
-  padding: 5px 12px;
-  border: 1px solid var(--navy);
-  border-radius: 6px;
-  background: var(--navy);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.inv-table tr.inv-row:hover .inv-review { background: var(--navy-light); border-color: var(--navy-light); }
-.inv-review.open,
-.inv-table tr.inv-row:hover .inv-review.open { background: #fff; color: var(--navy); border-color: #d3c3de; }
 
 /* A project's labor: even columns, Billed to Client and Staff Pay shaded
    apart under their own headings. */
@@ -3233,7 +3082,6 @@ select.analytics-select {
 .chart-tip b { margin-left: auto; padding-left: 12px; color: var(--text); }
 .chart-tip .tip-total { border-top: 1px solid var(--border); padding-top: 3px; margin-top: 2px; }
 
-
 /* Analytics header wraps on narrow screens; month labels thin out. */
 .appr-head:has(#analyticsRange) { flex-wrap: wrap; }
 .segmented.segmented-small button { white-space: nowrap; }
@@ -3347,7 +3195,6 @@ button.appr-unapprove {
 
 button.appr-unapprove:hover { color: var(--red); background: #fff; }
 
-
 /* ---------- Nav on phones: links wrap under the logo ---------- */
 @media (max-width: 700px) {
   nav {
@@ -3441,7 +3288,7 @@ button.appr-unapprove:hover { color: var(--red); background: #fff; }
   box-shadow: 0 0 0 2px var(--red);
   animation: nudge 0.35s ease-in-out;
 }
-.needs-choice-hint { color: #9a5a16 !important; font-weight: 600; }
+
 @keyframes nudge {
   25% { transform: translateX(-4px); }
   75% { transform: translateX(4px); }
@@ -3467,8 +3314,6 @@ button.appr-unapprove:hover { color: var(--red); background: #fff; }
 
 .project-head h2 { margin: 0; }
 .project-head-top button { margin: 0; flex: 0 0 auto; }
-.head-info-link { flex: 0 0 auto; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; }
-.head-info-link:hover { text-decoration: underline; }
 
 .project-head-meta {
   margin-top: 2px;
@@ -3627,22 +3472,14 @@ button.swatch.on { box-shadow: 0 0 0 2px var(--c); }
 .card.project-switch { padding: 0; }
 .project-picker { padding: 14px 0 14px; }
 .project-picker .chip-label { margin-top: 0; }
-.project-picker-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding-right: 20px;
-}
-.project-picker-row .project-chips { flex: 1; min-width: 0; }
-.project-picker-row button#openAddProject { margin: 0; flex: 0 0 auto; }
+
 .card.project-switch .project-head {
   border-bottom: none;
   border-top: 1px solid var(--border);
 }
 
 /* ---------- Timesheet project chips ---------- */
-.project-chips.ts-project-chips { padding: 0; margin-top: 8px; }
-.ts-project-chips button.project-chip { padding: 4px 11px; font-size: 13px; }
+
 .ts-project-selected {
   margin-top: 10px;
   padding: 7px 12px;
@@ -4353,12 +4190,8 @@ select.setup-add-person { width: auto; margin: 10px 0 0; font-size: 13px; }
 .staff-table th.num, .staff-table td.num { text-align: right; white-space: nowrap; }
 
 /* Default expense rates: a group's categories sit together under its name. */
-.cat-block { padding: 4px 0; border-bottom: 1px solid var(--border); }
-.cat-block.grouped { background: #fbf9fc; }
-.cat-block .cat-row { padding: 3px 6px; border-top: none; }
+
 .cat-head { padding: 0 6px 6px; }
-.cat-block .cat-add-to { margin: 2px 0 4px; padding-left: 6px; }
-.cat-group-name { font-weight: 600; }
 
 /* ---------- Approvals: one panel each for waiting, approved and internal ---------- */
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -4604,7 +4437,6 @@ button.swatch.taken::after {
 .unpaid-tag { color: #6f6874; background: #f1eef3; border: 1px solid #ddd6e2; }
 .closed-tag { color: #fff; background: #8f8796; border: 1px solid #8f8796; }
 .pay-tag.big, .unpaid-tag.big { font-size: 13px; padding: 4px 12px; }
-
 
 button.pursuit-closed-toggle {
   margin: 6px 0 0; padding: 8px 4px; width: 100%; text-align: left; background: none; border: none; box-shadow: none;
@@ -5043,7 +4875,6 @@ a.stat-link:hover { color: var(--navy); }
 .exp-head-actions { display: flex; align-items: center; gap: 8px; }
 .exp-head-actions button { margin: 0; }
 /* Download receipts */
-.rcpt-dl-label { margin: 0 0 5px; font-size: 12px; font-weight: 600; }
 .modal.sheet-modal.rcpt-dl-modal { max-width: 600px; }
 /* The groups to pick: tick one or more; the footer sums what's ticked. */
 .rcpt-dl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -5063,7 +4894,6 @@ a.stat-link:hover { color: var(--navy); }
 .rcpt-dl-table tfoot td { font-weight: 700; background: #faf8fb; border-top: 2px solid #cfc4d6; border-bottom: none; }
 .rcpt-dl-missing { color: #8a4f10; font-weight: 600; }
 .rcpt-dl-empty { color: var(--text-muted); text-align: center; }
-.rcpt-dl-modal .field { margin-top: 16px; }
 
 /* ---------- Expenses tab tables ---------- */
 /* Panels and tables match Projects and Invoices: the project tag beside
@@ -5252,6 +5082,122 @@ table.exp-table { min-width: 820px; }
   text-underline-offset: 3px;
 }
 
+/* Timesheet: Your Entries. A table per project, laid out like the
+   Expenses tables (column lines, banded rows, total), under the project's
+   tag. Task, hours and notes change in place; x deletes. */
+.ts-list-tools { display: flex; align-items: center; gap: 10px; }
+.ts-list-tools .segmented { margin: 0; }
+.ts-proj + .ts-proj { margin-top: 28px; }
+.ts-proj-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 6px 0 10px; }
+.ts-proj-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+.ts-proj-head .pay-dot { vertical-align: 1px; }
+.ts-proj-hrs { font-size: 13px; font-weight: 600; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ts-entries col.c-date { width: 104px; }
+.ts-entries col.c-task { width: 30%; }
+.ts-entries col.c-hrs { width: 72px; }
+.ts-entries col.c-state { width: 104px; }
+.ts-entries col.c-edit { width: 36px; }
+.ts-entries td.ts-task { font-weight: 600; line-height: 1.35; }
+.ts-entries td.appr-entry-note { line-height: 1.35; }
+.ts-entries td.exp-state .pay-status { min-width: 72px; box-sizing: border-box; text-align: center; }
+.ts-entries select.appr-inline { width: 100%; }
+.ts-entries button.ts-day { font: inherit; color: inherit; padding: 0; margin: 0; border: 0; background: none; text-decoration: none; cursor: pointer; }
+.ts-entries button.ts-day:hover,
+.ts-entries button.ts-day:focus-visible { color: var(--civic-purple); text-decoration: underline; }
+.ts-entries button.ts-del {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; margin: 0;
+  border: none; border-radius: 6px; background: none;
+  color: #b3a9bb; font-size: 18px; line-height: 1; cursor: pointer;
+}
+.ts-entries button.ts-del:hover,
+.ts-entries button.ts-del:focus-visible { color: var(--red); background: #fdecea; }
+.ts-entries .declined-note { margin-top: 2px; }
+
+/* Project picker cards (Projects, Expenses, Pursuits): search on its own
+   line with its button (+ New Project) at the right, chips under it with no
+   label, on a light tinted band joined to the project's info below it. */
+.card.project-switch .project-picker { background: #f6f2f8; }
+.card.project-switch .project-picker .chip-label { display: none; }
+.card.project-switch .project-picker .project-chips { margin-top: 12px; }
+.card.project-switch .picker-top > button,
+.card.project-switch .picker-top > a { margin-left: auto; }
+
+/* Field errors (showFieldErrors in util.js) and the "Can't load" bar. */
+[aria-invalid="true"] { border-color: var(--red) !important; box-shadow: 0 0 0 1px var(--red); }
+.field-error { color: var(--red); font-size: 13px; margin-top: 4px; }
+.load-error { background: #fdecea; color: var(--red); text-align: center; padding: 8px; font-size: 14px; font-weight: 600; }
+.load-error .link-btn { color: var(--red); text-decoration: underline; font-weight: 600; margin: 0 0 0 6px; }
+
+/* Timesheet day table (under the calendar): the Your Entries look, with the
+   project in the first column and the pencil and x together at the end. */
+.ts-day-table col.c-proj { width: 150px; }
+.ts-day-table col.c-task { width: 26%; }
+.ts-day-table col.c-edit { width: 70px; }
+.ts-day-table td.ts-day-proj { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-day-table td.ts-day-proj .pay-dot { vertical-align: 1px; }
+.ts-day-table td.ts-task { font-weight: 500; }
+.ts-day-btns { display: inline-flex; align-items: center; gap: 4px; }
+.exp-table.ts-day-table tbody tr.appr-entry td.exp-edit { padding-right: 8px; }
+.ts-day-table tr.in-form td { background: #f3ecf7; }
+.ts-day-table tr.in-form td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
+
+/* Approvals: a heading and table per project, like Your Entries and
+   Expenses. Each person (each task in Internal Hours) is a shaded row with
+   their totals and Approve; their entries sit under it with Task as a
+   column. Click the person's row to fold their entries away. */
+.appr-panel-body .appr-projects { padding: 14px 16px 16px; }
+.appr-panel-body .appr-projects .pay-scroll { padding: 0; }
+.appr-proj + .appr-proj { margin-top: 28px; }
+.appr-proj-head { align-items: center; }
+.appr-proj-side { display: flex; align-items: center; gap: 12px; }
+.appr-proj-side button { margin: 0; }
+/* Fits the card: no sideways scroll; task and notes wrap. */
+table.appr-hours-table, table.appr-hours-table.appr-no-money { width: 100%; min-width: 0; }
+.appr-hours-table col.c-date { width: 96px; }
+.appr-hours-table col.c-task { width: 26%; }
+.appr-hours-table col.c-hours { width: 60px; }
+.appr-hours-table col.c-billed { width: 92px; }
+.appr-hours-table col.c-actions.pending { width: 150px; }
+.appr-hours-table col.c-actions.approved { width: 150px; }
+.appr-table.appr-hours-table td.appr-task { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.35; }
+.appr-hours-table td.appr-entry-note { white-space: normal; overflow-wrap: anywhere; }
+.appr-hours-table td.appr-date { white-space: nowrap; }
+.exp-table.appr-hours-table tbody tr.appr-entry td { background: #fff; }
+.exp-table.appr-hours-table tbody tr.appr-entry.stripe td { background: #faf8fb; }
+.exp-table.appr-hours-table tbody tr.appr-entry:hover td { background: #faf7fc; }
+.exp-table.appr-hours-table tbody tr.appr-entry.editing td { background: #faf6fc; }
+.exp-table.appr-hours-table tbody tr.appr-entry td.appr-date { padding-left: 14px; }
+.appr-hours-table tbody tr.appr-row td {
+  background: #f3ecf7;
+  border-top: 1px solid #ddd0e6;
+  border-bottom: 1px solid #ddd0e6;
+  padding: 8px 10px;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.appr-hours-table tbody tr.appr-row:hover td { background: #ede2f3; }
+.appr-hours-table tbody tr.appr-row:not(:first-child) td { border-top: 2px solid #d9c8e4; }
+.appr-hours-table tbody tr.appr-row td.appr-who { font-weight: 700; }
+.appr-hours-table tbody tr.appr-row td.num { font-weight: 700; }
+.appr-hours-table tbody tr.appr-row button { margin: 0; }
+.appr-hours-table tr.appr-row .chev { display: inline-block; width: 14px; margin-right: 6px; color: var(--text-muted); transform: rotate(-90deg); transition: transform .15s; vertical-align: middle; }
+.appr-hours-table tr.appr-row .chev.up { transform: none; }
+.appr-hours-table tr.appr-row .pb-person,
+.appr-hours-table tr.appr-row .appr-task-head { vertical-align: middle; }
+.appr-hours-table .appr-entry-note { line-height: 1.35; }
+.appr-hours-table th.appr-actions { padding: 0; }
+.appr-hours-table td.appr-actions .appr-btns { justify-content: flex-end; }
+.appr-hours-table td.appr-actions > button { margin: 0 0 0 6px; }
+.appr-hours-table select.appr-inline { width: 100%; }
+
+/* Approvals tab: how many hours wait for you (approvals-badge.js). */
+nav a .nav-count {
+  display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
+  border-radius: 9px; background: #e0573f; color: #fff; font-size: 11px; font-weight: 700;
+  line-height: 18px; text-align: center; vertical-align: 1px; box-sizing: border-box;
+}
+
 /* Expense popup: a receipt error stays until it's dismissed. */
 .exp-sheet .field-error.exp-receipt-error:not([hidden]) {
   display: flex; align-items: flex-start; gap: 8px;
@@ -5285,12 +5231,50 @@ table.exp-table { min-width: 820px; }
 .exp-table button.exp-rcpt-more:focus-visible { opacity: 1; }
 .exp-table button.exp-rcpt-more:hover { border-color: var(--navy); background: #f3e9f6; }
 
-/* Nav tabs: how many wait for you (expenses-badge.js). */
-nav a .nav-count {
-  display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px;
-  border-radius: 9px; background: #e0573f; color: #fff; font-size: 11px; font-weight: 700;
-  line-height: 18px; text-align: center; vertical-align: 1px; box-sizing: border-box;
+/* Less motion when the computer asks for it (L5). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
+
+/* One focus ring for every control (M8). Fields keep their own border
+   highlight; on the dark nav the ring is white. */
+:where(button, a, summary, [tabindex], input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+:where(input, select, textarea):focus-visible { outline: 2px solid var(--navy); outline-offset: 0; }
+nav :where(a, button):focus-visible { outline-color: #fff; }
+.toast :where(button):focus-visible { outline-color: #fff; }
+
+/* Small, icon and link buttons get a bigger hit area without looking any
+   bigger (M9). */
+:where(button.icon-btn, button.small, button.link-btn) { position: relative; }
+:where(button.icon-btn, button.small, button.link-btn)::after { content: ""; position: absolute; inset: -4px -3px; }
+
+/* Staging: the banner stays at the top as the page scrolls (W27). */
+.staging-banner {
+  position: sticky; top: 0; z-index: 1000;
+  background: #2a7f8f; color: #fff; text-align: center;
+  padding: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.2px;
+}
+
+/* While a page is still loading, empty-state text stays hidden (M4). */
+body[data-loading] :is(.empty, .pay-empty, .notif-empty, .setup-none, .rcpt-dl-empty, .appr-muted) { visibility: hidden; }
+
+/* Approvals: hovering a waiting entry's amount swaps in "No charge" (same
+   line, so rows keep their height). */
+.appr-hours-table td.appr-nc-cell { position: relative; }
+.appr-hours-table button.appr-nocharge {
+  position: absolute; inset: 0; width: 100%; margin: 0; padding: 0 10px;
+  display: flex; align-items: center; justify-content: flex-end;
+  font-size: 12px; font-weight: 700; color: #9a5a16; text-decoration: none;
+  background: #fbefe2; border: none; border-radius: 0;
+  opacity: 0; transition: opacity 0.12s;
+}
+.appr-hours-table td.appr-nc-cell:hover button.appr-nocharge,
+.appr-hours-table button.appr-nocharge:focus-visible { opacity: 1; }
+.appr-hours-table button.appr-nocharge:hover { text-decoration: underline; }
+
 /* Expenses tab: how many files make up a receipt, on its icon when over 1. */
 .exp-rcpt-btn { position: relative; }
 .exp-rcpt-count {
@@ -5301,16 +5285,5 @@ nav a .nav-count {
   pointer-events: none;
 }
 
-/* Download receipts: step 2, the preview of what goes in. */
-.modal.sheet-modal.rcpt-dl-modal.wide { max-width: 860px; }
-.rcpt-dl-list tbody tr { cursor: default; }
-.rcpt-dl-list tbody tr:hover td { background: none; }
-.rcpt-dl-list td { vertical-align: top; }
-.rcpt-dl-list .rcpt-dl-date { white-space: nowrap; }
-.rcpt-dl-list .rcpt-dl-desc { overflow-wrap: anywhere; }
-.rcpt-dl-list .rcpt-dl-st { white-space: nowrap; }
-.rcpt-dl-list tr.rcpt-dl-group td { font-weight: 700; color: var(--navy); background: #f3e9f6; }
-.rcpt-dl-ok { color: #2f6b3a; font-weight: 600; }
-.rcpt-dl-na { color: var(--text-muted); }
-.rcpt-dl-bad { color: #a8322a; font-weight: 700; cursor: help; }
+/* Download receipts: room above an error under the layout picker. */
 #rcptDlError { margin-top: 14px; }

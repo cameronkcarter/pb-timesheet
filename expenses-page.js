@@ -13,13 +13,13 @@
 //   - Admins invoice them and mark them paid on Invoices.
 // Subconsultant invoices are listed for PMs and admins, marked "Sub".
 import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./db.js";
-import { esc, personHtml, formatCurrency, showToast, sortProjects, entryDate, projectColor, projectShortName } from "./util.js";
+import { esc, personHtml, formatCurrency, showToast, showFieldErrors, sortProjects, entryDate, projectColor, projectShortName } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, expenseLabel, ICONS } from "./expenses.js";
 import { openReceiptsDialog } from "./receipts-pdf.js";
 import { openReceiptPreview } from "./receipt-preview.js";
-import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, getReceiptBlob, ReceiptError, ACCEPT } from "./receipts.js";
+import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, getReceiptBlob, ReceiptError, ACCEPT, receiptCount, receiptNames } from "./receipts.js";
 import { isInternal } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -247,10 +247,13 @@ function receiptCell(e) {
     // + (on hover) adds more files to the end of the same receipt PDF.
     const more = canAddReceipt(e)
       ? `<button type="button" class="exp-rcpt-more" data-action="add-more-receipt" data-id="${e.id}" title="Add more to this receipt" aria-label="Add more to this receipt">+</button>` : "";
-    const n = Number(e.receipt.files) || 1;
+    // Several files: a count on the icon, every file name on hover.
+    const n = receiptCount(e.receipt);
+    const names = receiptNames(e.receipt);
     const count = n > 1 ? `<span class="exp-rcpt-count" aria-hidden="true">${n}</span>` : "";
-    const title = n > 1 ? `${e.receipt.fileName || "Receipt"} (${n} receipts)` : (e.receipt.fileName || "Receipt");
-    return `<td class="exp-rcpt"><span class="exp-rcpt-has"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(title)}" aria-label="${n > 1 ? `Open receipt (${n} files)` : "Open receipt"}">${ICONS.receipt}${count}</button>${more}</span></td>`;
+    const unit = Number(e.receipt.files) ? "files" : "pages";
+    const title = names.length > 1 ? names.join("\n") : n > 1 ? `${names[0]} (${n} ${unit})` : names[0];
+    return `<td class="exp-rcpt"><span class="exp-rcpt-has"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(title)}" aria-label="${n > 1 ? `Open receipt (${n} ${unit})` : "Open receipt"}">${ICONS.receipt}${count}</button>${more}</span></td>`;
   }
   // Mileage: no receipt needed.
   if (e.kind === "project" && categoryInfo(e.category) && !categoryInfo(e.category).receipt) {
@@ -272,7 +275,7 @@ function rowHtml(e) {
   const lead = `<td class="appr-date">${entryDate(e.date)}</td><td class="appr-who">${who}</td>`;
   if (declining === e.id) {
     return `<tr class="appr-entry editing" data-id="${e.id}">${lead}
-      <td colspan="${receiptsEnabled ? 4 : 3}"><input type="text" class="appr-reason" placeholder="Reason (optional)" aria-label="Reason for declining" /></td>
+      <td colspan="${receiptsEnabled ? 4 : 3}"><input type="text" class="appr-reason" placeholder="Reason" aria-label="Reason for declining" /></td>
       <td class="exp-state" colspan="2"><div class="appr-btns">
         <button type="button" class="small secondary" data-action="cancel-decline">Cancel</button>
         <button type="button" class="small danger" data-action="confirm-decline" data-id="${e.id}">Decline</button>
@@ -323,7 +326,7 @@ function renderTables(all, project) {
   const openEl = section("expOpen");
   const waiting = open.filter((e) => stageOf(e) === "waiting" && e.kind !== "sub");
   openEl.querySelector(".exp-head-actions").innerHTML = project && manages(project.id) && waiting.length
-    ? `<button type="button" class="small btn-approve-project" data-action="approve-all" data-id="${project.id}">Approve all (${waiting.length})</button>` : "";
+    ? `<button type="button" class="small btn-approve-project" data-action="approve-all" data-id="${project.id}">Approve All (${waiting.length})</button>` : "";
   openEl.querySelector(".exp-body").innerHTML = open.length ? tableHtml(open)
     : `<div class="empty">${all.length ? "Nothing waiting to be invoiced." : "No expenses on this project yet."}</div>`;
 
@@ -415,8 +418,18 @@ const tagged = (list) => list.map((e) => ({ ...e, isExpense: true }));
 async function approve(list, message) {
   try {
     await Expenses.approve(list.map((e) => e.id));
-    showToast(message);
-    notifyEntries(tagged(list), { by: me, data: { people, projects }, verb: "approved" });
+    const sent = notifyEntries(tagged(list), { by: me, data: { people, projects }, verb: "approved" });
+    showToast(message, {
+      action: "Undo",
+      onAction: async () => {
+        try {
+          await Promise.all(list.map((e) => Expenses.update(e.id, { approved: false, approvedDate: null })));
+          unnotify(await sent);
+        } catch (err) {
+          showToast("Couldn't undo. Check your connection and try again.");
+        }
+      },
+    });
   } catch (err) {
     showToast("Couldn't approve. Check your connection and try again.");
   }
@@ -513,13 +526,18 @@ $("expPage").addEventListener("click", async (ev) => {
     return;
   }
   if (action === "confirm-decline") {
-    const reason = btn.closest("tr").querySelector(".appr-reason").value.trim();
+    const reasonEl = btn.closest("tr").querySelector(".appr-reason");
+    const reason = reasonEl.value.trim();
+    if (!reason) {
+      showFieldErrors([[reasonEl, "Add a reason so they know what to fix."]]);
+      return reasonEl.focus();
+    }
     try {
-      await Expenses.update(exp.id, { declined: true, declineReason: reason || null, approved: false, approvedDate: null });
+      await Expenses.update(exp.id, { declined: true, declineReason: reason, approved: false, approvedDate: null });
       declining = null;
       render();
       showToast("Declined. It's back with them to fix.");
-      notifyEntries(tagged([exp]), { by: me, data: { people, projects }, verb: "declined", after: reason ? `: “${reason}”` : "" });
+      notifyEntries(tagged([exp]), { by: me, data: { people, projects }, verb: "declined", after: `: “${reason}”` });
     } catch (err) {
       showToast("Couldn't decline. Check your connection and try again.");
     }
@@ -571,14 +589,17 @@ receiptInput.addEventListener("change", async () => {
   let saved = null;
   try {
     const oldPath = more ? exp.receipt.path : null;
-    const added = files.length;
+    const added = files.map((f) => f.name);
     if (more) {
       const blob = await getReceiptBlob(oldPath);
       files.unshift(new File([blob], exp.receipt.fileName || "Receipt.pdf", { type: "application/pdf" }));
     }
     const built = await buildReceipt(files);
     // How many files make up the receipt (older receipts count as one).
-    if (more) built.files = (exp.receipt.files || 1) + added;
+    if (more) {
+      built.files = receiptCount(exp.receipt) + added.length;
+      built.fileNames = [...receiptNames(exp.receipt), ...added];
+    }
     saved = await saveReceiptFile(exp, built, me);
     await Expenses.update(exp.id, { receipt: saved });
     if (oldPath && oldPath !== saved.path) deleteReceiptFile(oldPath);

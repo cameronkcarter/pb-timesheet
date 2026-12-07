@@ -12,9 +12,11 @@ import {
   orderBy,
   writeBatch,
   serverTimestamp,
+  deleteField,
+  getDocs,
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
-import { IS_STAGING } from "./session.js";
-import { setProjectColors } from "./util.js";
+import { IS_STAGING, getSessionPersonId } from "./session.js";
+import { setProjectColors, showLoadError } from "./util.js";
 import {
   listenTest,
   addTest,
@@ -23,22 +25,47 @@ import {
   markInvoicedTest,
   markPaidTest,
   approveTest,
+  readTest,
 } from "./sandbox.js";
 
-function listenCollection(name, callback, orderByField) {
-  if (IS_STAGING) return listenTest(name, callback, orderByField);
+// Until every collection on the page has loaded once, <body data-loading>
+// keeps "nothing here yet" text hidden, so a page that's still loading
+// doesn't look empty (M4).
+let loadsPending = 0;
+function startLoad() {
+  loadsPending++;
+  if (typeof document !== "undefined") document.body?.setAttribute("data-loading", "");
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    if (--loadsPending <= 0 && typeof document !== "undefined") document.body?.removeAttribute("data-loading");
+  };
+}
+
+function listenCollection(name, callback, orderByField, constraints = []) {
+  const loaded = startLoad();
+  if (IS_STAGING) return listenTest(name, (rows) => { callback(rows); loaded(); }, orderByField);
   let unsub = null;
   let cancelled = false;
   authReady.then(() => {
-    if (cancelled) return;
+    if (cancelled) return loaded();
     const ref = collection(db, name);
-    const q = orderByField ? query(ref, orderBy(orderByField)) : ref;
+    const parts = [...constraints, ...(orderByField ? [orderBy(orderByField)] : [])];
+    const q = parts.length ? query(ref, ...parts) : ref;
     unsub = onSnapshot(q, (snap) => {
       callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      loaded();
+    }, (err) => {
+      loaded();
+      // A failed load shouldn't look like an empty page (W19).
+      console.warn(`Couldn't load ${name}.`, err);
+      showLoadError();
     });
   });
   return () => {
     cancelled = true;
+    loaded();
     if (unsub) unsub();
   };
 }
@@ -55,38 +82,76 @@ async function update(name, id, data) {
   return updateDoc(doc(db, name, id), data);
 }
 
+// Deletes several records in one batched write, so it all happens or none of
+// it does. items: [[collectionName, id], ...]
+export async function removeMany(items) {
+  if (IS_STAGING) { for (const [name, id] of items) await removeTest(name, id); return; }
+  await authReady;
+  for (let i = 0; i < items.length; i += 450) {
+    const batch = writeBatch(db);
+    items.slice(i, i + 450).forEach(([name, id]) => batch.delete(doc(db, name, id)));
+    await batch.commit();
+  }
+}
+
 async function remove(name, id) {
   if (IS_STAGING) return removeTest(name, id);
   await authReady;
   return deleteDoc(doc(db, name, id));
 }
 
-// billRates / payRates: { entryId: rate } — locks in the rates each hour was
-// billed and paid at (see rates.js).
+// Pay rates are admin-only (S2). They live in payRates/{personId}
+// ({ personId, rate, history: [{ from, rate }] }), apart from People, which
+// every staff member reads; staff read only their own. The pay rate each hour
+// was paid at is locked in payLocks/{personId} ({ personId, rates:
+// { entryId: rate } }), admins only, not on the entry, which everyone reads.
+// payRates: { entryId: { personId, rate } }.
+function payLockGroups(payRates = {}) {
+  const byPerson = {};
+  Object.entries(payRates).forEach(([id, x]) => {
+    if (!x || x.rate == null || !x.personId) return;
+    (byPerson[x.personId] ||= {})[id] = Number(x.rate);
+  });
+  return byPerson;
+}
+function addPayLocks(batch, payRates) {
+  Object.entries(payLockGroups(payRates)).forEach(([personId, rates]) => {
+    batch.set(doc(db, "payLocks", personId), { personId, rates }, { merge: true });
+  });
+}
+async function addPayLocksTest(payRates) {
+  const have = await readTest("payLocks");
+  for (const [personId, rates] of Object.entries(payLockGroups(payRates))) {
+    const old = have.find((x) => x.id === personId);
+    await updateTest("payLocks", personId, { personId, rates: { ...(old?.rates || {}), ...rates } });
+  }
+}
+
+// billRates: { entryId: rate } and payRates (above) lock in the rates each
+// hour was billed and paid at (see rates.js).
 async function markInvoiced(ids, invoiceId, billRates = {}, payRates = {}) {
-  if (IS_STAGING) return markInvoicedTest(ids, invoiceId, billRates, payRates);
+  if (IS_STAGING) { await addPayLocksTest(payRates); return markInvoicedTest(ids, invoiceId, billRates); }
   await authReady;
   const batch = writeBatch(db);
   const invoicedDate = new Date().toISOString();
   ids.forEach((id) => {
-    batch.update(doc(db, "timeEntries", id), {
-      invoiced: true, invoicedDate, invoiceId, billRate: billRates[id] ?? null,
-      ...(payRates[id] != null ? { rate: payRates[id] } : {}),
-    });
+    batch.update(doc(db, "timeEntries", id), { invoiced: true, invoicedDate, invoiceId, billRate: billRates[id] ?? null });
   });
+  addPayLocks(batch, payRates);
   await batch.commit();
 }
 
-// payRates ({ entryId: rate }, optional) locks in the pay rate — for Pursuit
-// hours, which are paid without ever being invoiced.
+// payRates (above, optional) locks in the pay rate — for Pursuit hours,
+// which are paid without ever being invoiced.
 async function markPaid(ids, payRates = {}) {
-  if (IS_STAGING) return markPaidTest(ids, payRates);
+  if (IS_STAGING) { await addPayLocksTest(payRates); return markPaidTest(ids); }
   await authReady;
   const batch = writeBatch(db);
   const paidDate = new Date().toISOString();
   ids.forEach((id) => {
-    batch.update(doc(db, "timeEntries", id), { paid: true, paidDate, ...(payRates[id] != null ? { rate: payRates[id] } : {}) });
+    batch.update(doc(db, "timeEntries", id), { paid: true, paidDate });
   });
+  addPayLocks(batch, payRates);
   await batch.commit();
 }
 
@@ -101,16 +166,179 @@ async function approve(ids) {
   await batch.commit();
 }
 
+// Undo for approve: back to Waiting for Approval, in one write.
+async function unapprove(ids) {
+  if (IS_STAGING) { for (const id of ids) await updateTest("timeEntries", id, { approved: false, approvedDate: null }); return; }
+  await authReady;
+  for (let i = 0; i < ids.length; i += 450) {
+    const batch = writeBatch(db);
+    ids.slice(i, i + 450).forEach((id) => batch.update(doc(db, "timeEntries", id), { approved: false, approvedDate: null }));
+    await batch.commit();
+  }
+}
+
 // People documents look like:
 // { name, email (Google sign-in), rate (pay $/hr), billRate ($/hr charged to clients), isAdmin,
 //   inactive (deactivated: can't sign in, hidden from pickers, kept on
 //   past records) }
+// People come back with their pay rate merged in (rate, and rate in each
+// rateHistory step) where this person may see it: admins see everyone's,
+// staff their own. Saving splits the pay rate back out to payRates.
+export function mergePay(people, pay, locks) {
+  const payBy = new Map(pay.map((p) => [p.personId || p.id, p]));
+  const lockBy = new Map(locks.map((l) => [l.personId || l.id, l.rates || {}]));
+  return people.map((person) => {
+    const out = { ...person };
+    const p = payBy.get(person.id);
+    if (p) {
+      out.rate = p.rate;
+      const payHist = Array.isArray(p.history) ? p.history : [];
+      const billHist = Array.isArray(person.rateHistory) ? person.rateHistory : [];
+      if (payHist.length || billHist.length) {
+        const on = (list, from, key, fallback) => {
+          let v = fallback;
+          list.forEach((h) => { if ((h.from || "") <= from) v = h[key]; });
+          return v;
+        };
+        const froms = [...new Set([...payHist, ...billHist].map((h) => h.from || ""))].sort();
+        out.rateHistory = froms.map((from) => ({
+          from,
+          rate: payHist.length ? on(payHist, from, "rate", p.rate) : p.rate,
+          billRate: billHist.length ? on(billHist, from, "billRate", person.billRate ?? null) : person.billRate ?? null,
+        }));
+      }
+    }
+    if (lockBy.has(person.id)) out.payLocks = lockBy.get(person.id);
+    return out;
+  });
+}
+
+function listenPeople(cb) {
+  let people = null;
+  let pay = [];
+  let locks = [];
+  let payFor;
+  let paySubs = [];
+  const emit = () => { if (people) cb(mergePay(people, pay, locks)); };
+  const watchPay = () => {
+    const me = people.find((p) => p.id === getSessionPersonId());
+    const key = me ? (me.isAdmin ? "all" : me.id) : null;
+    if (key === payFor) return;
+    payFor = key;
+    paySubs.forEach((u) => u());
+    paySubs = [];
+    pay = [];
+    locks = [];
+    if (!key) return;
+    const mine = (rows) => (key === "all" ? rows : rows.filter((r) => (r.personId || r.id) === key));
+    paySubs.push(listenCollection("payRates", (rows) => { pay = mine(rows); emit(); }, null,
+      key === "all" ? [] : [where("personId", "==", key)]));
+    if (key === "all") paySubs.push(listenCollection("payLocks", (rows) => { locks = rows; emit(); }));
+  };
+  const unsub = listenCollection("people", (rows) => { people = rows; watchPay(); emit(); }, "name");
+  return () => { unsub(); paySubs.forEach((u) => u()); };
+}
+
+// Splits a save into the People part (bill rates) and the payRates part.
+function splitPay(data) {
+  const { rate, rateHistory, ...rest } = data;
+  const person = { ...rest };
+  let pay = null;
+  if (rate !== undefined || rateHistory !== undefined) {
+    pay = {};
+    if (rate !== undefined) pay.rate = Number(rate || 0);
+    if (Array.isArray(rateHistory)) {
+      pay.history = rateHistory.map((h) => ({ from: h.from || "", rate: Number(h.rate || 0) }));
+      person.rateHistory = rateHistory.map((h) => ({ from: h.from || "", billRate: h.billRate ?? null }));
+    }
+  }
+  return { person, pay };
+}
+async function savePay(id, pay) {
+  if (!pay) return;
+  if (IS_STAGING) return updateTest("payRates", id, { personId: id, ...pay });
+  await authReady;
+  return setDoc(doc(db, "payRates", id), { personId: id, ...pay }, { merge: true });
+}
+
 export const People = {
-  listen: (cb) => listenCollection("people", cb, "name"),
-  add: (data) => add("people", data),
-  update: (id, data) => update("people", id, data),
+  listen: listenPeople,
+  async add(data) {
+    const { person, pay } = splitPay(data);
+    const ref = await add("people", person);
+    await savePay(ref.id, pay);
+    return ref;
+  },
+  async update(id, data) {
+    const { person, pay } = splitPay(data);
+    // An old pay rate still on the person comes off when it's saved apart.
+    if (pay) person.rate = IS_STAGING ? undefined : deleteField();
+    await update("people", id, person);
+    await savePay(id, pay);
+  },
   remove: (id) => remove("people", id),
 };
+
+// One time, by an admin: moves pay rates off People and time entries into
+// payRates and payLocks (S2). Safe to run again; does nothing once done.
+// Returns how many records it changed.
+export async function movePayRates() {
+  const readAll = async (name) => {
+    if (IS_STAGING) return readTest(name);
+    await authReady;
+    const snap = await getDocs(collection(db, name));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  };
+  const [people, entries, payDocs] = await Promise.all([readAll("people"), readAll("timeEntries"), readAll("payRates")]);
+  const hasPay = new Set(payDocs.map((p) => p.personId || p.id));
+  const oldPeople = people.filter((p) => "rate" in p || (p.rateHistory || []).some((h) => "rate" in h));
+  const oldEntries = entries.filter((e) => "rate" in e);
+  if (!oldPeople.length && !oldEntries.length) return 0;
+  const drop = IS_STAGING ? undefined : deleteField();
+  const ops = [];
+  oldPeople.forEach((p) => {
+    const history = Array.isArray(p.rateHistory) ? p.rateHistory : null;
+    // A pay rate already saved apart is newer; keep it.
+    if (!hasPay.has(p.id)) {
+      ops.push(["set", "payRates", p.id, {
+        personId: p.id, rate: Number(p.rate || 0),
+        ...(history ? { history: history.map((h) => ({ from: h.from || "", rate: Number(h.rate || 0) })) } : {}),
+      }]);
+    }
+    ops.push(["update", "people", p.id, {
+      rate: drop,
+      // Bills that fell back to the pay rate keep the same amount.
+      ...(history ? { rateHistory: history.map((h) => ({ from: h.from || "", billRate: h.billRate ?? Number(h.rate || 0) })) } : {}),
+      ...(p.billRate == null ? { billRate: Number(p.rate || 0) } : {}),
+    }]);
+  });
+  const locks = {};
+  oldEntries.forEach((e) => {
+    if ((e.invoiced || e.paid) && e.rate != null && e.personId) locks[e.id] = { personId: e.personId, rate: e.rate };
+    ops.push(["update", "timeEntries", e.id, {
+      rate: drop,
+      ...(e.invoiced && e.billRate == null && e.rate != null ? { billRate: Number(e.rate) } : {}),
+    }]);
+  });
+  if (IS_STAGING) {
+    await addPayLocksTest(locks);
+    for (const [kind, name, id, data] of ops) await updateTest(name, id, data);
+    return ops.length;
+  }
+  // Locks first, so no paid hour is ever without its locked rate.
+  const lockBatch = writeBatch(db);
+  addPayLocks(lockBatch, locks);
+  await lockBatch.commit();
+  for (let i = 0; i < ops.length; i += 450) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 450).forEach(([kind, name, id, data]) => {
+      if (kind === "set") batch.set(doc(db, name, id), data, { merge: true });
+      else batch.update(doc(db, name, id), data);
+    });
+    await batch.commit();
+  }
+  return ops.length;
+}
 
 // Staff documents are the Google sign-in list, one per active person with an
 // email: id = lowercase email, { personId, isAdmin }. Admin keeps them in
@@ -179,7 +407,8 @@ export const Assignments = {
 //   invoiced, invoicedDate, invoiceId, paid, paidDate }
 export const TimeEntries = {
   listen: (cb) => listenCollection("timeEntries", cb, "date"),
-  add: (data) => add("timeEntries", {
+  // No pay rate on the entry: everyone reads entries (see People above).
+  add: ({ rate: _rate, ...data }) => add("timeEntries", {
     note: null,
     approved: false, approvedDate: null,
     invoiced: false, invoicedDate: null, invoiceId: null, paid: false, paidDate: null, ...data,
@@ -189,6 +418,7 @@ export const TimeEntries = {
   markInvoiced,
   markPaid,
   approve,
+  unapprove,
 };
 
 // Expense documents: project expenses (kind "project": category, description,
@@ -306,9 +536,43 @@ export const Notifications = {
 //   periodStart, periodEnd, taskRows, laborRows, feeTotal, billedTotal,
 //   currentTotal, remainingTotal, pctTotal, total, paid, paidDate,
 //   sheetSynced (logged in the Google Sheet) }
+// Saves a new invoice and marks its hours and expenses invoiced in one
+// batched write, so a dropped connection can't leave the invoice saved with
+// its hours still waiting (and billed twice). Returns { id }.
+async function createInvoice(data, { entryIds = [], billRates = {}, payRates = {}, expenseIds = [] } = {}) {
+  const invoice = { paid: false, paidDate: null, ...data };
+  if (IS_STAGING) {
+    const ref = await addTest("invoices", { ...invoice, createdAt: new Date().toISOString() });
+    await addPayLocksTest(payRates);
+    if (entryIds.length) await markInvoicedTest(entryIds, ref.id, billRates);
+    const invoicedDate = new Date().toISOString();
+    for (const id of expenseIds) await updateTest("expenses", id, { invoiced: true, invoicedDate, invoiceId: ref.id });
+    return ref;
+  }
+  await authReady;
+  const ref = doc(collection(db, "invoices"));
+  const invoicedDate = new Date().toISOString();
+  const ops = [
+    ...entryIds.map((id) => (b) => b.update(doc(db, "timeEntries", id), {
+      invoiced: true, invoicedDate, invoiceId: ref.id, billRate: billRates[id] ?? null,
+    })),
+    ...expenseIds.map((id) => (b) => b.update(doc(db, "expenses", id), { invoiced: true, invoicedDate, invoiceId: ref.id })),
+  ];
+  // A batch holds up to 500 writes. Almost every invoice fits in one; a huge
+  // one saves its first part with the invoice, then the rest.
+  for (let i = 0; i === 0 || i < ops.length; i += 450) {
+    const batch = writeBatch(db);
+    if (i === 0) { batch.set(ref, { ...invoice, createdAt: serverTimestamp() }); addPayLocks(batch, payRates); }
+    ops.slice(i, i + 450).forEach((op) => op(batch));
+    await batch.commit();
+  }
+  return { id: ref.id };
+}
+
 export const Invoices = {
   listen: (cb) => listenCollection("invoices", cb, "date"),
   add: (data) => add("invoices", { paid: false, paidDate: null, ...data }),
+  create: createInvoice,
   update: (id, data) => update("invoices", id, data),
   remove: (id) => remove("invoices", id),
 };
