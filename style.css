@@ -5219,3 +5219,17 @@ table.exp-table { min-width: 820px; }
 .sheet-foot .exp-unapprove-link { margin: 0 auto 0 0; color: var(--text-muted); }
 .sheet-foot .item-delete:has(+ .exp-unapprove-link:not([hidden])) { margin-right: 8px; }
 .sheet-foot .exp-unapprove-link[hidden] { display: none; }
+
+/* Receipt preview: the PDF in the page, with what it's for on top. */
+.modal.sheet-modal.rcpt-prev-modal { max-width: 920px; height: 88vh; max-height: 88vh; }
+.rcpt-prev-head { min-width: 0; }
+.rcpt-prev-head h2, .rcpt-prev-head .sheet-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcpt-prev-tools { display: flex; align-items: center; gap: 4px; flex: none; }
+.rcpt-prev-count { font-size: 13px; color: var(--text-muted); margin-right: 4px; white-space: nowrap; }
+.rcpt-prev-tools button.rcpt-prev-step { font-size: 24px; width: 32px; height: 32px; padding: 0; border-radius: 8px; color: var(--text); }
+.rcpt-prev-tools button.rcpt-prev-step:hover { background: #ecebee; color: var(--navy); }
+.rcpt-prev-tools button[hidden] { display: none; }
+.rcpt-prev-body { flex: 1; min-height: 0; display: flex; background: #ecebee; }
+.rcpt-prev-body iframe { flex: 1; width: 100%; height: 100%; border: none; background: #ecebee; }
+.rcpt-prev-body iframe[hidden] { display: none; }
+.rcpt-prev-msg { margin: auto; padding: 24px; color: var(--red); font-size: 14px; text-align: center; }

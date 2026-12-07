@@ -10,7 +10,8 @@ import { billRateOf, payRateOf, paidAmount, isBillable } from "./rates.js";
 import { expenseLabel, expenseQtyText, createExpenseEditor, categoryGroup } from "./expenses.js";
 import { notifyEntries } from "./notifications.js";
 import { receiptsOn } from "./receipts.js";
-import { downloadReceipts } from "./receipts-pdf.js";
+import { receiptsPdfFor } from "./receipts-pdf.js";
+import { openPdfPreview } from "./receipt-preview.js";
 
 const sessionPersonId = requireSession();
 
@@ -523,7 +524,7 @@ function detailHtml(row) {
     <div class="inv-actions">
       ${back}
       ${canPdf ? '<button type="button" class="secondary" data-action="pdf">View PDF</button>' : ""}
-      ${receiptsEnabled && expenses.some((e) => e.invoiceId === inv.id && e.kind !== "sub") ? '<button type="button" class="secondary" data-action="receipts">Receipts PDF</button>' : ""}
+      ${receiptsEnabled && expenses.some((e) => e.invoiceId === inv.id && e.kind !== "sub") ? '<button type="button" class="secondary" data-action="receipts">View Receipts</button>' : ""}
       ${next}
     </div>`;
 }
@@ -1362,14 +1363,21 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
 }
 
 // A past invoice's PDF, rebuilt from what was saved when it was made.
-// The invoice's receipts as one PDF, two per page.
+// The invoice's receipts as one PDF, two per page, shown in a preview.
 async function receiptsPdf(row, btn) {
   const label = btn.textContent;
   btn.disabled = true;
   btn.textContent = "Building…";
   try {
-    const res = await downloadReceipts({ project: row.project, invoice: row.inv, expenses, people });
-    showToast(res.message);
+    const res = await receiptsPdfFor({ project: row.project, invoice: row.inv, expenses, people });
+    if (!res.ok) { showToast(res.message); return; }
+    const n = res.count;
+    openPdfPreview({
+      title: `Receipts - ${row.project.name}`,
+      sub: [res.what, `${n} expense${n === 1 ? "" : "s"}`, res.missing ? `${res.missing} without a receipt` : ""].filter(Boolean).join(" · "),
+      blob: res.blob,
+      fileName: res.fileName,
+    });
   } catch (err) {
     console.warn(err);
     showToast("Couldn't build the receipts PDF. Check your connection and try again.");

@@ -16,9 +16,10 @@ import { People, Projects, Assignments, Expenses, Invoices, Settings } from "./d
 import { esc, personHtml, formatCurrency, showToast, sortProjects, entryDate, projectColor, projectShortName } from "./util.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
-import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, ICONS } from "./expenses.js";
+import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, expenseLabel, ICONS } from "./expenses.js";
 import { openReceiptsDialog } from "./receipts-pdf.js";
-import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, openReceipt, ReceiptError } from "./receipts.js";
+import { openReceiptPreview } from "./receipt-preview.js";
+import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, ReceiptError } from "./receipts.js";
 import { isInternal } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -451,11 +452,19 @@ $("expPage").addEventListener("click", async (ev) => {
   if (!btn) return;
   const { action, id } = btn.dataset;
   if (action === "open-receipt") {
-    const exp = expenses.find((x) => x.id === id);
-    if (!exp?.receipt) return;
-    try { await openReceipt(exp.receipt); } catch (err) {
-      showToast(err instanceof ReceiptError ? err.message : "Couldn't open the receipt. Try again.");
-    }
+    // The other receipts in the same table, in row order, for the arrows.
+    const table = btn.closest("table") || $("expPage");
+    const list = [...table.querySelectorAll("button[data-action=open-receipt]")]
+      .map((b) => expenses.find((x) => x.id === b.dataset.id))
+      .filter((x) => x?.receipt);
+    const at = Math.max(0, list.findIndex((x) => x.id === id));
+    if (!list.length) return;
+    openReceiptPreview(list.map((x) => ({
+      receipt: x.receipt,
+      title: expenseLabel(x, projectOf(x.projectId)) || "Receipt",
+      sub: [entryDate(x.date), nameOf(x.personId || x.createdByPersonId), formatCurrency(Number(x.amount || 0))].filter((v) => v && v !== "—").join(" · "),
+      fileName: x.receipt.fileName || "Receipt.pdf",
+    })), at);
     return;
   }
   if (action === "add-receipt") {

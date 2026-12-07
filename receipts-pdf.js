@@ -350,7 +350,15 @@ export function receiptGroups(project, invoices, expenses) {
 // Builds and downloads; returns a message for a toast. Either one invoice
 // (the Invoices tab), which (a pickExpenses filter), or groups (from
 // receiptGroups, downloaded together in that order).
-export async function downloadReceipts({ project, invoice = null, which = null, groups = null, expenses, people, perPage = 2 }) {
+export async function downloadReceipts(opts) {
+  const res = await receiptsPdfFor(opts);
+  if (!res.ok) return res;
+  downloadBlob(res.blob, res.fileName);
+  return { ok: true, message: res.missing ? `Downloaded. ${res.missing} without a receipt ${res.missing === 1 ? "is" : "are"} listed on the first page.` : "Downloaded." };
+}
+
+// Builds the receipts PDF without saving it: { ok, blob, fileName, title, what, count, missing }.
+export async function receiptsPdfFor({ project, invoice = null, which = null, groups = null, expenses, people, perPage = 2 }) {
   const nameOf = (id) => people.find((p) => p.id === id)?.name || "";
   let list;
   let what;
@@ -377,9 +385,9 @@ export async function downloadReceipts({ project, invoice = null, which = null, 
     ? groups.map((g) => (g.date ? `${g.label} (${g.date})` : g.label)).join(", ")
     : invoice ? [invoiceLabel(invoice), invoiceDate(invoice) && `(${invoiceDate(invoice)})`].filter(Boolean).join(" ")
       : what;
-  const { blob, missing } = await buildReceiptsPdf({ title: `${project.name} - Receipts - ${what}`, project, what: long, expenses: list, perPage });
-  downloadBlob(blob, `${projectShortName(project)} - Receipts - ${what}.pdf`);
-  return { ok: true, message: missing ? `Downloaded. ${missing} without a receipt ${missing === 1 ? "is" : "are"} listed on the first page.` : "Downloaded." };
+  const title = `${project.name} - Receipts - ${what}`;
+  const { blob, missing } = await buildReceiptsPdf({ title, project, what: long, expenses: list, perPage });
+  return { ok: true, blob, fileName: `${projectShortName(project)} - Receipts - ${what}.pdf`, title, what: long, count: list.length, missing };
 }
 
 // ---------- The dialog (Expenses tab) ----------
