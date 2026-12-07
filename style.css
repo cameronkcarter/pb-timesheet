@@ -5116,3 +5116,22 @@ table.exp-table { min-width: 820px; }
 .exp-head-buttons { display: flex; gap: 8px; flex: 0 0 auto; }
 .exp-head-buttons button { margin: 0; }
 .exp-head-buttons button[hidden] { display: none; }
+/* Expenses: Person column, an initials circle in each person's own color
+   (same shape as the people chips), then the name. */
+.exp-person { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; }
+.exp-person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exp-avatar {
+  flex: none;
+  width: 26px; height: 26px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.2px;
+}
+.exp-avatar.t0 { background: #efe5f4; color: #6e3073; }
+.exp-avatar.t1 { background: #e3edf9; color: #2a5fb0; }
+.exp-avatar.t2 { background: #dff1ed; color: #1f6f63; }
+.exp-avatar.t3 { background: #fbeedd; color: #8a4f10; }
+.exp-avatar.t4 { background: #e6f2e7; color: #2f6b34; }
+.exp-avatar.t5 { background: #fbe6ea; color: #a0303f; }
+.exp-avatar.t6 { background: #eceaf8; color: #4b3f9c; }
+.exp-avatar.t7 { background: #e9eef0; color: #3e5560; }
+.exp-table col.c-who { width: 168px; }

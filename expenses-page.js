@@ -163,10 +163,10 @@ const pill = (e) => {
 
 function payerHtml(e) {
   const mode = payerMode(e);
-  const text = e.kind === "sub" ? "—" : !e.personId ? "Company" : e.personId === me ? "Me" : nameOf(e.personId);
+  const text = e.kind === "sub" ? "—" : !e.personId ? "Company" : nameOf(e.personId);
   if (!mode) return esc(text);
   const choices = mode === "owner"
-    ? [[me, "Me"], ["", "Company"]]
+    ? [[me, nameOf(me)], ["", "Company"]]
     : [["", "Company"], ...people.filter((p) => !p.inactive || p.id === e.personId)
       .sort((a, b) => a.name.localeCompare(b.name)).map((p) => [p.id, p.name])];
   return `<select class="exp-payer" data-id="${e.id}" aria-label="Paid by">${choices.map(([v, t]) =>
@@ -222,8 +222,21 @@ function receiptCell(e) {
   return `<td class="exp-rcpt"><span class="exp-rcpt-warn" title="Missing receipt">${ICONS.warn}<span class="sr-only">Missing receipt</span></span></td>`;
 }
 
+// A person: an initials circle in their own steady color, then their name.
+const AVATAR_TINTS = 8;
+const initials = (name) => String(name).split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+function tintOf(id) {
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % AVATAR_TINTS;
+}
+function personHtml(id) {
+  const name = nameOf(id);
+  return `<span class="exp-person"><span class="exp-avatar t${tintOf(id)}" aria-hidden="true">${esc(initials(name))}</span><span class="exp-person-name">${esc(name)}</span></span>`;
+}
+
 function rowHtml(e) {
-  const who = e.kind === "sub" ? "—" : isMine(e) ? "You" : esc(nameOf(ownerOf(e)));
+  const who = e.kind === "sub" ? "—" : personHtml(ownerOf(e));
   const lead = `<td class="appr-date">${entryDate(e.date)}</td><td class="appr-who">${who}</td>`;
   if (declining === e.id) {
     return `<tr class="appr-entry editing" data-id="${e.id}">${lead}
