@@ -5027,7 +5027,9 @@ a.stat-link:hover { color: var(--navy); }
 .exp-receipt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .exp-receipt-box .link-btn { margin: 0; }
 /* On the Expenses tab: the Receipt column. */
-.exp-table td.exp-rcpt { white-space: nowrap; }
+.exp-table th.exp-rcpt,
+.exp-table td.exp-rcpt { white-space: nowrap; text-align: center; }
+.exp-table td.exp-rcpt > * { vertical-align: middle; }
 .exp-rcpt-na { color: #6f6878; font-size: 13px; }
 .exp-rcpt-btn {
   display: inline-flex; align-items: center; justify-content: center;

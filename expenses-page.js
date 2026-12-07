@@ -250,7 +250,7 @@ function tableHtml(list) {
   const actions = list.some((e) => declining === e.id || actionsHtml(e));
   return `<div class="pay-scroll"><table class="appr-table appr-exp-table exp-table${actions ? " has-actions" : ""}">
     <colgroup><col class="c-date" /><col class="c-who" /><col class="c-amt" />${receiptsEnabled ? '<col class="c-rcpt" />' : ""}<col class="c-payer" /><col /><col class="c-state" /></colgroup>
-    <thead><tr><th>Date</th><th>Person</th><th class="num">Amount</th>${receiptsEnabled ? "<th>Receipt</th>" : ""}<th>Paid by</th><th>Description</th><th class="num">Status</th></tr></thead>
+    <thead><tr><th>Date</th><th>Person</th><th class="num">Amount</th>${receiptsEnabled ? '<th class="exp-rcpt">Receipt</th>' : ""}<th>Paid by</th><th>Description</th><th class="num">Status</th></tr></thead>
     <tbody>${list.map(rowHtml).join("")}</tbody>
     <tfoot><tr class="exp-total-row"><td colspan="2">Total</td>
       <td class="num">${formatCurrency(sum(counted))}</td><td colspan="${colCount() - 3}"></td></tr></tfoot>
