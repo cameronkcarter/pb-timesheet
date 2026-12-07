@@ -240,7 +240,9 @@ const MARKUP = `
 // by them or by the company.
 let editorCount = 0;
 
-export function createExpenseEditor({ getData, sessionPersonId, projectChoices, canPickPayer }) {
+// manages(projectId): the PM's own edits keep an expense approved; anyone
+// else's edit sends an approved expense back for approval.
+export function createExpenseEditor({ getData, sessionPersonId, projectChoices, canPickPayer, manages = () => false }) {
   // A page can have more than one popup (e.g. Dashboard + its Approvals), so
   // each one's element IDs get their own prefix.
   const pre = editorCount++ ? `e${editorCount}-` : "";
@@ -413,6 +415,9 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     heading.textContent = record ? `Edit ${kind === "sub" ? "Sub Expense" : "Expense"}` : `Add ${kind === "sub" ? "Sub Expense" : "Expense"}`;
 
     const choices = projectChoices();
+    // An expense being edited keeps its project, even one you can't add to.
+    const own = record && getData().projects.find((p) => p.id === record.projectId);
+    if (own && !choices.some((p) => p.id === own.id)) choices.push(own);
     projectSelect.innerHTML = choices.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
     projectSelect.value = projectId || (choices[0] && choices[0].id) || "";
     projectSelect.disabled = !!record;
@@ -589,11 +594,16 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
         kind, projectId, category, description: desc, date: date.value, ...money,
         personId: canPickPayer() || !paidBy.value ? paidBy.value || null : sessionPersonId,
       };
-      // Editing a declined expense resubmits it.
+      // Editing a declined expense resubmits it, and editing an approved one
+      // sends it back for approval (unless the project's PM made the change).
       if (editing && editing.declined) Object.assign(data, { declined: false, declineReason: null });
+      if (editing && editing.approved && !trackedOnly(editing, getData().projects) && !manages(editing.projectId)) {
+        Object.assign(data, { approved: false, approvedDate: null });
+      }
       // Unpaid Pursuits: nothing to approve, it's only tracked.
       if (!editing && trackedOnly(data, getData().projects)) Object.assign(data, { approved: true, approvedDate: new Date().toISOString() });
     }
+    const sentBack = !!(editing && editing.approved && data.approved === false);
     const label = saveBtn.textContent;
     saveBtn.disabled = true;
     saveBtn.textContent = "Saving…";
@@ -602,7 +612,8 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
       else await Expenses.add({ ...data, createdByPersonId: sessionPersonId });
       if (editing) notifyEntries([{ ...editing, ...data, isExpense: true }], { by: sessionPersonId, data: getData(), verb: "edited" });
       close();
-      showToast(editing ? "Expense updated." : kind === "sub" ? "Sub expense added." : "Expense added.");
+      showToast(!editing ? (kind === "sub" ? "Sub expense added." : "Expense added.")
+        : sentBack ? "Expense updated and sent back for approval." : "Expense updated.");
     } catch (err) {
       setError("chips", "Couldn't save. Check your connection and try again.");
     } finally {

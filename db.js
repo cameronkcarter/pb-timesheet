@@ -13,7 +13,7 @@ import {
   writeBatch,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
-import { isTestMode } from "./session.js";
+import { IS_STAGING } from "./session.js";
 import { setProjectColors } from "./util.js";
 import {
   listenTest,
@@ -26,7 +26,7 @@ import {
 } from "./sandbox.js";
 
 function listenCollection(name, callback, orderByField) {
-  if (isTestMode()) return listenTest(name, callback, orderByField);
+  if (IS_STAGING) return listenTest(name, callback, orderByField);
   let unsub = null;
   let cancelled = false;
   authReady.then(() => {
@@ -44,19 +44,19 @@ function listenCollection(name, callback, orderByField) {
 }
 
 async function add(name, data) {
-  if (isTestMode()) return addTest(name, { ...data, createdAt: new Date().toISOString() });
+  if (IS_STAGING) return addTest(name, { ...data, createdAt: new Date().toISOString() });
   await authReady;
   return addDoc(collection(db, name), { ...data, createdAt: serverTimestamp() });
 }
 
 async function update(name, id, data) {
-  if (isTestMode()) return updateTest(name, id, data);
+  if (IS_STAGING) return updateTest(name, id, data);
   await authReady;
   return updateDoc(doc(db, name, id), data);
 }
 
 async function remove(name, id) {
-  if (isTestMode()) return removeTest(name, id);
+  if (IS_STAGING) return removeTest(name, id);
   await authReady;
   return deleteDoc(doc(db, name, id));
 }
@@ -64,7 +64,7 @@ async function remove(name, id) {
 // billRates / payRates: { entryId: rate } — locks in the rates each hour was
 // billed and paid at (see rates.js).
 async function markInvoiced(ids, invoiceId, billRates = {}, payRates = {}) {
-  if (isTestMode()) return markInvoicedTest(ids, invoiceId, billRates, payRates);
+  if (IS_STAGING) return markInvoicedTest(ids, invoiceId, billRates, payRates);
   await authReady;
   const batch = writeBatch(db);
   const invoicedDate = new Date().toISOString();
@@ -80,7 +80,7 @@ async function markInvoiced(ids, invoiceId, billRates = {}, payRates = {}) {
 // payRates ({ entryId: rate }, optional) locks in the pay rate — for Pursuit
 // hours, which are paid without ever being invoiced.
 async function markPaid(ids, payRates = {}) {
-  if (isTestMode()) return markPaidTest(ids, payRates);
+  if (IS_STAGING) return markPaidTest(ids, payRates);
   await authReady;
   const batch = writeBatch(db);
   const paidDate = new Date().toISOString();
@@ -91,7 +91,7 @@ async function markPaid(ids, payRates = {}) {
 }
 
 async function approve(ids) {
-  if (isTestMode()) return approveTest(ids);
+  if (IS_STAGING) return approveTest(ids);
   await authReady;
   const batch = writeBatch(db);
   const approvedDate = new Date().toISOString();
@@ -119,12 +119,12 @@ export const People = {
 export const Staff = {
   listen: (cb) => listenCollection("staff", cb),
   async set(email, data) {
-    if (isTestMode()) return;
+    if (IS_STAGING) return;
     await authReady;
     return setDoc(doc(db, "staff", email), data);
   },
   async remove(email) {
-    if (isTestMode()) return;
+    if (IS_STAGING) return;
     await authReady;
     return deleteDoc(doc(db, "staff", email));
   },
@@ -137,7 +137,7 @@ export const normEmail = (e) => String(e || "").trim().toLowerCase();
 export const Settings = {
   listen: (cb) => listenCollection("settings", (docs) => cb(docs.find((d) => d.id === "app") || {})),
   async set(data) {
-    if (isTestMode()) return updateTest("settings", "app", data);
+    if (IS_STAGING) return updateTest("settings", "app", data);
     await authReady;
     return setDoc(doc(db, "settings", "app"), data, { merge: true });
   },
@@ -248,7 +248,7 @@ export const DueDates = {
 export const Messages = {
   listen(myPersonId, cb, onError = () => {}) {
     const mine = (m) => !m.toPersonId || m.toPersonId === myPersonId || m.authorPersonId === myPersonId;
-    if (isTestMode()) return listenTest("messages", (list) => cb(list.filter(mine)));
+    if (IS_STAGING) return listenTest("messages", (list) => cb(list.filter(mine)));
     const parts = [[], [], []];
     const unsubs = [];
     let cancelled = false;
@@ -283,7 +283,7 @@ export const Messages = {
 // they can't be read at all (e.g. the rules aren't deployed yet).
 export const Notifications = {
   listen(personId, cb, onError = () => {}) {
-    if (isTestMode()) return listenTest("notifications", (list) => cb(list.filter((n) => n.personId === personId)));
+    if (IS_STAGING) return listenTest("notifications", (list) => cb(list.filter((n) => n.personId === personId)));
     let unsub = null;
     let cancelled = false;
     authReady.then(() => {

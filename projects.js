@@ -531,11 +531,6 @@ function manages(projectId) {
   return project.pmPersonId ? project.pmPersonId === sessionPersonId : isAdmin();
 }
 
-function canEditExpense(e) {
-  return manages(e.projectId) ||
-    ((e.personId || e.createdByPersonId) === sessionPersonId && !e.approved && !e.invoiced);
-}
-
 function expenseListHtml(g) {
   const project = projects.find((p) => p.id === selectedProjectId);
   const items = [...g.items, ...expenses.filter((e) => e.declined && e.projectId === project.id &&
@@ -545,7 +540,9 @@ function expenseListHtml(g) {
   const addBtn = g.sub
     ? (canRecordSub ? `<button class="link-btn" data-action="add-expense" data-kind="sub" data-sub-id="${g.sub.id}">+ Add Sub Expense</button>` : "")
     : `<button class="link-btn" data-action="add-expense" data-kind="project">+ Add Expense</button>`;
-  if (!items.length) return `<div class="empty" style="padding:2px 0 6px;">${"No expenses yet."}</div>${addBtn}`;
+  // Expenses are edited, approved and declined on the Expenses tab.
+  const openLink = `<a class="exp-open-link" href="expenses.html?project=${encodeURIComponent(project.id)}">Open in Expenses</a>`;
+  if (!items.length) return `<div class="empty" style="padding:2px 0 6px;">No expenses yet.</div>${addBtn}`;
   const shortDate = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
   // Laid out like subtasks: a header, then the rows in a tinted band. Project
   // expenses: Description | Type | Date | Paid by | Amount (quantity × rate
@@ -564,12 +561,10 @@ function expenseListHtml(g) {
         ${g.sub ? "" : `<div>${payer ? esc(payer.name) : "Company"}</div>`}
         <div class="tp-num"><strong>${formatCurrency(e.amount)}</strong>${qty ? `<div class="tp-exp-qty">${qty}</div>` : ""}</div>
         <div><span class="pay-status ${cls}">${status}</span></div>
-        <div class="tp-sub-actions">
-          ${canEditExpense(e) && !e.invoiced ? `<button class="link-btn" data-action="edit-expense" data-id="${e.id}">Edit</button>` : ""}
-        </div>
+        <div class="tp-sub-actions"></div>
       </div>`;
     }).join("")}</div>
-  </div>${addBtn}`;
+  </div>${addBtn}${openLink}`;
 }
 
 const expenseEditor = createExpenseEditor({
@@ -577,16 +572,13 @@ const expenseEditor = createExpenseEditor({
   sessionPersonId,
   projectChoices: () => projects.filter((p) => p.id === selectedProjectId),
   canPickPayer: () => manages(selectedProjectId),
+  manages,
 });
 
 async function handleExpenseAction(btn) {
-  const { action, id } = btn.dataset;
+  const { action } = btn.dataset;
   if (action === "add-expense") {
     expenseEditor.open(null, { kind: btn.dataset.kind, projectId: selectedProjectId, subId: btn.dataset.subId });
-  }
-  if (action === "edit-expense") {
-    const e = expenses.find((x) => x.id === id);
-    if (e) expenseEditor.open(e);
   }
 }
 
@@ -827,7 +819,7 @@ budgetTbody.addEventListener("click", async (e) => {
   if (btn) {
     if (["open-add", "cancel-add", "remove-assignment", "add-assignment"].includes(btn.dataset.action)) {
       await handleAssignAction(btn);
-    } else if (["add-expense", "edit-expense"].includes(btn.dataset.action)) {
+    } else if (btn.dataset.action === "add-expense") {
       await handleExpenseAction(btn);
     } else if (["close-task", "reopen-task"].includes(btn.dataset.action)) {
       const closed = btn.dataset.action === "close-task";

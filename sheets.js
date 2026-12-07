@@ -1,6 +1,6 @@
 // Sends invoice data to the Google Sheet "paper trail" (see apps-script/Code.gs
 // for the script that receives it and the one-time setup steps).
-import { isTestMode } from "./session.js";
+import { IS_STAGING } from "./session.js";
 import { formatMonthLabel } from "./util.js";
 import { billRateOf, payRateOf } from "./rates.js";
 
@@ -12,9 +12,9 @@ export const SHEET_WEBHOOK_URL = "https://script.google.com/a/macros/place.build
 export const SHEET_SECRET = "80629abbed674cbab587d4cd5aa1d3fd";
 export const SHEET_URL = "https://docs.google.com/spreadsheets/d/1AtB8-91u3jB6pijWLjtyZ0JyGEZpg3VZzhkRUh5rOeM/edit";
 
-// Test Mode never touches the sheet, same as it never touches Firestore.
+// Staging never touches the sheet, same as it never touches Firestore.
 export function sheetSyncEnabled() {
-  return !!SHEET_WEBHOOK_URL && !isTestMode();
+  return !!SHEET_WEBHOOK_URL && !IS_STAGING;
 }
 
 // Rolls time entries up into one line per task x person x rate, dropping the

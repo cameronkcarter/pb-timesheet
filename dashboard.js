@@ -438,7 +438,7 @@ function cardFooterHtml(project) {
         <div class="pc-sub-name" title="${esc(expenseLabel(e, project))}"><span>${esc(expenseLabel(e, project))}${e.declined && e.declineReason ? ` <span class="declined-note inline">${esc(e.declineReason)}</span>` : ""}</span></div>
         <span class="pc-exp-when">${shortDay(e.date)} &middot; ${formatCurrency(e.amount)}</span>
         <span class="pay-status ${cls}">${status}</span>
-        <span class="pc-exp-edit">${!e.approved || (trackedOnly(e, projects) && !e.paid) ? `<button type="button" class="link-btn" data-action="edit-expense" data-id="${e.id}">Edit</button>` : ""}</span>
+        <span class="pc-exp-edit">${!e.invoiced && !e.reimbursed && !e.paid ? `<button type="button" class="link-btn" data-action="edit-expense" data-id="${e.id}">Edit</button>` : ""}</span>
       </div>`;
     }).join("")}</div>` : ""}`;
 }

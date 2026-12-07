@@ -4,7 +4,7 @@
 // after generating, marking paid or voiding) and by Admin (status + Sync).
 import { Invoices, Settings } from "./db.js";
 import { showToast } from "./util.js";
-import { isTestMode } from "./session.js";
+import { IS_STAGING } from "./session.js";
 import { sheetSyncEnabled, buildSheetPayload, postToSheet, SHEET_WEBHOOK_URL, SHEET_URL } from "./sheets.js";
 
 // getData() -> { invoices, timeEntries, tasks, people, projects }
@@ -47,13 +47,13 @@ export function createSheetSync({ getData, onChange = () => {} }) {
     }
   }
 
-  // What to show: { configured, url, testMode, syncing, error, unsynced, total }
+  // What to show: { configured, url, staging, syncing, error, unsynced, total }
   function status() {
     const invoices = getData().invoices;
     return {
       configured: !!SHEET_WEBHOOK_URL,
       url: SHEET_URL,
-      testMode: isTestMode(),
+      staging: IS_STAGING,
       syncing,
       error,
       unsynced: invoices.filter((i) => !i.sheetSynced).length,

@@ -16,15 +16,18 @@
   <a href="dashboard.html" id="navBrandLink" class="brand"><img src="brand/wordmark-white.png" alt="Place Builders" /></a>
   <a href="dashboard.html" class="active">Dashboard</a>
   <a href="timesheet.html">Timesheet</a>
+  <a href="expenses.html">Expenses</a>
+  <span class="nav-sep" aria-hidden="true"></span>
   <a href="projects.html">Projects</a>
   <a href="pursuits.html">Pursuits</a>
+  <span class="nav-spacer"></span>
   <div class="nav-manage" data-nav="mgr" hidden>
     <a href="approvals.html" data-nav="mgr" hidden>Approvals</a>
     <a href="invoice.html" data-nav="admin" hidden>Invoices</a>
     <a href="staff.html" data-nav="admin" hidden>Staff</a>
     <a href="admin.html" data-nav="admin" hidden>Analytics</a>
   </div>
-  <span id="navUserName" class="nav-user-name" style="margin-left:auto;"></span>
+  <span id="navUserName" class="nav-user-name"></span>
   <a href="#" id="logoutLink">Log Out</a>
 </nav>
 
@@ -52,7 +55,7 @@
         <span><i class="dot pending"></i>Not invoiced <strong id="statNotInvoiced">$0</strong></span>
         <span><i class="dot invoiced"></i>Invoiced <strong id="statInvoiced">$0</strong></span>
         <span id="statComingWrap" hidden><i class="dot due"></i>Client paid <strong id="statComing">$0</strong></span>
-        <span id="statExpensesWrap"><i class="dot expense"></i>Expenses owed <strong id="statExpenses">$0</strong></span>
+        <span id="statExpensesWrap"><i class="dot expense"></i><a href="expenses.html?scope=all" class="stat-link">Expenses owed</a> <strong id="statExpenses">$0</strong></span>
       </div>
       <button type="button" class="stat-more" id="payToggle" aria-expanded="false" aria-controls="payPanel">Your invoices <span class="chev" aria-hidden="true">&#9662;</span></button>
     </div>

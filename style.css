@@ -74,7 +74,6 @@ nav a:hover {
 nav [hidden] { display: none !important; }
 /* A line under a page's title (Approvals). */
 .page-intro { margin: -8px 0 16px; color: var(--text-muted); font-size: 14px; }
-/* Between everyone's tabs and the approvals/admin ones. */
 nav a.active {
   background: var(--accent);
   color: #fff;
@@ -88,8 +87,7 @@ nav a.active {
 }
 
 /* Notifications: the bell beside your name, and its list. */
-.notif { position: relative; margin-left: auto; }
-.notif + .nav-user-name { margin-left: 0 !important; }
+.notif { position: relative; }
 .notif-bell {
   position: relative;
   display: flex;
@@ -4224,22 +4222,31 @@ h3 { font-size: 15px; margin: 0 0 8px; }
 .sheet-section.first { margin-top: 0; padding-top: 0; border-top: none; }
 
 /* ---------- Nav: Approvals and the admin tabs in a tinted group ---------- */
+/* Groups: Dashboard, Timesheet, Expenses | Projects, Pursuits, then the
+   manage tabs on the right beside your name. */
+nav .nav-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 8px;
+  background: rgba(255, 255, 255, 0.22);
+}
+nav .nav-spacer { flex: 1; }
 nav .nav-manage {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-left: 12px;
+  margin-right: 8px;
   padding: 3px;
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 nav .nav-manage a { padding: 5px 11px; }
-@media (max-width: 1320px) { /* room for every tab (plus Test Mode) */
+@media (max-width: 1320px) { /* room for every tab */
   nav a { padding: 8px 10px; }
 }
 @media (max-width: 700px) {
-  nav .nav-manage { margin-left: 0; flex-wrap: wrap; }
+  nav .nav-manage { flex-wrap: wrap; }
 }
 
 /* ---------- Project picker (Projects, Setup) ---------- */
@@ -4965,3 +4972,69 @@ input.exp-what:focus { border-color: var(--navy); box-shadow: 0 0 0 1px var(--na
 .appr-exp-table button.appr-exp-desc:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .appr-exp-table tr.appr-exp-paid td { color: var(--text-muted); }
 .appr-exp-foot { padding: 4px 20px 14px; }
+
+/* ---------- Expenses tab ---------- */
+.project-picker.exp-all .project-chips,
+.project-picker.exp-all .other-projects { opacity: 0.5; }
+.picker-top .exp-scope { flex: 0 0 auto; }
+.picker-top #addExpenseBtn { margin-left: auto; }
+.exp-summary { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 12px; }
+.exp-stat {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 16px;
+  min-width: 150px;
+}
+.exp-stat span { display: block; font-size: 12px; color: var(--text-muted); }
+.exp-stat strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.exp-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+button.exp-filter {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: var(--chip-radius);
+  border: 1px solid #8f7a9c;
+  background: #fff;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+button.exp-filter:hover { background: #f4eef7; color: var(--text); }
+button.exp-filter.on { background: #f3e9f6; border-color: var(--navy); color: var(--civic-purple); }
+button.exp-filter:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.exp-filter-n { font-weight: 400; margin-left: 2px; }
+.exp-section { padding: 16px 0 8px; }
+.exp-section .card-head { padding: 0 20px; }
+.exp-section .exp-title { margin: 0; font-size: 17px; }
+.exp-section .empty { padding: 8px 20px 12px; }
+.exp-table col.c-proj { width: 150px; }
+.exp-table td.exp-proj { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exp-table tr.appr-group .exp-count { font-weight: 400; color: var(--text-muted); margin-left: 4px; }
+.exp-table tr.exp-stage-declined td { color: var(--red); }
+.exp-table select.exp-payer { width: 100%; margin: 0; padding: 4px 6px; font-size: 13px; }
+.exp-table .exp-reason { font-size: 12px; color: var(--red); margin-top: 2px; }
+.exp-sub-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--chip-radius);
+  background: #f3e9f6;
+  color: var(--civic-purple);
+  font-size: 11px;
+  font-weight: 700;
+}
+.exp-table button.exp-group-toggle {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+}
+.exp-table button.exp-group-toggle:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; border-radius: 4px; }
+.exp-table .exp-group-toggle .chev { display: inline-block; width: 14px; transform: rotate(-90deg); }
+.exp-table .exp-group-toggle .chev.up { transform: none; }
+.exp-group-meta { font-weight: 400; color: var(--text-muted); margin-left: 8px; font-size: 13px; }
+a.exp-open-link { display: inline-block; margin: 4px 0 0 16px; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--navy); text-decoration: none; }
+a.exp-open-link:hover { text-decoration: underline; }
+a.stat-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+a.stat-link:hover { color: var(--navy); }

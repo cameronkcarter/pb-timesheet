@@ -1,5 +1,5 @@
 // In-memory/sessionStorage-backed mock of the Firestore collection API used
-// by db.js when a test session is active. Each collection is lazily seeded
+// by db.js on staging. Each collection is lazily seeded
 // once per tab from a real one-time read of Firestore, then all further
 // reads/writes stay local to sessionStorage — nothing touches Firestore.
 import { db, authReady } from "./firebase-config.js";
@@ -11,11 +11,11 @@ import {
 const listeners = {}; // collection name -> [{ cb, orderByField }]
 
 function dataKey(name) {
-  return `pb_test_data_${name}`;
+  return `pb_staging_data_${name}`;
 }
 
 function seededKey(name) {
-  return `pb_test_seeded_${name}`;
+  return `pb_staging_seeded_${name}`;
 }
 
 function readData(name) {
@@ -44,7 +44,7 @@ function notifyAll(name) {
   });
 }
 
-// Copies the real collection once per tab. Anything added in Test Mode before
+// Copies the real collection once per tab. Anything added on staging before
 // the copy finished is kept. If the real data can't be read (e.g. a new kind
 // of record the live security rules don't cover yet), start from what's here.
 async function seedIfNeeded(name) {
@@ -55,7 +55,7 @@ async function seedIfNeeded(name) {
     const snap = await getDocs(collection(db, name));
     real = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   } catch (err) {
-    console.warn(`Test Mode: couldn't copy "${name}", starting empty.`, err.code || err);
+    console.warn(`Staging: couldn't copy "${name}", starting empty.`, err.code || err);
   }
   if (sessionStorage.getItem(seededKey(name))) return; // another listener finished first
   const added = readData(name).filter((i) => String(i.id).startsWith("test_"));

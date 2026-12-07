@@ -59,7 +59,7 @@ if (sessionPersonId) {
 const usageBody = document.getElementById("usageBody");
 
 // Firestore times arrive as Timestamps, or as plain {seconds} once copied
-// into Test Mode; newer ones are ISO strings.
+// to staging; newer ones are ISO strings.
 function toMs(t) {
   if (!t) return 0;
   if (typeof t === "string") return Date.parse(t) || 0;
@@ -234,10 +234,10 @@ function renderSheetRow() {
     sheetOpenLink.href = st.url;
     sheetOpenLink.style.display = "";
   }
-  sheetSyncBtn.style.display = st.testMode ? "none" : "";
+  sheetSyncBtn.style.display = st.staging ? "none" : "";
   sheetSyncBtn.disabled = st.syncing;
   sheetSyncBtn.textContent = st.syncing ? "Syncing…" : "Sync";
-  const state = st.testMode ? "Off in Test Mode"
+  const state = st.staging ? "Off on staging"
     : st.syncing ? "Syncing…"
       : st.error ? `<span style="color:var(--red);" title="${esc(st.error)}">Last sync failed</span>`
         : st.unsynced ? `<span style="color:#9a5a16; font-weight:600;">${st.unsynced} invoice${st.unsynced === 1 ? "" : "s"} not logged yet</span>`

@@ -23,7 +23,7 @@ import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName 
 import { isInternal, payRateOf, personPayRate } from "./rates.js";
 import { removeProject } from "./project-editor.js";
 import { createProjectPicker } from "./project-picker.js";
-import { createExpenseEditor, expenseLabel, expenseStatus, trackedOnly } from "./expenses.js";
+import { createExpenseEditor, expenseLabel, expenseStatus } from "./expenses.js";
 
 const sessionPersonId = requireSession();
 const $ = (id) => document.getElementById(id);
@@ -302,6 +302,7 @@ const expenseEditor = createExpenseEditor({
   sessionPersonId,
   projectChoices: () => [current(), ...openPursuits()].filter((p, i, a) => p && a.indexOf(p) === i),
   canPickPayer: () => !!current() && manages(current()),
+  manages: (projectId) => { const p = projects.find((x) => x.id === projectId); return !!p && manages(p); },
 });
 
 // Only a Pursuit's PM approves and edits its hours and expenses. With no PM
@@ -311,7 +312,8 @@ const manages = (p) => (p.pmPersonId ? p.pmPersonId === sessionPersonId : isAdmi
 function canEditExpense(e, p) {
   if (e.paid) return false;
   if (manages(p)) return true;
-  return (e.personId || e.createdByPersonId) === sessionPersonId && (!e.approved || trackedOnly(e, projects));
+  // Yours until it's paid (editing an approved one sends it back for approval).
+  return (e.personId || e.createdByPersonId) === sessionPersonId;
 }
 
 function renderExpenses() {

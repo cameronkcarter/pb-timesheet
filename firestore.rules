@@ -175,7 +175,9 @@ service cloud.firestore {
 
     // Project expenses (staff add their own; the project's PM approves,
     // records subconsultant invoices and sets Paid by; admins invoice them and
-    // mark them paid). On an
+    // mark them paid). Owners edit theirs until it's invoiced, and an edit
+    // sends an approved one back for approval; after invoicing they can only
+    // switch Paid by between themselves and the company. On an
     // unpaid Pursuit an expense is only tracked: approved when added, and its
     // owner can edit or delete it until it's paid.
     match /expenses/{id} {
@@ -198,6 +200,14 @@ service cloud.firestore {
           && data.get("approved", false) == false
           && data.get("invoiced", false) == false
           && data.get("reimbursed", false) == false;
+      }
+      // Yours and not invoiced or paid yet, approved or not.
+      function myUninvoicedExpense(data) {
+        return mine(data)
+          && data.kind == "project"
+          && data.get("invoiced", false) == false
+          && data.get("reimbursed", false) == false
+          && data.get("paid", false) == false;
       }
 
       // Its invoice has paid staff back (Paid by can't change after that).
@@ -225,12 +235,24 @@ service cloud.firestore {
               "reimbursed", "reimbursedDate", "subPaid", "subPaidDate"]))
           || adminOnUnpaidPursuit(resource.data.projectId);
       }
-      allow update: if (isStaff() && myOpenExpense(resource.data) && myOpenExpense(request.resource.data))
+      // Invoiced: the owner switches Paid by between themselves and the
+      // company (it isn't on the invoice), until they're paid back.
+      function ownerSwitchesPayer() {
+        return isStaff() && resource.data.kind == "project"
+          && resource.data.get("invoiced", false) == true
+          && mine(resource.data) && mine(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["personId"])
+          && !staffPaidBack(resource.data);
+      }
+      // An owner's edit leaves it waiting for approval (an approved one goes
+      // back to Waiting).
+      allow update: if (isStaff() && myUninvoicedExpense(resource.data) && myOpenExpense(request.resource.data))
+        || ownerSwitchesPayer()
         || (isStaff() && myTrackedExpense(resource.data) && myTrackedExpense(request.resource.data))
         || othersMayUpdate();
       // Admins also when removing a project.
       allow delete: if isAdmin() || manages(resource.data.projectId)
-        || (isStaff() && (myOpenExpense(resource.data) || myTrackedExpense(resource.data)));
+        || (isStaff() && (myUninvoicedExpense(resource.data) || myTrackedExpense(resource.data)));
     }
 
     match /timeEntries/{id} {

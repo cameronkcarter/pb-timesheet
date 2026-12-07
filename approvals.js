@@ -1,12 +1,9 @@
-// Approvals (the Approvals tab, for project managers and admins): hours and
-// expenses on the projects you manage — or, for admins, on projects with no
-// project manager yet ("All Projects" shows every project). Four panels:
+// Approvals (the Approvals tab, for project managers and admins): hours on
+// the projects you manage — or, for admins, on projects with no project
+// manager yet ("All Projects" shows every project). Expenses are approved on
+// the Expenses tab. Three panels:
 //   pending  — hours waiting (Decline, No charge, Approve)
 //   approved — hours approved but not invoiced yet (Unapprove)
-//   expenses — every staff expense until the person is paid back: waiting
-//              (Decline, Approve), approved (Unapprove) and invoiced. Paid by
-//              can change until then (after invoicing, admins only), so a
-//              company card expense isn't paid back to the person.
 //   internal — hours on Pursuits (internal projects), which don't need
 //              approval, by task so each one's hours add up. Hours on a
 //              payable Pursuit do: they're in pending/approved (until
@@ -20,9 +17,8 @@
 // "No charge" marks an entry as paid but not charged to the client (see
 // isBillable in rates.js). Clicking an entry's hours or note changes it in
 // place; "Change task" moves it to another task on the same project.
-import { TimeEntries, Expenses } from "./db.js";
+import { TimeEntries } from "./db.js";
 import { esc, fmtHrs, showToast, projectColor, markClass, sortProjects, formatCurrency, dateRange, entryDate } from "./util.js";
-import { createExpenseEditor, expenseStatus, expenseStaffPaid } from "./expenses.js";
 import { assignedHours, isInternal, isBillable, billRateOf } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -36,7 +32,6 @@ export function canApprove(me, projects) {
 const PANELS = {
   pending: { empty: "Nothing waiting for approval." },
   approved: { empty: "No approved hours waiting to be invoiced." },
-  expenses: { empty: "No expenses to review." },
   internal: { empty: "No internal hours yet." },
 };
 
@@ -47,20 +42,13 @@ export function createApprovals({ getData, sessionPersonId }) {
   // The panel being drawn or clicked in. Set before each render or click, so
   // the helpers below work on that panel.
   let view = "pending";
-  const panelOpen = { pending: true, approved: true, expenses: true, internal: false };
-  const openKeys = { pending: null, approved: null, expenses: null, internal: null }; // "<projectId>|<personId or taskId>"
-  // Expenses are edited in the same popup used to record them.
-  const expenseEditor = createExpenseEditor({
-    getData: () => ({ people: getData().people, projects: getData().projects }),
-    sessionPersonId,
-    projectChoices: () => getData().projects.filter((p) => manages(p.id)),
-    canPickPayer: () => true,
-  });
+  const panelOpen = { pending: true, approved: true, internal: false };
+  const openKeys = { pending: null, approved: null, internal: null }; // "<projectId>|<personId or taskId>"
   let editing = null; // { id, field: "task" | "hours" | "note" } or { id, mode: "decline" }
 
   const me = () => getData().people.find((p) => p.id === sessionPersonId);
   const isAdmin = () => !!me()?.isAdmin;
-  // Only a project's PM approves and edits its hours and expenses. On a
+  // Only a project's PM approves and edits its hours. On a
   // project with no PM, admins do. Other projects are view only.
   function manages(projectId) {
     const project = getData().projects.find((p) => p.id === projectId);
@@ -79,39 +67,25 @@ export function createApprovals({ getData, sessionPersonId }) {
       .map((p) => p.id));
   }
 
-  // Hours (or expenses) for a panel, in date order. Expenses are tagged
-  // isExpense; `person` is who paid (or, paid by the company, who added it).
-  function itemsFor(v, all = v === "expenses" && showPaidExp) {
+  // Hours for a panel, in date order.
+  function itemsFor(v) {
     const ids = myProjectIds(v);
-    const { timeEntries, expenses = [], invoices = [] } = getData();
+    const { timeEntries } = getData();
     if (v === "internal") return timeEntries.filter((e) => ids.has(e.projectId)).sort((a, b) => (a.date < b.date ? -1 : 1));
     const { projects } = getData();
     const internalIds = new Set(projects.filter(isInternal).map((p) => p.id));
-    // Pursuit hours and expenses only on payable Pursuits, until they're paid.
+    // Pursuit hours only on payable Pursuits, until they're paid.
     const payableIds = new Set(projects.filter((p) => isInternal(p) && p.payable).map((p) => p.id));
     const counts = (e) => ids.has(e.projectId) && !e.declined
       && (!internalIds.has(e.projectId) || (payableIds.has(e.projectId) && !e.paid));
-    // Expenses: until the person is paid back (or, with "Show paid", after).
-    // Not on unpaid Pursuits, which are only tracked.
-    if (v === "expenses") {
-      const shows = (e) => e.kind !== "sub" && ids.has(e.projectId) && !e.declined
-        && (!internalIds.has(e.projectId) || payableIds.has(e.projectId));
-      return expenses.filter(shows)
-        .map((e) => ({ ...e, isExpense: true, hours: 0, person: e.personId || e.createdByPersonId, paidBack: expenseStaffPaid(e, invoices) }))
-        .filter((e) => all || !e.paidBack)
-        .sort((a, b) => (stageOf(a) - stageOf(b)) || (a.date < b.date ? -1 : 1));
-    }
     const approved = v === "approved";
     return timeEntries.filter((e) => !!e.approved === approved && !e.invoiced && counts(e))
       .sort((a, b) => (a.date < b.date ? -1 : 1));
   }
-  // Waiting, then approved, then invoiced, then paid back.
-  const stageOf = (e) => (e.paidBack ? 3 : e.invoiced ? 2 : e.approved ? 1 : 0);
-  let showPaidExp = false; // Expenses panel: also list ones already paid back
   const panelItems = () => itemsFor(view);
 
   // What the client is billed: hours at the person's bill rate on the project
-  // ("No charge" hours at $0), expenses at their amount. Internal hours aren't.
+  // ("No charge" hours at $0). Internal hours aren't.
   // Pursuit hours have no bill rate (null: shown blank).
   const rateOf = (e) => (isInternal(getData().projects.find((p) => p.id === e.projectId)) ? null : billRateOf(e, getData()));
   const billedOf = (e) => Number(e.hours || 0) * (rateOf(e) || 0);
@@ -164,7 +138,7 @@ export function createApprovals({ getData, sessionPersonId }) {
     }).sort((x, y) => order.indexOf(x.projectId) - order.indexOf(y.projectId));
   }
 
-  // An open row's entries, in sub-groups: by task (expenses last), or by
+  // An open row's entries, in sub-groups: by task, or by
   // person in the Internal panel. [{ label, hours, entries }]
   function subGroups(entries) {
     const { tasks, people } = getData();
@@ -302,124 +276,10 @@ export function createApprovals({ getData, sessionPersonId }) {
     </table></div>`;
   }
 
-  // ---------- Expenses panel ----------
-  // One row per expense, grouped by project: Date | Person | Category |
-  // Description | Amount | Paid by | Status | actions.
-  const nameOf = (id) => getData().people.find((p) => p.id === id)?.name || "—";
-
-  // Paid by decides who's paid back. The project's PM can change it until the
-  // person is paid back, even once invoiced (it doesn't change what the
-  // client is billed).
-  function canChangePayer(e) {
-    if (expenseStaffPaid(e, getData().invoices || [])) return false;
-    return manages(e.projectId);
-  }
-
-  function payerCellHtml(e) {
-    if (!canChangePayer(e)) return `<td>${e.personId ? esc(nameOf(e.personId)) : "Company"}</td>`;
-    const people = getData().people
-      .filter((p) => !p.inactive || p.id === e.personId || p.id === e.person)
-      .sort((a, b) => a.name.localeCompare(b.name));
-    return `<td><select class="appr-payer" data-id="${e.id}" aria-label="Paid by">
-      <option value="" ${e.personId ? "" : "selected"}>Company</option>
-      ${people.map((p) => `<option value="${p.id}" ${p.id === e.personId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
-    </select></td>`;
-  }
-
-  // Waiting: Decline | Approve. Approved: Unapprove. Invoiced or paid: none.
-  function expActionsHtml(e) {
-    const id = `data-id="${e.id}"`;
-    if (e.invoiced || e.paidBack || !manages(e.projectId)) return "";
-    if (e.approved) return `<button type="button" class="appr-unapprove" data-action="unapprove-entry" ${id}>Unapprove</button>`;
-    return `<span class="appr-split"><button type="button" class="split-decline" data-action="decline-entry" ${id}>Decline</button><button type="button" class="split-approve" data-action="approve-entry" ${id}>Approve</button></span>`;
-  }
-
-  // The status pill, in a word or two.
-  function expStatusHtml(e) {
-    const { projects, invoices = [] } = getData();
-    const [status, cls] = expenseStatus(e, invoices, projects.find((p) => p.id === e.projectId));
-    const label = { "Pending approval": "Waiting", "Staff paid": "Paid" }[status] || (/^Paid /.test(status) ? "Paid" : status);
-    return `<span class="pay-status ${cls}">${esc(label)}</span>`;
-  }
-
-  // Category and description; click it to edit until it's invoiced.
-  function expDescHtml(e) {
-    const text = `<span class="appr-exp-cat">${esc(e.category || "Expense")}</span>${e.description ? ` · ${esc(e.description)}` : ""}`;
-    return e.invoiced || e.paidBack || !manages(e.projectId) ? text
-      : `<button type="button" class="appr-exp-desc" data-action="edit-expense" data-id="${e.id}" title="Edit expense">${text}</button>`;
-  }
-
-  function expRowHtml(e, i) {
-    const stripe = i % 2 ? "stripe" : "";
-    const lead = `<td class="appr-date">${entryDate(e.date)}</td><td class="appr-who">${esc(nameOf(e.person))}</td>
-      <td class="num">${formatCurrency(Number(e.amount || 0))}</td>`;
-    if (editing && editing.id === e.id && editing.mode === "decline") {
-      return `<tr class="appr-entry editing ${stripe}">${lead}<td>${e.personId ? esc(nameOf(e.personId)) : "Company"}</td>
-        <td><input type="text" class="appr-reason" placeholder="Reason (optional)" aria-label="Reason for declining" /></td>
-        <td class="num appr-actions"><div class="appr-btns">
-          <button type="button" class="small secondary" data-action="cancel-entry">Cancel</button>
-          <button type="button" class="small danger" data-action="confirm-decline" data-id="${e.id}">Decline</button>
-        </div></td></tr>`;
-    }
-    return `<tr class="appr-entry ${stripe} ${e.paidBack ? "appr-exp-paid" : ""}" data-id="${e.id}">${lead}${payerCellHtml(e)}
-      <td class="appr-entry-note">${expDescHtml(e)}</td>
-      <td class="num appr-actions"><div class="appr-btns">${expActionsHtml(e)}${expStatusHtml(e)}</div></td></tr>`;
-  }
-
-  // Date | Person | Amount | Paid by | Description | Status (with the
-  // actions to its left), like the hours panels. "Show paid" at the bottom.
-  function expTableHtml() {
-    const { projects } = getData();
-    const items = panelItems();
-    const paidCount = itemsFor("expenses", true).filter((e) => e.paidBack).length;
-    const toggle = paidCount
-      ? `<div class="appr-exp-foot"><button type="button" class="link-btn" data-action="toggle-paid-exp" aria-expanded="${showPaidExp}">${showPaidExp ? "Hide paid" : `Show paid (${paidCount})`}</button></div>`
-      : "";
-    if (!items.length) return `<div class="empty">${PANELS.expenses.empty}</div>${toggle}`;
-    const byProject = new Map();
-    items.forEach((e) => {
-      if (!byProject.has(e.projectId)) byProject.set(e.projectId, []);
-      byProject.get(e.projectId).push(e);
-    });
-    const order = sortProjects(projects).map((p) => p.id);
-    const gs = [...byProject].sort((x, y) => order.indexOf(x[0]) - order.indexOf(y[0]));
-    return `<div class="pay-scroll"><table class="appr-table appr-exp-table">
-      <colgroup><col class="c-date" /><col class="c-who" /><col class="c-amt" /><col class="c-payer" /><col /><col class="c-state" /></colgroup>
-      <thead><tr><th>Date</th><th>Person</th><th class="num">Amount</th><th>Paid by</th><th>Description</th><th class="num">Status</th></tr></thead>
-      ${gs.map(([projectId, list]) => {
-        const project = projects.find((p) => p.id === projectId);
-        const waiting = list.filter((e) => !e.approved).length;
-        return `<tbody>
-        <tr class="appr-group">
-          <td colspan="5"><span class="pay-dot ${project ? markClass(project.id) : ""}" style="--c:${project ? projectColor(project.id) : "#c9c2cf"};"></span>${project ? esc(project.name) : "—"}</td>
-          <td class="num">${waiting && manages(projectId) ? `<button type="button" class="small btn-approve-project" data-action="approve-expenses" data-id="${projectId}">Approve All (${waiting})</button>` : ""}</td>
-        </tr>
-        ${list.map(expRowHtml).join("")}
-        <tr class="appr-total">
-          <td colspan="2">Total</td>
-          <td class="num">${formatCurrency(list.reduce((t, e) => t + Number(e.amount || 0), 0))}</td>
-          <td colspan="3"></td>
-        </tr>
-      </tbody>`;
-      }).join("")}
-    </table></div>${toggle}`;
-  }
-
-  // A panel's heading line: what's in it, e.g. "6 hrs · $870.00 · 2 people",
-  // or for expenses "5 expenses · $412.50 · 2 waiting".
+  // A panel's heading line: what's in it, e.g. "6 hrs · $870.00 · 2 people".
   function metaText() {
-    let items = panelItems();
+    const items = panelItems();
     if (!items.length) return "";
-    if (view === "expenses") {
-      items = items.filter((e) => !e.paidBack);
-      if (!items.length) return "";
-      const waiting = items.filter((e) => !e.approved).length;
-      return [
-        `${items.length} ${items.length === 1 ? "expense" : "expenses"}`,
-        formatCurrency(items.reduce((t, e) => t + Number(e.amount || 0), 0)),
-        waiting ? `${waiting} waiting` : "",
-      ].filter(Boolean).join(" · ");
-    }
     const people = new Set(items.map((e) => e.personId)).size;
     return [
       `${fmtHrs(sumHours(items))} hrs`,
@@ -440,17 +300,13 @@ export function createApprovals({ getData, sessionPersonId }) {
       el.classList.toggle("open", panelOpen[v]);
       el.querySelector(".appr-panel-toggle").setAttribute("aria-expanded", String(panelOpen[v]));
       el.querySelector(".appr-panel-meta").textContent = metaText();
-      el.querySelector(".appr-panel-body").innerHTML = panelOpen[v] ? (v === "expenses" ? expTableHtml() : tableHtml()) : "";
+      el.querySelector(".appr-panel-body").innerHTML = panelOpen[v] ? tableHtml() : "";
     });
   }
 
-  // Approves a mix of hours and expenses.
   async function approveItems(items, message) {
     try {
-      const hourIds = items.filter((e) => !e.isExpense).map((e) => e.id);
-      const expenseIds = items.filter((e) => e.isExpense).map((e) => e.id);
-      if (hourIds.length) await TimeEntries.approve(hourIds);
-      if (expenseIds.length) await Expenses.approve(expenseIds);
+      await TimeEntries.approve(items.map((e) => e.id));
       showToast(message);
       notifyEntries(items, { by: sessionPersonId, data: getData(), verb: "approved" });
     } catch (err) {
@@ -535,42 +391,11 @@ export function createApprovals({ getData, sessionPersonId }) {
     }
   }
 
-  // Paid by: who's paid back for an expense (null: the company, e.g. a
-  // company card, so nobody is). The person who loses or gains the payback
-  // hears about it. Undo puts it back.
-  async function changePayer(id, personId) {
-    const exp = (getData().expenses || []).find((x) => x.id === id);
-    if (!exp || !canChangePayer(exp) || (exp.personId || null) === personId) return;
-    const before = exp.personId || null;
-    const amount = formatCurrency(Number(exp.amount || 0));
-    const tell = (to, after) => (to && to !== sessionPersonId
-      ? notifyEntries([{ ...exp, isExpense: true, personId: to }], { by: sessionPersonId, data: getData(), verb: "marked", what: `your ${amount} expense`, after })
-      : Promise.resolve([]));
-    try {
-      await Expenses.update(id, { personId });
-      const sent = Promise.all([
-        tell(before, " as paid by the company, so it won't be paid back"),
-        tell(personId, " as paid by you, to be paid back"),
-      ]).then((lists) => lists.flat());
-      showToast(personId ? `Paid by ${nameOf(personId)}.` : `Paid by Company. ${before ? `${nameOf(before)} won't be paid back for it.` : ""}`.trim(), {
-        action: "Undo",
-        onAction: () => {
-          sent.then(unnotify);
-          Expenses.update(id, { personId: before }).catch((err) => showToast("Error: " + err.message));
-        },
-      });
-    } catch (err) {
-      render();
-      showToast("Couldn't change Paid by. Check your connection and try again.");
-    }
-  }
-
-  // An hours entry or expense by id.
-  const itemOf = (id) => getData().timeEntries.find((x) => x.id === id) || (getData().expenses || []).find((x) => x.id === id);
+  const itemOf = (id) => getData().timeEntries.find((x) => x.id === id);
   // The project a button acts on.
   function actionProjectId(btn) {
     const { action, id, key } = btn.dataset;
-    if (action === "approve-project" || action === "approve-expenses") return id;
+    if (action === "approve-project") return id;
     if (action === "approve-person") return key.split("|")[0];
     return itemOf(id)?.projectId;
   }
@@ -600,12 +425,7 @@ export function createApprovals({ getData, sessionPersonId }) {
       return;
     }
     const { action } = btn.dataset;
-    if (!["toggle-paid-exp", "cancel-entry"].includes(action) && !manages(actionProjectId(btn))) return;
-    if (action === "edit-expense") {
-      const rec = (getData().expenses || []).find((x) => x.id === btn.dataset.id);
-      if (rec) expenseEditor.open(rec);
-      return;
-    }
+    if (action !== "cancel-entry" && !manages(actionProjectId(btn))) return;
     if (action === "decline-entry") {
       editing = { id: btn.dataset.id, mode: "decline" };
       render();
@@ -633,7 +453,7 @@ export function createApprovals({ getData, sessionPersonId }) {
       const reason = btn.closest("tr").querySelector(".appr-reason").value.trim();
       try {
         const item = panelItems().find((x) => x.id === btn.dataset.id);
-        await (item && item.isExpense ? Expenses : TimeEntries).update(btn.dataset.id, { declined: true, declineReason: reason || null });
+        await TimeEntries.update(btn.dataset.id, { declined: true, declineReason: reason || null });
         editing = null;
         render();
         showToast("Declined — sent back to their Timesheet.");
@@ -648,8 +468,7 @@ export function createApprovals({ getData, sessionPersonId }) {
       if (!item) return;
       try {
         // Hours go back to billed, to be decided again.
-        await (item.isExpense ? Expenses : TimeEntries).update(item.id,
-          item.isExpense ? { approved: false, approvedDate: null } : { approved: false, approvedDate: null, billable: true });
+        await TimeEntries.update(item.id, { approved: false, approvedDate: null, billable: true });
         showToast("Moved back to Waiting for Approval.");
         notifyEntries([item], { by: sessionPersonId, data: getData(), verb: "moved", after: " back to pending" });
       } catch (err) {
@@ -665,16 +484,6 @@ export function createApprovals({ getData, sessionPersonId }) {
     if (action === "approve-person") {
       const r = gs.flatMap((g) => g.rows).find((x) => x.key === btn.dataset.key);
       if (r) return approveItems(r.entries, `${r.name}'s hours approved.`);
-    }
-    if (action === "toggle-paid-exp") {
-      showPaidExp = !showPaidExp;
-      render();
-      panel.querySelector('[data-action="toggle-paid-exp"]')?.focus();
-      return;
-    }
-    if (action === "approve-expenses") {
-      const list = panelItems().filter((x) => x.projectId === btn.dataset.id && !x.approved);
-      if (list.length) return approveItems(list, list.length === 1 ? "Expense approved." : `${list.length} expenses approved.`);
     }
     if (action === "approve-project") {
       const g = gs.find((x) => x.projectId === btn.dataset.id);
@@ -701,7 +510,6 @@ export function createApprovals({ getData, sessionPersonId }) {
     // Picking a task, or leaving hours / note, saves.
     panel.addEventListener("change", (e) => {
       if (e.target.matches("select.appr-inline")) commitInline(e.target);
-      if (e.target.matches("select.appr-payer")) changePayer(e.target.dataset.id, e.target.value || null);
     });
     panel.addEventListener("input", (e) => { if (e.target.matches("textarea.appr-inline")) fitNote(e.target); });
     panel.addEventListener("focusout", (e) => { if (e.target.matches(".appr-inline")) commitInline(e.target); });

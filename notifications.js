@@ -8,10 +8,10 @@
 // { personId (to), byPersonId, projectId, text, link, at (ISO), read }
 // The bell counts the unread ones; opening it marks them read. Read ones
 // older than 60 days are cleared out when you load a page. You aren't
-// notified about your own changes, except in Test Mode, so it can be tried
+// notified about your own changes, except on staging, so it can be tried
 // alone.
 import { Notifications } from "./db.js";
-import { isTestMode } from "./session.js";
+import { IS_STAGING } from "./session.js";
 import { esc, fmtHrs, formatCurrency, dateRange, projectShortName } from "./util.js";
 
 const KEEP_DAYS = 60;
@@ -20,7 +20,7 @@ const SHOW_MAX = 40;
 // Sends one notification. Never throws: a notification that can't be sent
 // shouldn't undo the change it's about. Returns its id (for Undo), or null.
 export async function notify({ to, by, projectId = null, text, link = null }) {
-  if (!to || (to === by && !isTestMode())) return null;
+  if (!to || (to === by && !IS_STAGING)) return null;
   try {
     const ref = await Notifications.add({
       personId: to, byPersonId: by, projectId, text, link, at: new Date().toISOString(), read: false,
@@ -64,7 +64,7 @@ export function notifyEntries(entries, { by, data, verb, after = "", what = null
     return notify({
       to, by, projectId,
       text: `${name} ${verb} ${what || `your ${amounts}`} on ${project ? projectShortName(project) : "a project"} (${dateRange(list)})${after}`,
-      link: latest ? `timesheet.html?day=${latest}` : "dashboard.html",
+      link: latest ? `timesheet.html?day=${latest}` : exps.length ? `expenses.html?project=${projectId}` : "dashboard.html",
     });
   }));
 }

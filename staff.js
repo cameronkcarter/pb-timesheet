@@ -4,7 +4,7 @@
 // (or an expense) at its own rate, set in Setup.
 import { People, Assignments, TimeEntries, Staff, Settings, normEmail } from "./db.js";
 import { formatCurrency, showToast, closeOnBackdropClick, esc, confirmDialog } from "./util.js";
-import { requireSession, wireLogout, enforceAdmin, renderNavUserName, isTestMode } from "./session.js";
+import { requireSession, wireLogout, enforceAdmin, renderNavUserName, IS_STAGING } from "./session.js";
 import { DEFAULT_BILL_RATE, personPayRate, personBillRate } from "./rates.js";
 import { expenseCategories, applyExpenseSettings, categoryGroup } from "./expenses.js";
 
@@ -100,7 +100,7 @@ peopleTbody.addEventListener("change", async (e) => {
 // updates who can sign in.
 let syncing = false;
 async function syncStaff() {
-  if (!staffLoaded || syncing || isTestMode()) return;
+  if (!staffLoaded || syncing || IS_STAGING) return;
   const me = people.find((p) => p.id === sessionPersonId);
   if (!me || !me.isAdmin) return;
   const want = new Map(people

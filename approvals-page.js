@@ -1,7 +1,6 @@
-// The Approvals tab: hours and expenses for a project manager or admin to
+// The Approvals tab: hours for a project manager or admin to
 // approve (see approvals.js). Others are sent to the Dashboard.
-import { People, Projects, Tasks, Assignments, TimeEntries, Expenses, Invoices } from "./db.js";
-import { formatCurrency, fmtHrs } from "./util.js";
+import { People, Projects, Tasks, Assignments, TimeEntries } from "./db.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createApprovals, canApprove } from "./approvals.js";
 
@@ -12,8 +11,6 @@ let projects = [];
 let tasks = [];
 let assignments = [];
 let timeEntries = [];
-let expenses = [];
-let invoices = [];
 let peopleLoaded = false;
 let projectsLoaded = false;
 let navDone = false;
@@ -21,7 +18,7 @@ let navDone = false;
 wireLogout("logoutLink");
 
 const approvals = createApprovals({
-  getData: () => ({ people, projects, tasks, assignments, timeEntries, expenses, invoices }),
+  getData: () => ({ people, projects, tasks, assignments, timeEntries }),
   sessionPersonId,
 });
 
@@ -46,6 +43,4 @@ if (sessionPersonId) {
   Tasks.listen((d) => { tasks = d; render(); });
   Assignments.listen((d) => { assignments = d; render(); });
   TimeEntries.listen((d) => { timeEntries = d; render(); });
-  Expenses.listen((d) => { expenses = d; render(); });
-  Invoices.listen((d) => { invoices = d; render(); });
 }
