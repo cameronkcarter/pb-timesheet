@@ -5271,3 +5271,16 @@ table.exp-table { min-width: 820px; }
 }
 .toast button.toast-close:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
 .toast.toast-error { background: #a8322a; }
+
+/* Expenses: + beside a receipt (on row hover) adds more files to it. */
+.exp-rcpt-has { display: inline-flex; align-items: center; gap: 2px; }
+.exp-table button.exp-rcpt-more {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0; margin: 0;
+  border: 1px solid #b9a8c4; border-radius: 6px; background: #fff;
+  color: var(--navy); font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer;
+  opacity: 0; transition: opacity 0.12s;
+}
+.exp-table tr:hover button.exp-rcpt-more,
+.exp-table button.exp-rcpt-more:focus-visible { opacity: 1; }
+.exp-table button.exp-rcpt-more:hover { border-color: var(--navy); background: #f3e9f6; }

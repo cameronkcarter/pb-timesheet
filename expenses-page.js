@@ -19,7 +19,7 @@ import { createProjectPicker } from "./project-picker.js";
 import { createExpenseEditor, expenseStatus, expenseStaffPaid, expenseClientPaid, trackedOnly, applyExpenseSettings, categoryInfo, categoryIcon, expenseLabel, ICONS } from "./expenses.js";
 import { openReceiptsDialog } from "./receipts-pdf.js";
 import { openReceiptPreview } from "./receipt-preview.js";
-import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, ReceiptError, ACCEPT } from "./receipts.js";
+import { receiptsOn, buildReceipt, saveReceiptFile, deleteReceiptFile, getReceiptBlob, ReceiptError, ACCEPT } from "./receipts.js";
 import { isInternal } from "./rates.js";
 import { notifyEntries, unnotify } from "./notifications.js";
 
@@ -244,7 +244,10 @@ function editHtml(e) {
 
 function receiptCell(e) {
   if (e.receipt) {
-    return `<td class="exp-rcpt"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(e.receipt.fileName || "Receipt")}" aria-label="Open receipt">${ICONS.receipt}</button></td>`;
+    // + (on hover) adds more files to the end of the same receipt PDF.
+    const more = canAddReceipt(e)
+      ? `<button type="button" class="exp-rcpt-more" data-action="add-more-receipt" data-id="${e.id}" title="Add more to this receipt" aria-label="Add more to this receipt">+</button>` : "";
+    return `<td class="exp-rcpt"><span class="exp-rcpt-has"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(e.receipt.fileName || "Receipt")}" aria-label="Open receipt">${ICONS.receipt}</button>${more}</span></td>`;
   }
   // Mileage: no receipt needed.
   if (e.kind === "project" && categoryInfo(e.category) && !categoryInfo(e.category).receipt) {
@@ -467,8 +470,9 @@ $("expPage").addEventListener("click", async (ev) => {
     })), at);
     return;
   }
-  if (action === "add-receipt") {
+  if (action === "add-receipt" || action === "add-more-receipt") {
     receiptFor = id;
+    receiptMore = action === "add-more-receipt";
     receiptInput.click();
     return;
   }
@@ -541,9 +545,11 @@ $("expPage").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter") ev.target.closest("tr").querySelector('[data-action="confirm-decline"]')?.click();
 });
 
-// "Add" (receipt) on a row: saves it straight away. Adding a receipt keeps an
-// approved expense approved.
+// "Add" (receipt) on a row: saves it straight away. "+" beside a receipt adds
+// the new files to the end of it (one PDF, so the 10 page and 5 MB limits
+// count the whole thing). Adding a receipt keeps an approved expense approved.
 let receiptFor = null;
+let receiptMore = false;
 const receiptInput = document.createElement("input");
 receiptInput.type = "file";
 receiptInput.accept = ACCEPT;
@@ -554,14 +560,22 @@ receiptInput.addEventListener("change", async () => {
   const files = [...receiptInput.files];
   receiptInput.value = "";
   const exp = expenses.find((x) => x.id === receiptFor);
+  const more = receiptMore && !!exp?.receipt;
   receiptFor = null;
+  receiptMore = false;
   if (!exp || !files.length || !canAddReceipt(exp)) return;
   showToast("Saving the receipt…");
   let saved = null;
   try {
+    const oldPath = more ? exp.receipt.path : null;
+    if (more) {
+      const blob = await getReceiptBlob(oldPath);
+      files.unshift(new File([blob], exp.receipt.fileName || "Receipt.pdf", { type: "application/pdf" }));
+    }
     saved = await saveReceiptFile(exp, await buildReceipt(files), me);
     await Expenses.update(exp.id, { receipt: saved });
-    showToast("Receipt added.");
+    if (oldPath && oldPath !== saved.path) deleteReceiptFile(oldPath);
+    showToast(more ? `Added to the receipt (${saved.pages} page${saved.pages === 1 ? "" : "s"}).` : "Receipt added.");
   } catch (err) {
     if (saved) deleteReceiptFile(saved.path);
     // Errors stay until dismissed, so there's time to read them.
