@@ -5245,3 +5245,9 @@ table.exp-table { min-width: 820px; }
 .appr-table tr.appr-entry:focus-within .appr-move,
 .appr-table tr.appr-entry:focus-within .appr-unapprove { opacity: 1; }
 .appr-table tr.appr-sub-head td { padding-left: 24px; }
+/* Approvals: the click-to-edit cue shows on shaded rows too. */
+.appr-table tr.appr-entry td.appr-editable:hover {
+  background: #f1e8f6;
+  text-decoration: underline dotted #b9a8c4;
+  text-underline-offset: 3px;
+}
