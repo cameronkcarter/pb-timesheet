@@ -5202,3 +5202,20 @@ table.exp-table { min-width: 820px; }
 .exp-table .appr-split .split-approve { background: var(--green); color: #fff; border: 1px solid var(--green); }
 .exp-table .appr-split .split-approve:hover { background: #256a29; }
 .project-stat-bar.over i { background: #b5651d; }
+
+/* Expenses: the PM's Approved pill. Hover or focus swaps it to Unapprove,
+   same size, so the row doesn't move. */
+.exp-table button.exp-pill-unapprove {
+  display: inline-grid; margin: 0; padding: 3px 7px; border: 1px solid transparent;
+  font: inherit; font-size: 11px; font-weight: 600; line-height: inherit; cursor: pointer; vertical-align: middle;
+}
+.exp-pill-unapprove > span { grid-area: 1 / 1; text-align: center; }
+.exp-pill-unapprove .off { visibility: hidden; }
+.exp-table button.exp-pill-unapprove:hover,
+.exp-table button.exp-pill-unapprove:focus-visible { background: #fff; color: var(--red); border-color: #e3a9a3; }
+.exp-pill-unapprove:hover .on, .exp-pill-unapprove:focus-visible .on { visibility: hidden; }
+.exp-pill-unapprove:hover .off, .exp-pill-unapprove:focus-visible .off { visibility: visible; }
+.exp-table button.exp-pill-unapprove:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.sheet-foot .exp-unapprove-link { margin: 0 auto 0 0; color: var(--text-muted); }
+.sheet-foot .item-delete:has(+ .exp-unapprove-link:not([hidden])) { margin-right: 8px; }
+.sheet-foot .exp-unapprove-link[hidden] { display: none; }

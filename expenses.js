@@ -241,6 +241,7 @@ const MARKUP = `
     </div>
     <div class="sheet-foot">
       <button type="button" id="expenseDelete" class="link-btn item-delete" style="display:none;">Delete</button>
+      <button type="button" id="expenseUnapprove" class="link-btn exp-unapprove-link" hidden>Unapprove</button>
       <button type="button" id="expenseCancel" class="secondary">Cancel</button>
       <button type="button" id="expenseSave">Add Expense</button>
     </div>
@@ -254,7 +255,9 @@ let editorCount = 0;
 
 // manages(projectId): the PM's own edits keep an expense approved; anyone
 // else's edit sends an approved expense back for approval.
-export function createExpenseEditor({ getData, sessionPersonId, projectChoices, canPickPayer, manages = () => false }) {
+// onUnapprove(record): when given, the PM sees Unapprove on an approved,
+// not-invoiced expense.
+export function createExpenseEditor({ getData, sessionPersonId, projectChoices, canPickPayer, manages = () => false, onUnapprove = null }) {
   // A page can have more than one popup (e.g. Dashboard + its Approvals), so
   // each one's element IDs get their own prefix.
   const pre = editorCount++ ? `e${editorCount}-` : "";
@@ -277,6 +280,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
   const cost = $("expenseCost");
   const quantityLabel = $("expenseQuantityLabel");
   const deleteBtn = $("expenseDelete");
+  const unapproveBtn = $("expenseUnapprove");
   const saveBtn = $("expenseSave");
   const receipt = $("expenseReceipt");
   const errors = {
@@ -526,6 +530,7 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     updateReceipt();
     updateChips();
     deleteBtn.style.display = record ? "" : "none";
+    unapproveBtn.hidden = !(onUnapprove && record && record.approved && !record.invoiced && !record.declined && record.kind !== "sub" && manages(record.projectId));
     saveBtn.textContent = record ? "Save Changes" : kind === "sub" ? "Add Sub Expense" : "Add Expense";
     saveBtn.disabled = false;
     modal.style.display = "flex";
@@ -638,6 +643,13 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     const last = items[items.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+
+  unapproveBtn.addEventListener("click", async () => {
+    if (!editing) return;
+    const rec = editing;
+    close();
+    await onUnapprove(rec);
   });
 
   deleteBtn.addEventListener("click", async () => {

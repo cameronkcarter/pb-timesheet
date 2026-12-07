@@ -137,6 +137,7 @@ const editor = createExpenseEditor({
   projectChoices: expenseProjects,
   canPickPayer: () => pickAnyPayer,
   manages,
+  onUnapprove: (exp) => unapprove(exp),
 });
 
 // The project's receipts as one PDF: its PM, and admins.
@@ -199,16 +200,17 @@ function payerHtml(e) {
 function actionsHtml(e) {
   if (!manages(e.projectId) || e.kind === "sub" || e.invoiced || e.declined || e.paid || trackedOnly(e, projects)) return "";
   const id = `data-id="${e.id}"`;
-  if (e.approved) return `<button type="button" class="appr-unapprove" data-action="unapprove" ${id}>Unapprove</button>`;
+  // Approved: the pill itself; hover (or focus) reads Unapprove, click undoes.
+  if (e.approved) return `<button type="button" class="pay-status paid exp-pill-unapprove" data-action="unapprove" ${id} aria-label="Approved. Unapprove" title="Unapprove"><span class="on">Approved</span><span class="off" aria-hidden="true">Unapprove</span></button>`;
   return `<span class="appr-split"><button type="button" class="split-decline" data-action="decline" ${id}>Decline</button><button type="button" class="split-approve" data-action="approve" ${id}>Approve</button></span>`;
 }
 
 // Status, centered: the pill; for the PM, Decline | Approve in place of
-// Waiting, and Unapprove under Approved.
+// Waiting, and an Approved pill that unapproves.
 function stateHtml(e) {
   const acts = actionsHtml(e);
-  if (acts && !e.approved) return acts;
-  return `<div class="exp-status">${pill(e)}${acts}</div>`;
+  if (acts) return acts;
+  return `<div class="exp-status">${pill(e)}</div>`;
 }
 
 function descHtml(e) {
@@ -281,7 +283,7 @@ const colCount = () => 7 + (receiptsEnabled ? 1 : 0);
 function tableHtml(list) {
   const counted = list.filter((e) => !e.declined);
   // Room for Decline / Approve only where a row has them.
-  const actions = list.some((e) => declining === e.id || actionsHtml(e));
+  const actions = list.some((e) => declining === e.id || (actionsHtml(e) && !e.approved));
   return `<div class="pay-scroll"><table class="appr-table appr-exp-table exp-table${actions ? " has-actions" : ""}">
     <colgroup><col class="c-date" /><col class="c-who" /><col class="c-amt" />${receiptsEnabled ? '<col class="c-rcpt" />' : ""}<col class="c-payer" /><col /><col class="c-state" /><col class="c-edit" /></colgroup>
     <thead><tr><th>Date</th><th>Person</th><th class="num">Amount</th>${receiptsEnabled ? '<th class="exp-rcpt">Receipt</th>' : ""}<th>Paid by</th><th>Description</th><th class="exp-state">Status</th><th class="exp-edit"><span class="sr-only">Edit</span></th></tr></thead>
@@ -504,16 +506,18 @@ $("expPage").addEventListener("click", async (ev) => {
     }
     return;
   }
-  if (action === "unapprove") {
-    try {
-      await Expenses.update(exp.id, { approved: false, approvedDate: null });
-      showToast("Moved back to Waiting.");
-      notifyEntries(tagged([exp]), { by: me, data: { people, projects }, verb: "moved", after: " back to pending" });
-    } catch (err) {
-      showToast("Couldn't unapprove. Check your connection and try again.");
-    }
-  }
+  if (action === "unapprove") unapprove(exp);
 });
+
+async function unapprove(exp) {
+  try {
+    await Expenses.update(exp.id, { approved: false, approvedDate: null });
+    showToast("Moved back to Waiting.");
+    notifyEntries(tagged([exp]), { by: me, data: { people, projects }, verb: "moved", after: " back to pending" });
+  } catch (err) {
+    showToast("Couldn't unapprove. Check your connection and try again.");
+  }
+}
 
 $("expPage").addEventListener("change", (ev) => {
   if (ev.target.matches("select.exp-payer")) changePayer(ev.target.dataset.id, ev.target.value || null);
