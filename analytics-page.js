@@ -107,16 +107,9 @@ function recordBackup() {
     .catch((err) => console.warn("Couldn't record the backup time:", err));
 }
 
-// The spreadsheet library is only loaded when someone exports.
+// The spreadsheet writer lives in the app and is only loaded when someone exports.
 function loadXlsx() {
-  if (window.XLSX) return Promise.resolve(window.XLSX);
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
-    script.onload = () => resolve(window.XLSX);
-    script.onerror = () => reject(new Error("Couldn't load the spreadsheet tool. Check your connection."));
-    document.head.appendChild(script);
-  });
+  return import("./xlsx.js").then((m) => m.default);
 }
 
 function excelSheets() {
@@ -205,7 +198,7 @@ document.getElementById("exportView").addEventListener("click", async (e) => {
     XLSX.utils.book_append_sheet(book, sheet, "Hours");
     XLSX.writeFile(book, `Hours - ${analytics.viewLabel().replace(/[\\/:*?"<>|]/g, "")} - ${today()}.xlsx`);
   } catch (err) {
-    showToast("Couldn't export. Check your connection and try again.");
+    showToast("Couldn't export. Try again.");
   } finally {
     btn.disabled = false;
   }

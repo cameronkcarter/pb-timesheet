@@ -47,8 +47,8 @@ function fit(text, font, size, width) {
 }
 
 // jsPDF and its table plugin (the invoice PDF's tools), loaded on first use.
-const JSPDF = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
-const AUTOTABLE = "https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js";
+const JSPDF = "vendor/jspdf-4.2.1.umd.min.js";
+const AUTOTABLE = "vendor/jspdf-autotable-5.0.9.min.js";
 let jspdfPromise = null;
 const addScript = (src) => new Promise((resolve, reject) => {
   const el = document.createElement("script");
