@@ -230,15 +230,12 @@ export function createApprovals({ getData, sessionPersonId }) {
     return [...r.entries].sort((a, b) => label(a).localeCompare(label(b), undefined, { numeric: true }) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }
 
-  // One project: a heading (its hours and billed), then a table
+  // One project: a heading, then a table (its totals in the last row)
   // with a row per person and their entries under it.
   function projectHtml(g) {
     const fold = folded[view];
     const head = `<div class="ts-proj-head appr-proj-head">
         <h3><span class="pay-dot ${g.project ? markClass(g.project.id) : ""}" style="--c:${g.project ? projectColor(g.project.id) : "var(--grey-light)"};"></span>${g.project ? esc(g.project.name) : "—"}</h3>
-        <div class="appr-proj-side">
-          <span class="ts-proj-hrs">${fmtHrs(g.hours)} hrs${money() ? ` · ${formatCurrency(billedSum(g.entries))}` : ""}</span>
-        </div>
       </div>`;
     const rows = g.rows.map((r) => {
       const open = !fold.has(r.key);
@@ -274,18 +271,6 @@ export function createApprovals({ getData, sessionPersonId }) {
     return `<div class="appr-projects">${gs.map(projectHtml).join("")}</div>`;
   }
 
-  // A panel's heading line: what's in it, e.g. "6 hrs · $870.00 · 2 people".
-  function metaText() {
-    const items = panelItems();
-    if (!items.length) return "";
-    const people = new Set(items.map((e) => e.personId)).size;
-    return [
-      `${fmtHrs(sumHours(items))} hrs`,
-      money() ? formatCurrency(billedSum(items)) : "",
-      `${people} ${people === 1 ? "person" : "people"}`,
-    ].filter(Boolean).join(" · ");
-  }
-
   function render() {
     // Don't redraw under someone typing in an entry being edited.
     if (editing && document.activeElement?.closest(".appr-panel") && document.activeElement.matches("input, select, textarea")) return;
@@ -297,7 +282,6 @@ export function createApprovals({ getData, sessionPersonId }) {
       view = v;
       el.classList.toggle("open", panelOpen[v]);
       el.querySelector(".appr-panel-toggle").setAttribute("aria-expanded", String(panelOpen[v]));
-      el.querySelector(".appr-panel-meta").textContent = metaText();
       el.querySelector(".appr-panel-body").innerHTML = panelOpen[v] ? tableHtml() : "";
     });
   }
