@@ -5286,3 +5286,17 @@ body[data-loading] :is(.empty, .pay-empty, .notif-empty, .setup-none, .rcpt-dl-e
   font-size: 10px; font-weight: 700; line-height: 15px; text-align: center;
   pointer-events: none;
 }
+
+/* Download receipts: step 2, the preview of what goes in. */
+.modal.sheet-modal.rcpt-dl-modal.wide { max-width: 860px; }
+.rcpt-dl-list tbody tr { cursor: default; }
+.rcpt-dl-list tbody tr:hover td { background: none; }
+.rcpt-dl-list td { vertical-align: top; }
+.rcpt-dl-list .rcpt-dl-date { white-space: nowrap; }
+.rcpt-dl-list .rcpt-dl-desc { overflow-wrap: anywhere; }
+.rcpt-dl-list .rcpt-dl-st { white-space: nowrap; }
+.rcpt-dl-list tr.rcpt-dl-group td { font-weight: 700; color: var(--navy); background: #f3e9f6; }
+.rcpt-dl-ok { color: #2f6b3a; font-weight: 600; }
+.rcpt-dl-na { color: var(--text-muted); }
+.rcpt-dl-bad { color: #a8322a; font-weight: 700; cursor: help; }
+#rcptDlError { margin-top: 14px; }

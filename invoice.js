@@ -10,7 +10,7 @@ import { billRateOf, payRateOf, paidAmount, isBillable } from "./rates.js";
 import { expenseLabel, expenseQtyText, createExpenseEditor, categoryGroup } from "./expenses.js";
 import { notifyEntries } from "./notifications.js";
 import { receiptsOn } from "./receipts.js";
-import { receiptsPdfFor } from "./receipts-pdf.js";
+import { receiptsPdfFor, failedText } from "./receipts-pdf.js";
 import { openPdfPreview } from "./receipt-preview.js";
 
 const sessionPersonId = requireSession();
@@ -1382,10 +1382,11 @@ async function receiptsPdf(row, btn) {
   btn.textContent = "Building…";
   try {
     const res = await receiptsPdfFor({ project: row.project, invoice: row.inv, expenses, people });
-    if (!res.ok) { showToast(res.message); return; }
+    if (!res.ok) { showToast(res.message, { sticky: !!res.error }); return; }
+    if (res.failed.length) showToast(failedText(res.failed), { sticky: true });
     const n = res.count;
     openPdfPreview({
-      title: `Receipts - ${row.project.name}`,
+      title: `Expense Receipts - ${row.project.name}`,
       sub: [res.what, `${n} expense${n === 1 ? "" : "s"}`, res.missing ? `${res.missing} without a receipt` : ""].filter(Boolean).join(" · "),
       blob: res.blob,
       fileName: res.fileName,
