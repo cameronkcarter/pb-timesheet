@@ -1,7 +1,9 @@
 // "Download receipts": one PDF of a project's receipts, built in the browser.
-// A first page lists the expenses (date, person, category and description,
-// amount, total, and "No receipt" where one's missing), then the receipts in
-// the same order, each with a caption (date, category, amount, person).
+// The first page (or pages) is a summary styled like the invoice PDF: the
+// logo, a purple header, the project's details, then a table of the
+// expenses (date, person, category, description, paid by, receipt, amount),
+// a heading and subtotal per invoice, and the total. Then the receipts in the
+// same order, each with a caption (date, category, amount, person).
 //
 // Two per page (the default) pairs receipt-sized pages on a letter sheet:
 // tall ones side by side, wide ones top and bottom. Pages already about
@@ -10,19 +12,24 @@
 // own sheet.
 import { esc, closeOnBackdropClick, projectShortName } from "./util.js";
 import { loadPdfLib, getReceiptBlob } from "./receipts.js";
-import { categoryInfo } from "./expenses.js";
+import { categoryInfo, expenseQtyText } from "./expenses.js";
 
 const LETTER = [612, 792];   // points
 const MARGIN = 36;
 const CAPTION = 16;          // room for a caption above a receipt
 const GAP = 18;              // between two receipts on a sheet
 const FULL_PAGE = 540;       // a page whose shorter side is this big is "letter size"
+const PURPLE = [92, 38, 112];        // same as the invoice PDF
+const PURPLE_TINT = [240, 232, 245];
+const AMBER = [138, 79, 16];
+const GRAY = [110, 104, 120];
 
 const money = (n) => (Number(n) || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const shortDate = (iso) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
+const mdy = (iso) => { if (!iso) return ""; const d = new Date(iso + "T00:00:00"); return `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`; };
 // The built-in PDF font only has Latin characters; anything else becomes "?".
 const plain = (s) => String(s ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
-  .replace(/[–—]/g, "-").replace(/…/g, "...").replace(/[^\x20-\x7E -ÿ]/g, "?");
+  .replace(/[–—]/g, "-").replace(/…/g, "...").replace(/[^\x20-\x7E -ÿ]/g, "?");
 
 function fit(text, font, size, width) {
   text = plain(text);
@@ -31,84 +38,214 @@ function fit(text, font, size, width) {
   return text + "...";
 }
 
-// expenses: in the order they should appear, each { ...expense, personName }.
-// Returns { blob, missing } (missing: how many have no receipt or a file
-// that couldn't be read).
-export async function buildReceiptsPdf({ title, expenses, perPage = 2 }) {
+// jsPDF and its table plugin (the invoice PDF's tools), loaded on first use.
+const JSPDF = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+const AUTOTABLE = "https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js";
+let jspdfPromise = null;
+const addScript = (src) => new Promise((resolve, reject) => {
+  const el = document.createElement("script");
+  el.src = src;
+  el.onload = resolve;
+  el.onerror = () => reject(new Error("Couldn't load " + src));
+  document.head.append(el);
+});
+function loadJsPdf() {
+  if (window.jspdf?.jsPDF?.API?.autoTable) return Promise.resolve(window.jspdf.jsPDF);
+  jspdfPromise = jspdfPromise || (async () => {
+    if (!window.jspdf?.jsPDF) await addScript(JSPDF);
+    if (!window.jspdf.jsPDF.API.autoTable) await addScript(AUTOTABLE);
+    return window.jspdf.jsPDF;
+  })().catch((e) => { jspdfPromise = null; throw e; });
+  return jspdfPromise;
+}
+
+// The logo, shrunk to print size as a JPEG on white (as on the invoice PDF).
+let logoPromise = null;
+function loadLogo() {
+  logoPromise = logoPromise || new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 300;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, 300, 300);
+      ctx.drawImage(img, 0, 0, 300, 300);
+      resolve(canvas.toDataURL("image/jpeg", 0.9));
+    };
+    img.onerror = reject;
+    img.src = "Place%20Builder%20Logo.png";
+  });
+  return logoPromise;
+}
+
+// The summary pages, as PDF bytes. items: [{ e, status }] in order, each e
+// with personName, paidBy and (when several invoices) groupLabel.
+async function summaryPdf({ project, what, items }) {
+  const jsPDF = await loadJsPdf();
+  const doc = new jsPDF({ unit: "mm", format: "letter" });
+  const W = doc.internal.pageSize.getWidth();
+  const mx = 14;
+  const rx = W - mx;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(22);
+  doc.setTextColor(...PURPLE);
+  doc.text("RECEIPTS", mx, 24);
+  try {
+    doc.addImage(await loadLogo(), "JPEG", rx - 26, 6, 26, 26, "pb-logo");
+  } catch (_) { /* the logo is a nice-to-have */ }
+
+  // Details, under a purple bar as on the invoice.
+  let y = 36;
+  doc.setFillColor(...PURPLE);
+  doc.rect(mx, y, rx - mx, 5, "F");
+  doc.setFontSize(8.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text("DETAILS", mx + 2, y + 3.6);
+  y += 10;
+  const total = items.reduce((t, { e }) => t + (Number(e.amount) || 0), 0);
+  const needed = items.filter((x) => x.status !== "N/A").length;
+  const attached = items.filter((x) => x.status === "Attached").length;
+  const details = [
+    ["Project", project.name + (project.projectNumber ? ` (#${project.projectNumber})` : "")],
+    project.client ? ["Client", project.client] : null,
+    ["Includes", what],
+    ["Expenses", String(items.length)],
+    ["Receipts", `${attached} of ${needed} attached`],
+    ["Total", money(total)],
+    ["Downloaded", shortDate(new Date().toISOString().slice(0, 10))],
+  ].filter(Boolean);
+  doc.setFontSize(9);
+  const labelW = Math.max(...details.map(([l]) => doc.getTextWidth(l))) + 4;
+  doc.setTextColor(0, 0, 0);
+  details.forEach(([label, value]) => {
+    doc.setFont("helvetica", "bold");
+    doc.text(label, mx, y);
+    doc.setFont("helvetica", "normal");
+    const lines = doc.splitTextToSize(plain(value), rx - mx - labelW);
+    doc.text(lines, mx + labelW, y);
+    y += 5 * lines.length;
+  });
+  y += 3;
+
+  // The table: a heading row and subtotal per invoice when there are several.
+  const body = [];
+  const kind = [];           // "group" | "row" | "total", per body row
+  const status = [];         // receipt status per row (for its color)
+  const sections = [];
+  items.forEach((it) => {
+    const last = sections[sections.length - 1];
+    if (last && last.label === (it.e.groupLabel || "")) last.items.push(it);
+    else sections.push({ label: it.e.groupLabel || "", items: [it] });
+  });
+  sections.forEach((sec) => {
+    if (sec.label) {
+      const sub = sec.items.reduce((t, { e }) => t + (Number(e.amount) || 0), 0);
+      body.push([{ content: plain(sec.label), colSpan: 6 }, money(sub)]);
+      kind.push("group");
+      status.push("");
+    }
+    sec.items.forEach(({ e, status: st }) => {
+      const qty = expenseQtyText(e);
+      body.push([
+        mdy(e.date),
+        plain(e.personName),
+        plain(e.category || "Expense"),
+        plain([e.description, qty ? `(${qty})` : ""].filter(Boolean).join(" ")) || "-",
+        plain(e.paidBy),
+        st,
+        money(e.amount),
+      ]);
+      kind.push("row");
+      status.push(st);
+    });
+  });
+  body.push([{ content: "Total", colSpan: 6 }, money(total)]);
+  kind.push("total");
+  status.push("");
+
+  doc.autoTable({
+    startY: y,
+    theme: "grid",
+    margin: { left: mx, right: mx },
+    head: [["Date", "Person", "Category", "Description", "Paid by", "Receipt", "Amount"]],
+    body,
+    styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 1.4, right: 2, bottom: 1.4, left: 2 }, lineColor: [200, 192, 206], lineWidth: 0.1, textColor: [0, 0, 0], valign: "top" },
+    headStyles: { fillColor: PURPLE, textColor: 255, fontStyle: "bold", fontSize: 8 },
+    alternateRowStyles: { fillColor: [250, 248, 251] },
+    columnStyles: {
+      0: { cellWidth: 16 },
+      1: { cellWidth: 28 },
+      2: { cellWidth: 22 },
+      3: { cellWidth: "auto" },
+      4: { cellWidth: 26 },
+      5: { cellWidth: 17 },
+      6: { cellWidth: 22, halign: "right" },
+    },
+    didParseCell: (hd) => {
+      if (hd.section !== "body") return;
+      const k = kind[hd.row.index];
+      if (k === "group") {
+        hd.cell.styles.fontStyle = "bold";
+        hd.cell.styles.fillColor = PURPLE_TINT;
+        hd.cell.styles.textColor = PURPLE;
+      } else if (k === "total") {
+        hd.cell.styles.fontStyle = "bold";
+        hd.cell.styles.fillColor = [236, 232, 240];
+      } else if (hd.column.index === 5) {
+        const st = status[hd.row.index];
+        if (st === "Missing" || st === "Can't open") { hd.cell.styles.textColor = AMBER; hd.cell.styles.fontStyle = "bold"; }
+        if (st === "N/A") hd.cell.styles.textColor = GRAY;
+      }
+      if (k !== "row" && hd.column.index === 6) hd.cell.styles.halign = "right";
+    },
+  });
+  // Page numbers, bottom right.
+  const n = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...GRAY);
+    doc.text(plain(`${project.name} - Receipts`), mx, doc.internal.pageSize.getHeight() - 8);
+    if (n > 1) doc.text(`${i} of ${n}`, rx, doc.internal.pageSize.getHeight() - 8, { align: "right" });
+  }
+  return doc.output("arraybuffer");
+}
+
+// expenses: in the order they should appear, each { ...expense, personName,
+// paidBy, groupLabel? }. Returns { blob, missing } (missing: how many need a
+// receipt and have none, or have a file that couldn't be read).
+export async function buildReceiptsPdf({ title, project, what, expenses, perPage = 2 }) {
   const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
   const out = await PDFDocument.create();
   out.setTitle(plain(title));
   const font = await out.embedFont(StandardFonts.Helvetica);
-  const bold = await out.embedFont(StandardFonts.HelveticaBold);
-  const ink = rgb(0.15, 0.12, 0.07);
   const muted = rgb(0.43, 0.41, 0.45);
-  const line = rgb(0.85, 0.83, 0.86);
 
-  // Fetch every receipt first, so the list can say which couldn't be read.
+  // Fetch every receipt first, so the summary can say which couldn't be read.
   const items = [];
   for (const e of expenses) {
     let src = null;
-    // Mileage and the like need no receipt, so aren't flagged.
+    // Mileage and the like need no receipt.
     const needs = !categoryInfo(e.category) || categoryInfo(e.category).receipt;
-    let status = e.receipt || !needs ? "" : "No receipt";
+    let status = e.receipt ? "Attached" : needs ? "Missing" : "N/A";
     if (e.receipt) {
       try {
         const bytes = new Uint8Array(await (await getReceiptBlob(e.receipt.path)).arrayBuffer());
         src = await PDFDocument.load(bytes, { ignoreEncryption: true });
       } catch (err) {
         console.warn("Couldn't read a receipt.", err);
-        status = "Receipt missing";
+        status = "Can't open";
       }
     }
     items.push({ e, src, status });
   }
 
-  // ---------- The list ----------
-  const cols = [MARGIN, MARGIN + 78, MARGIN + 190, LETTER[0] - MARGIN];   // date, person, what, amount (right edge)
-  let page = null;
-  let y = 0;
-  const newListPage = (first) => {
-    page = out.addPage(LETTER);
-    y = LETTER[1] - MARGIN;
-    if (first) {
-      page.drawText(fit(title, bold, 16, LETTER[0] - 2 * MARGIN), { x: MARGIN, y: y - 16, size: 16, font: bold, color: ink });
-      y -= 40;
-    }
-    [["Date", cols[0]], ["Person", cols[1]], ["Expense", cols[2]]].forEach(([t, x]) => page.drawText(t, { x, y, size: 9, font: bold, color: muted }));
-    page.drawText("Amount", { x: cols[3] - bold.widthOfTextAtSize("Amount", 9), y, size: 9, font: bold, color: muted });
-    y -= 8;
-    page.drawLine({ start: { x: MARGIN, y }, end: { x: LETTER[0] - MARGIN, y }, thickness: 0.75, color: line });
-    y -= 16;
-  };
-  newListPage(true);
-  let total = 0;
-  let group = null;
-  for (const { e, status } of items) {
-    if (y < MARGIN + 40) newListPage(false);
-    // Several invoices in one file: a heading over each one's expenses.
-    if (e.groupLabel && e.groupLabel !== group) {
-      group = e.groupLabel;
-      if (y < MARGIN + 60) newListPage(false);
-      page.drawText(fit(group, bold, 10, LETTER[0] - 2 * MARGIN), { x: cols[0], y: y - 2, size: 10, font: bold, color: rgb(0.38, 0.19, 0.42) });
-      y -= 20;
-    }
-    total += Number(e.amount) || 0;
-    const what = [e.category || "Expense", e.description].filter(Boolean).join(" - ");
-    const amt = money(e.amount);
-    page.drawText(plain(shortDate(e.date)), { x: cols[0], y, size: 10, font, color: ink });
-    page.drawText(fit(e.personName || "Company", font, 10, cols[2] - cols[1] - 8), { x: cols[1], y, size: 10, font, color: ink });
-    const whatWidth = cols[3] - cols[2] - 80 - (status ? 70 : 0);
-    page.drawText(fit(what, font, 10, whatWidth), { x: cols[2], y, size: 10, font, color: ink });
-    if (status) page.drawText(status, { x: cols[3] - 80 - 66, y, size: 9, font: bold, color: rgb(0.54, 0.31, 0.06) });
-    page.drawText(amt, { x: cols[3] - font.widthOfTextAtSize(amt, 10), y, size: 10, font, color: ink });
-    y -= 18;
-  }
-  y += 6;
-  page.drawLine({ start: { x: MARGIN, y }, end: { x: LETTER[0] - MARGIN, y }, thickness: 0.75, color: line });
-  y -= 16;
-  const totalText = money(total);
-  page.drawText("Total", { x: cols[2], y, size: 10, font: bold, color: ink });
-  page.drawText(totalText, { x: cols[3] - bold.widthOfTextAtSize(totalText, 10), y, size: 10, font: bold, color: ink });
+  // ---------- The summary ----------
+  const summary = await PDFDocument.load(await summaryPdf({ project, what, items }));
+  (await out.copyPages(summary, summary.getPageIndices())).forEach((pg) => out.addPage(pg));
 
   // ---------- The receipts ----------
   // Every receipt page, with its caption.
@@ -161,7 +298,7 @@ export async function buildReceiptsPdf({ title, expenses, perPage = 2 }) {
   }
 
   const blob = new Blob([await out.save()], { type: "application/pdf" });
-  return { blob, missing: items.filter((x) => x.status).length };
+  return { blob, missing: items.filter((x) => x.status === "Missing" || x.status === "Can't open").length };
 }
 
 export function downloadBlob(blob, fileName) {
@@ -219,7 +356,7 @@ export async function downloadReceipts({ project, invoice = null, which = null, 
   let what;
   if (groups) {
     const many = groups.length > 1;
-    list = groups.flatMap((g) => g.list.map((e) => ({ ...e, groupLabel: many ? [g.label, g.date].filter(Boolean).join(" - ") : "" })));
+    list = groups.flatMap((g) => g.list.map((e) => ({ ...e, groupLabel: many ? [g.label, g.date].filter(Boolean).join("  -  ") : "" })));
     what = !many ? groups[0]?.label : groups.length <= 3 ? groups.map((g) => g.label.replace(/^Invoice /, "")).join(", ") : `${groups.length} groups`;
     if (many && groups.length <= 3 && groups.some((g) => g.key.startsWith("inv:"))) what = `Invoices ${what}`;
   } else {
@@ -228,9 +365,19 @@ export async function downloadReceipts({ project, invoice = null, which = null, 
       : which.notInvoiced ? "Not invoiced"
         : [which.from, which.to].filter(Boolean).join(" to ") || "All";
   }
-  list = list.map((e) => ({ ...e, personName: e.personId ? nameOf(e.personId) : "Company" }));
+  // Person: who it's for (paid it, or added it when the company paid).
+  list = list.map((e) => ({
+    ...e,
+    personName: nameOf(e.personId || e.createdByPersonId) || "-",
+    paidBy: e.personId ? nameOf(e.personId) || "-" : "Company",
+  }));
   if (!list.length) return { ok: false, message: "No expenses in that set." };
-  const { blob, missing } = await buildReceiptsPdf({ title: `${project.name} - Receipts - ${what}`, expenses: list, perPage });
+  // The summary spells out which: "Invoice 12 (Nov 30, 2026), Not invoiced".
+  const long = groups
+    ? groups.map((g) => (g.date ? `${g.label} (${g.date})` : g.label)).join(", ")
+    : invoice ? [invoiceLabel(invoice), invoiceDate(invoice) && `(${invoiceDate(invoice)})`].filter(Boolean).join(" ")
+      : what;
+  const { blob, missing } = await buildReceiptsPdf({ title: `${project.name} - Receipts - ${what}`, project, what: long, expenses: list, perPage });
   downloadBlob(blob, `${projectShortName(project)} - Receipts - ${what}.pdf`);
   return { ok: true, message: missing ? `Downloaded. ${missing} without a receipt ${missing === 1 ? "is" : "are"} listed on the first page.` : "Downloaded." };
 }
