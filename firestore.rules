@@ -29,7 +29,6 @@ service cloud.firestore {
     function isStaff() { return signedIn() && exists(staffPath()); }
     function isAdmin() { return isStaff() && get(staffPath()).data.isAdmin == true; }
     function myPersonId() { return get(staffPath()).data.personId; }
-    function myRate() { return get(/databases/$(database)/documents/people/$(myPersonId())).data.rate; }
     function isInternal(projectId) {
       return get(/databases/$(database)/documents/projects/$(projectId)).data.get("internal", false) == true;
     }
@@ -70,6 +69,19 @@ service cloud.firestore {
     match /people/{id} {
       allow read: if isStaff();
       allow write: if isAdmin();
+    }
+
+    // Pay rates (S2): admins, and each person their own. Kept apart from
+    // People, which every staff member reads.
+    match /payRates/{personId} {
+      allow read: if isAdmin() || (isStaff() && resource.data.personId == myPersonId());
+      allow write: if isAdmin() && request.resource.data.personId == personId;
+      allow delete: if isAdmin();
+    }
+
+    // The pay rate each invoiced or paid hour was locked at. Admins only.
+    match /payLocks/{personId} {
+      allow read, write: if isAdmin();
     }
 
     // Staff can start an unpaid Pursuit (admins make one payable and set
@@ -308,11 +320,12 @@ service cloud.firestore {
       }
 
       allow read: if isStaff();
-      allow create: if isStaff() && okToSave(request.resource.data) && request.resource.data.rate == myRate();
+      // No pay rate on an entry; everyone reads entries (see payRates).
+      allow create: if isStaff() && okToSave(request.resource.data) && !("rate" in request.resource.data);
       allow update: if
         // Your own: can't change your pay rate or a "Don't bill" a PM set.
         (isStaff() && mineAndOpen(resource.data) && okToSave(request.resource.data)
-            && request.resource.data.rate == resource.data.rate
+            && request.resource.data.get("rate", null) == resource.data.get("rate", null)
             && request.resource.data.get("billable", true) == resource.data.get("billable", true))
         // The project's manager, until invoiced: approve/decline, fix hours and
         // notes, move to another task on the same project, "Don't bill".

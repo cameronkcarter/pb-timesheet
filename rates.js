@@ -6,12 +6,14 @@
 // starts (person.rateHistory: [{ from: "YYYY-MM-DD", rate, billRate }],
 // oldest first; the first one's from is "" for "always before"), and an hour
 // uses the rates in effect on the day it was worked. person.rate and
-// person.billRate are the newest rates. Invoicing locks both onto each entry
-// (entry.rate, entry.billRate), so nothing later rewrites past invoices or
-// pay. (entry.rate is also stamped when hours are logged, but that's only a
-// record; it's ignored until invoiced.)
+// person.billRate are the newest rates. Invoicing locks both in (the bill
+// rate on the entry, entry.billRate; the pay rate in payLocks, which only
+// admins read), so nothing later rewrites past invoices or pay.
+// Pay rates are admin-only: db.js merges them onto people for admins, and
+// each person's own for them (see People in db.js).
 // Bill rate falls back to the pay rate if a person has no bill rate set
-// (only older records; the Staff form requires one). A project can bill
+// (only older records; the Staff form requires one, and moving pay rates
+// out fills it in). A project can bill
 // someone at a different rate (project.billRates, set in Setup:
 // { personId: rate }).
 //
@@ -88,8 +90,18 @@ export function projectBillRate(project, person, date = null) {
 export function payRateOf(entry, { projects, people }) {
   const project = findProject(entry.projectId, projects);
   if (isInternal(project) && !project.payable) return 0;
-  const locked = (entry.invoiced || entry.paid) && entry.rate != null;
-  return locked ? Number(entry.rate) : personPayRate(findPerson(entry.personId, people), entry.date);
+  const person = findPerson(entry.personId, people);
+  const locked = lockedPayRate(entry, person);
+  return locked != null ? locked : personPayRate(person, entry.date);
+}
+
+// The pay rate an invoiced or paid hour was locked at (admins only; kept in
+// payLocks, merged onto the person by db.js), or null. entry.rate is where
+// older hours kept it.
+export function lockedPayRate(entry, person) {
+  if (!entry.invoiced && !entry.paid) return null;
+  const r = person?.payLocks?.[entry.id] ?? entry.rate;
+  return r != null ? Number(r) : null;
 }
 
 // Hours a PM marked "No charge" (entry.billable === false): still paid, never

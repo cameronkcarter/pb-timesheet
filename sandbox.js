@@ -63,6 +63,12 @@ async function seedIfNeeded(name) {
   sessionStorage.setItem(seededKey(name), "true");
 }
 
+// A one-time read (seeded first), for work that isn't a listener.
+export async function readTest(name) {
+  await seedIfNeeded(name);
+  return readData(name);
+}
+
 export function listenTest(name, cb, orderByField) {
   if (!listeners[name]) listeners[name] = [];
   const entry = { cb, orderByField };

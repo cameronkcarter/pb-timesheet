@@ -130,4 +130,18 @@ export function renderNavUserName(person) {
   import("./notifications.js").then((m) => m.mountBell(person)).catch((err) => console.warn(err));
   import("./approvals-badge.js").then((m) => m.mountApprovalsBadge(person)).catch((err) => console.warn(err));
   import("./expenses-badge.js").then((m) => m.mountExpensesBadge(person)).catch((err) => console.warn(err));
+  if (person.isAdmin) movePayRatesOnce();
+}
+
+// The first time an admin opens the app after pay rates became admin-only,
+// move them off People and time entries (see movePayRates in db.js).
+function movePayRatesOnce() {
+  const PAY_MOVED = IS_STAGING ? "pb_staging_pay_moved" : "pb_pay_rates_moved_v1";
+  const store = IS_STAGING ? sessionStorage : localStorage;
+  if (store.getItem(PAY_MOVED)) return;
+  store.setItem(PAY_MOVED, "running");
+  import("./db.js")
+    .then((m) => m.movePayRates())
+    .then(() => store.setItem(PAY_MOVED, "done"))
+    .catch((err) => { store.removeItem(PAY_MOVED); console.warn("Couldn't move pay rates.", err); });
 }

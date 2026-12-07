@@ -685,10 +685,8 @@ submitEntry.addEventListener("click", async () => {
         undo = () => TimeEntries.update(editing.id, before);
       } else {
         // A task that already has hours this day gets a second entry.
-        const person = people.find((p) => p.id === selectedPersonId);
         const ref = await TimeEntries.add({
-          personId: selectedPersonId, projectId, taskId, date, hours, note,
-          rate: person ? person.rate : 0, ...approvalFields(projectId, taskId),
+          personId: selectedPersonId, projectId, taskId, date, hours, note, ...approvalFields(projectId, taskId),
         });
         message = "Hours logged.";
         if (ref?.id) undo = () => TimeEntries.remove(ref.id);

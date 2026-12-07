@@ -1337,7 +1337,7 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
     const closing = [...entries, ...row.unbilled];
     // Lock in today's rates: what was billed, and what each person is paid.
     const billRates = Object.fromEntries(closing.map((e) => [e.id, entryRate(e)]));
-    const payRates = Object.fromEntries(closing.map((e) => [e.id, payRateOf(e, { projects, people })]));
+    const payRates = Object.fromEntries(closing.map((e) => [e.id, { personId: e.personId, rate: payRateOf(e, { projects, people }) }]));
     const ref = await Invoices.create({
       projectId: project.id,
       projectName: project.name,
