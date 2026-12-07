@@ -301,7 +301,7 @@ $("closedTasksToggle").addEventListener("click", () => { showClosedTasks = !show
 const expenseEditor = createExpenseEditor({
   getData: () => ({ people, projects }),
   sessionPersonId,
-  projectChoices: () => [current(), ...openPursuits()].filter((p, i, a) => p && a.indexOf(p) === i),
+  projectChoices: () => [current(), ...openPursuits()].filter((p, i, a) => p && !p.closed && a.indexOf(p) === i),
   canPickPayer: () => !!current() && manages(current()),
   manages: (projectId) => { const p = projects.find((x) => x.id === projectId); return !!p && manages(p); },
 });
@@ -321,6 +321,7 @@ function renderExpenses() {
   const p = current();
   if (!p) return;
   const list = expenses.filter((e) => e.projectId === p.id).sort((a, b) => (a.date < b.date ? 1 : -1));
+  $("addExpenseBtn").hidden = !!p.closed; // closed: no new expenses
   $("expenseTotal").textContent = list.length ? formatCurrency(sumAmt(list.filter((e) => !e.declined))) : "";
   const day = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
   $("pursuitExpenses").innerHTML = list.length
@@ -606,7 +607,7 @@ function renderMoveCard() {
   }
   // Keep what's been picked while things redraw.
   const picked = Object.fromEntries([...card.querySelectorAll("select[data-task-id]")].map((s) => [s.dataset.taskId, s.value]));
-  const others = sortPursuits(projects.filter((p) => isInternal(p) && p.id !== src.id && !PINNED.includes(p.name)));
+  const others = sortPursuits(projects.filter((p) => isInternal(p) && !p.closed && p.id !== src.id && !PINNED.includes(p.name)));
   const options = (t) => {
     const value = picked[t.id] || guessFor(t);
     const opt = (v, label) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(label)}</option>`;

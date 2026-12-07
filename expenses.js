@@ -724,6 +724,11 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
     const missing = [];
     if (!projectId) missing.push("a project");
     if (!date.value) missing.push("a date");
+    // A closed project or Pursuit takes no new expenses (a stale page might offer one).
+    if (!editing && getData().projects.find((p) => p.id === projectId)?.closed) {
+      setError("chips", "This project is closed, so it can't take new expenses.");
+      return;
+    }
     let data = null;
     let firstBad = null;
     const bad = (key, text, el) => { setError(key, text); firstBad = firstBad || el; };

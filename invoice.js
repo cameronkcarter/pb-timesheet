@@ -696,7 +696,7 @@ function renderSubInvoices() {
 const subEditor = createExpenseEditor({
   getData: () => ({ people, projects }),
   sessionPersonId,
-  projectChoices: () => billableProjects().filter((p) => (p.subconsultants || []).length),
+  projectChoices: () => billableProjects().filter((p) => !p.closed && (p.subconsultants || []).length),
   canPickPayer: () => false,
 });
 

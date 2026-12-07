@@ -103,18 +103,18 @@ function payerMode(e) {
   return null;
 }
 
-// Projects you can add an expense to: billable ones you're on or manage,
-// and open Pursuits (as on the Timesheet).
-const expenseProjects = () => sortProjects(projects.filter((p) => (isInternal(p) ? !p.closed
-  : assignments.some((a) => a.projectId === p.id && a.personId === me) || p.pmPersonId === me)));
+// Projects you can add an expense to: open billable ones you're on or
+// manage, and open Pursuits (as on the Timesheet). Closed ones take none.
+const expenseProjects = () => sortProjects(projects.filter((p) => !p.closed && (isInternal(p)
+  || assignments.some((a) => a.projectId === p.id && a.personId === me) || p.pmPersonId === me)));
 
-// The picker's chips: projects you're on or manage, and any with your
-// expenses still open.
+// The picker's chips: open projects you're on or manage, and any with your
+// expenses still open. Closed ones are found by search only (their history).
 function myProjects() {
   const on = new Set(assignments.filter((a) => a.personId === me).map((a) => a.projectId));
   const open = new Set(expenses.filter((e) => isMine(e) && stageOf(e) !== "paid").map((e) => e.projectId));
-  return sortProjects(projects.filter((p) => open.has(p.id)
-    || (!p.closed && (p.pmPersonId === me || (!isInternal(p) && on.has(p.id))))));
+  return sortProjects(projects.filter((p) => !p.closed && (open.has(p.id)
+    || p.pmPersonId === me || (!isInternal(p) && on.has(p.id)))));
 }
 
 // ---------- Picker ----------
@@ -126,13 +126,13 @@ function pickerGroups() {
   const isPursuit = (p) => isInternal(p);
   const isClient = (p) => !isInternal(p);
   return [
-    { label: "Your Projects", list: withSelected(mine.filter(isClient), isClient), more: projects.filter(isClient), moreLabel: "All projects" },
-    { label: "Pursuits", list: [], more: projects.filter(isPursuit), moreLabel: "All Pursuits", cls: "pursuit-chips" },
+    { label: "Your Projects", list: withSelected(mine.filter(isClient), isClient), more: projects.filter((p) => isClient(p) && !p.closed), moreLabel: "All projects" },
+    { label: "Pursuits", list: [], more: projects.filter((p) => isPursuit(p) && !p.closed), moreLabel: "All Pursuits", cls: "pursuit-chips" },
   ];
 }
 const picker = createProjectPicker({
   root: $("projectPicker"),
-  getData: () => ({ projects, mine: myProjects(), selectedId, groups: pickerGroups() }),
+  getData: () => ({ projects: projects.filter((p) => !p.closed), archived: projects.filter((p) => p.closed), mine: myProjects(), selectedId, groups: pickerGroups() }),
   placeholder: "Find a project or Pursuit",
   noun: "projects or Pursuits",
   onPick: (id) => {
@@ -375,6 +375,7 @@ function renderHead(project) {
     pm ? `PM: ${pm.name}` : "",
   ].filter(Boolean).join(" · ");
   $("downloadReceiptsBtn").hidden = !canDownload(project);
+  $("addExpenseBtn").hidden = !!project.closed; // closed: no new expenses
   if (!loaded.expenses) { $("projectStats").innerHTML = ""; return; }
   const list = expenses.filter((e) => e.projectId === project.id && !e.declined);
   const budget = Number(project.expenseBudget || 0)

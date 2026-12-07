@@ -656,6 +656,11 @@ submitEntry.addEventListener("click", async () => {
   clearFieldErrors(entryForm);
   entryErrors.innerHTML = "";
   if (!projectId || !taskId) return showToast("Choose a task first.");
+  // A closed project or Pursuit takes no new hours (a stale page might offer one).
+  const movedFrom = formEditId && timeEntries.find((e) => e.id === formEditId)?.projectId;
+  if (projects.find((p) => p.id === projectId)?.closed && movedFrom !== projectId) {
+    return showToast("This project is closed, so it can't take new hours.");
+  }
   const errors = [];
   if (!hours || hours <= 0) errors.push([entryHours, "Enter hours worked."]);
   else if (otherHoursOn(date, formEditId) + hours > 24) errors.push([entryHours, "That's more than 24 hours for this day."]);

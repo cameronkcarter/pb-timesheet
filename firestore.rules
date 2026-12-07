@@ -39,6 +39,11 @@ service cloud.firestore {
     function taskIsOn(taskId, projectId) {
       return get(/databases/$(database)/documents/tasks/$(taskId)).data.projectId == projectId;
     }
+    // A closed project or Pursuit takes no new hours or expenses (its old
+    // ones stay, as history).
+    function isOpenProject(projectId) {
+      return get(/databases/$(database)/documents/projects/$(projectId)).data.get("closed", false) == false;
+    }
     function isPayablePursuit(projectId) {
       return get(/databases/$(database)/documents/projects/$(projectId)).data.get("payable", false) == true;
     }
@@ -272,6 +277,7 @@ service cloud.firestore {
 
       allow read: if isStaff();
       allow create: if request.resource.data.get("receipt", null) == null
+        && isOpenProject(request.resource.data.projectId)
         && (manages(request.resource.data.projectId)
           || (isStaff() && (myOpenExpense(request.resource.data) || myTrackedExpense(request.resource.data))));
       // The project's manager: approve, decline or fix it before it's
@@ -336,6 +342,7 @@ service cloud.firestore {
       // No pay rate on an entry; everyone reads entries (see payRates).
       // (Until the new code ships, the old code still stamps your own rate.)
       allow create: if isStaff() && okToSave(request.resource.data)
+        && isOpenProject(request.resource.data.projectId)
         && (!("rate" in request.resource.data)
             || request.resource.data.rate == get(/databases/$(database)/documents/people/$(myPersonId())).data.get("rate", null));
       allow update: if

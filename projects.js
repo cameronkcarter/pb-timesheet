@@ -565,7 +565,8 @@ function expenseListHtml(g) {
     (g.sub ? e.subId === g.sub.id : e.kind !== "sub"))]
     .sort((a, b) => (a.date < b.date ? 1 : -1));
   const canRecordSub = manages(project.id);
-  const addBtn = g.sub
+  // A closed project takes no new expenses.
+  const addBtn = project.closed ? "" : g.sub
     ? (canRecordSub ? `<button class="link-btn" data-action="add-expense" data-kind="sub" data-sub-id="${g.sub.id}">+ Add Sub Expense</button>` : "")
     : `<button class="link-btn" data-action="add-expense" data-kind="project">+ Add Expense</button>`;
   // Expenses are edited, approved and declined on the Expenses tab.
@@ -598,7 +599,7 @@ function expenseListHtml(g) {
 const expenseEditor = createExpenseEditor({
   getData: () => ({ people, projects }),
   sessionPersonId,
-  projectChoices: () => projects.filter((p) => p.id === selectedProjectId),
+  projectChoices: () => projects.filter((p) => p.id === selectedProjectId && !p.closed),
   canPickPayer: () => manages(selectedProjectId),
   manages,
 });
