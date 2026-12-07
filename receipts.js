@@ -196,9 +196,17 @@ async function putFile(path, blob) {
 
 export async function getReceiptBlob(path) {
   if (IS_STAGING) {
+    // Receipts added on staging stay in this browser; ones added on the live
+    // site are read from live storage (reading only).
     const blob = await idb.get(path);
-    if (!blob) throw new ReceiptError("This receipt isn't in this browser. Staging keeps receipts on the computer they were added on.");
-    return blob;
+    if (blob) return blob;
+    try {
+      const { sdk, bucket } = await live();
+      return await sdk.getBlob(sdk.ref(bucket, path));
+    } catch (err) {
+      console.warn(err);
+      throw new ReceiptError("This receipt isn't in this browser. Staging keeps receipts on the computer they were added on.");
+    }
   }
   const { sdk, bucket } = await live();
   return sdk.getBlob(sdk.ref(bucket, path));
