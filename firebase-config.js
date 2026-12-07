@@ -14,6 +14,9 @@ const firebaseConfig = {
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
 import {
+  initializeAppCheck, ReCaptchaV3Provider,
+} from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app-check.js";
+import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
   terminate, clearIndexedDbPersistence,
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
@@ -22,6 +25,23 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 
 export const app = initializeApp(firebaseConfig);
+
+// App Check proves requests come from this site (reCAPTCHA v3, invisible).
+// Set up before Firestore, Auth or Storage are used. Skipped on a local copy,
+// whose address isn't registered with reCAPTCHA.
+const RECAPTCHA_SITE_KEY = "6LcM7kEuAAAAAMPPO6jtHg2UFm1JObnyGhUzknre";
+const IS_LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+export const appCheck = IS_LOCAL ? null : (() => {
+  try {
+    return initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(RECAPTCHA_SITE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (err) {
+    console.warn("App Check unavailable:", err);
+    return null;
+  }
+})();
 // Data is cached in the browser, so opening another page (or coming back
 // within ~30 minutes) only reads records that changed since, instead of every
 // record again. That keeps daily reads far under the free plan's limit. The

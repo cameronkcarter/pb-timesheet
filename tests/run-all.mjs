@@ -26,7 +26,7 @@ function makeCopy(stubDirs) {
     const p = path.join(dest, f);
     const s = fs.readFileSync(p, "utf8");
     const t = s.replaceAll(SDK + "firestore.js", "./firestore.js").replaceAll(SDK + "app.js", "./app.js")
-      .replaceAll(SDK + "auth.js", "./auth.js").replaceAll(SDK + "storage.js", "./storage.js");
+      .replaceAll(SDK + "auth.js", "./auth.js").replaceAll(SDK + "storage.js", "./storage.js").replaceAll(SDK + "app-check.js", "./app-check.js");
     if (t !== s) fs.writeFileSync(p, t);
   }
   fs.writeFileSync(path.join(dest, "package.json"), '{"type":"module"}');
