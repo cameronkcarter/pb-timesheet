@@ -414,11 +414,13 @@ export function createExpenseEditor({ getData, sessionPersonId, projectChoices, 
 
   // Receipt uploads: the file's name and Open, Replace and Remove. A warning
   // icon (no text) when the category needs a receipt and there isn't one.
+  // Hidden for categories that need none (Mileage).
   function renderReceiptBox() {
-    const uploads = receiptsEnabled && kind === "project";
+    const r = currentReceipt();
+    // Mileage needs no receipt: no box unless one's already there.
+    const uploads = receiptsEnabled && kind === "project" && (needsReceipt() || !!r || readingReceipt);
     receiptBox.hidden = !uploads;
     if (!uploads) return;
-    const r = currentReceipt();
     $("expenseReceiptName").textContent = readingReceipt ? "Reading…"
       : r ? `${r.fileName} · ${r.pages} page${r.pages === 1 ? "" : "s"}` : "";
     $("expenseReceiptOpen").hidden = !r || readingReceipt;

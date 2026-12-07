@@ -202,6 +202,10 @@ function receiptCell(e) {
   if (e.receipt) {
     return `<td class="exp-rcpt"><button type="button" class="exp-rcpt-btn" data-action="open-receipt" data-id="${e.id}" title="${esc(e.receipt.fileName || "Receipt")}" aria-label="Open receipt">${ICONS.receipt}</button></td>`;
   }
+  // Mileage: no receipt needed.
+  if (e.kind === "project" && categoryInfo(e.category) && !categoryInfo(e.category).receipt) {
+    return `<td class="exp-rcpt"><span class="exp-rcpt-na">N/A</span></td>`;
+  }
   if (!missingReceipt(e)) return `<td class="exp-rcpt"></td>`;
   const add = canAddReceipt(e) ? ` <button type="button" class="link-btn exp-rcpt-add" data-action="add-receipt" data-id="${e.id}">Add receipt</button>` : "";
   return `<td class="exp-rcpt"><span class="exp-rcpt-warn" title="Missing receipt">${ICONS.warn}<span class="sr-only">Missing receipt</span></span>${add}</td>`;

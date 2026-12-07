@@ -7,7 +7,6 @@ import {
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createProjectPicker } from "./project-picker.js";
 import { assignedHours, isInternal, autoApproves } from "./rates.js";
-import { createExpenseEditor } from "./expenses.js";
 
 // Three cards: a calendar of your hours (two weeks, or the whole month), the
 // selected day (its entries and a form to log more), and the month's hours
@@ -92,24 +91,6 @@ if (selectedPersonId) {
   Assignments.listen((data) => { assignments = data; renderLogForm(); });
   TimeEntries.listen((data) => { timeEntries = data; renderAll(); });
 }
-
-// "+ Add Expense" on the day card opens the Dashboard's expense popup, set to
-// the selected day and project. Choices: billable projects you're on, and
-// open Pursuits.
-const expenseProjects = () => sortProjects(projects.filter((p) => (isInternal(p) ? !p.closed : (
-  assignments.some((a) => a.projectId === p.id && a.personId === selectedPersonId)
-  || p.pmPersonId === selectedPersonId))));
-const expenseEditor = createExpenseEditor({
-  getData: () => ({ people, projects }),
-  sessionPersonId: selectedPersonId,
-  projectChoices: expenseProjects,
-  canPickPayer: () => false,
-});
-
-document.getElementById("addExpense").addEventListener("click", () => {
-  const onList = expenseProjects().some((p) => p.id === selectedProjectId);
-  expenseEditor.open(null, { kind: "project", projectId: onList ? selectedProjectId : null, date: selectedDay });
-});
 
 function renderAll() {
   renderCalendar();
