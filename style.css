@@ -4402,12 +4402,8 @@ table.appr-table.appr-no-money { min-width: 700px; }
 .tp-tick.first { transform: none; }
 .tp-hours .hb-wrap { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 18px; }
 .tp-hours .hb-bar { flex: none; height: 18px; }
-/* Numbers just past the end of their part; a halo in the page color keeps the
-   logged number clear over the stripes and hour lines. */
-.hb-lab {
-  font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap;
-  text-shadow: 0 0 2px var(--bg), 0 0 2px var(--bg), 0 0 3px var(--bg);
-}
+/* Numbers just past the end of their part of the bar, plain text. */
+.hb-lab { font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hb-at { position: absolute; top: 50%; transform: translateY(-50%); padding-left: 4px; display: flex; }
 .hb-after { display: flex; gap: 6px; }
 .hb-lab-logged { color: var(--accent-ink-dark); }
