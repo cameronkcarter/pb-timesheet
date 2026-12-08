@@ -679,13 +679,14 @@ function taskHoursHtml(task) {
     return `<input type="number" class="assignHours${out}" data-id="${r.a.id}" min="0" step="0.5" value="${value}" aria-label="${mode === "assigned" ? "Assigned" : "Remaining"} hours for ${esc(r.name)}" title="Click to edit" /><span class="tp-unit">hrs</span><span class="saved-tick"></span>`;
   };
   return `<div class="tp-list tp-hours" style="--tick:${axisTickPct(scale)}">
-    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div><div class="tp-axis-title">Logged / Assigned Hours</div><div class="tp-axis">${axisHtml(scale)}</div></div><div class="tp-assigned">${boxSwitchHtml(mode)}</div><div></div></div>` : ""}
+    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div>${barsTitleHtml(mode)}</div><div class="tp-assigned">${boxSwitchHtml(mode)}</div><div></div></div>` : ""}
     ${rows.map((r) => `<div class="tp-row tp-person" data-person-id="${r.personId}" ${r.a ? `data-assignment-id="${r.a.id}"` : ""} data-assigned="${r.assigned}" data-logged="${r.logged}">
       <div class="tp-name">${personHtml(r.personId, r.name, people, "sm")}</div>
       <div class="tp-hours-cell">${taskBarHtml(r.assigned, r.logged, scale, mode === "assigned")}</div>
       <div class="tp-assigned">${remainingCell(r)}</div>
       <div class="tp-x">${canEdit && r.a ? `<button class="icon-btn" data-action="remove-assignment" data-id="${r.a.id}" title="Remove from task" aria-label="Remove ${esc(r.name)}">&times;</button>` : ""}</div>
     </div>`).join("") || `<div class="empty" style="padding:4px 0;">No one is assigned to this task yet.</div>`}
+    ${rows.length ? `<div class="tp-row tp-axis-row"><div></div><div class="tp-axis">${axisHtml(scale)}</div><div></div><div></div></div>` : ""}
     ${unassignedRowHtml(taskBudgetUse(task, { projects, people, assignments, timeEntries }))}
     ${canEdit ? addPersonHtml(task) : ""}
   </div>`;
@@ -739,7 +740,7 @@ function liveUpdateTask(detailRow) {
   rows.forEach((r) => { r.row.querySelector(".tp-hours-cell").innerHTML = taskBarHtml(r.assigned, r.logged, scale, showLeft); });
   const list = detailRow.querySelector(".tp-hours");
   if (list) list.style.setProperty("--tick", axisTickPct(scale));
-  const axis = detailRow.querySelector(".tp-head .tp-axis");
+  const axis = detailRow.querySelector(".tp-axis-row .tp-axis");
   if (axis) axis.innerHTML = axisHtml(scale);
   fitBarNumbers(detailRow);
   const use = taskBudgetUse(task, { projects, people, assignments, timeEntries }, override);
@@ -777,25 +778,52 @@ function taskBarHtml(assigned, logged, scale, showLeft = false) {
   const title = total ? `${fmtHrs(logged)} of ${fmtHrs(assigned)} hrs logged${over ? `, ${fmtHrs(over)} over` : ""}` : "No hours";
   return `<div class="hb-wrap" title="${title}"><div class="hb-bar" style="width:${(total / scale) * 100}%;">
       <span class="hb-logged" style="width:${pct(done)};">${logged > 0 ? `<span class="hb-num">${fmtHrs(logged)}</span>` : ""}</span><span class="hb-left" style="width:${pct(left)};">${showLeft && left > 0 ? `<span class="hb-num">${fmtHrs(left)}</span>` : ""}</span><span class="hb-over" style="width:${pct(over)};">${over > 0 ? `<span class="hb-num">+${fmtHrs(over)}</span>` : ""}</span>
-    </div><span class="hb-outside"></span></div>`;
+    </div><span class="hb-outside"></span>${!showLeft && assigned > 0 ? `<span class="hb-total">${fmtHrs(assigned)}</span>` : ""}</div>`;
 }
 
-// Numbers that don't fit inside their part of the bar move just past its end.
+// Numbers that don't fit inside their part of the bar: logged hours get a
+// small orange tag right against the orange part; hours left and "+N" move
+// just past the bar's end (after the tag when it reaches that far).
 function fitBarNumbers(root) {
   root.querySelectorAll(".tp-hours .hb-wrap").forEach((wrap) => {
+    const bar = wrap.querySelector(".hb-bar");
     const outside = wrap.querySelector(".hb-outside");
     outside.innerHTML = "";
-    wrap.querySelectorAll(".hb-num").forEach((num) => {
+    outside.style.marginLeft = "";
+    wrap.querySelectorAll(".hb-spill").forEach((el) => el.remove());
+    const fits = (num) => num.offsetWidth + 8 <= num.parentElement.clientWidth;
+    let spillEnd = 0;
+    const logged = wrap.querySelector(".hb-logged .hb-num");
+    if (logged) {
+      logged.hidden = false;
+      if (!fits(logged)) {
+        logged.hidden = true;
+        const tag = document.createElement("span");
+        tag.className = "hb-spill";
+        tag.textContent = logged.textContent;
+        tag.style.left = `${logged.parentElement.offsetWidth}px`;
+        wrap.appendChild(tag);
+        spillEnd = logged.parentElement.offsetWidth + tag.offsetWidth;
+      }
+    }
+    wrap.querySelectorAll(".hb-left .hb-num, .hb-over .hb-num").forEach((num) => {
       num.hidden = false;
       const part = num.parentElement;
-      if (num.offsetWidth + 8 <= part.clientWidth) return;
+      const covered = spillEnd > part.offsetLeft && part.classList.contains("hb-left");
+      if (!covered && fits(num)) return;
       num.hidden = true;
       const copy = document.createElement("span");
-      copy.className = part.classList.contains("hb-over") ? "hb-out-over" : part.classList.contains("hb-left") ? "hb-out-left" : "hb-out-logged";
+      copy.className = part.classList.contains("hb-over") ? "hb-out-over" : "hb-out-left";
       copy.textContent = num.textContent;
       outside.appendChild(copy);
     });
+    const past = spillEnd - bar.offsetWidth;
+    if (past > 0) outside.style.marginLeft = `${past}px`;
   });
+}
+
+function barsTitleHtml(mode) {
+  return `<span class="tp-title-logged">Logged</span> / <span class="tp-title-left">${mode === "assigned" ? "Remaining" : "Assigned Hours"}</span>`;
 }
 
 // The hours box shows Remaining (default) or Assigned; its column header
@@ -805,7 +833,7 @@ const boxMode = () => (localStorage.getItem(BOX_MODE_KEY) === "assigned" ? "assi
 
 function boxSwitchHtml(mode) {
   const other = mode === "assigned" ? "Remaining" : "Assigned";
-  return `<button type="button" class="tp-box-switch" data-action="hours-box" title="Show ${other} Hours" aria-label="${mode === "assigned" ? "Assigned" : "Remaining"} Hours, switch to ${other} Hours">${mode === "assigned" ? "Assigned" : "Remaining"} Hours <span aria-hidden="true">&#8644;</span></button>`;
+  return `<button type="button" class="tp-box-switch" data-action="hours-box" title="Show ${other}" aria-label="${mode === "assigned" ? "Assigned" : "Remaining"} hours, switch to ${other}">${mode === "assigned" ? "Assigned" : "Remaining"}</button><span class="tp-unit tp-unit-spacer" aria-hidden="true">hrs</span>`;
 }
 
 // Hours left: assigned minus logged, never below 0 (over shows on the bar).

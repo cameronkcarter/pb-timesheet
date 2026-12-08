@@ -8,9 +8,9 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
   ok(/4 of 40 hrs logged/.test($('.tp-row[data-person-id="p_admin"] .hb-wrap').title), "bar hover shows logged of assigned");
   ok($('.tp-row[data-person-id="p_admin"] .hb-num').textContent === "4", "logged hours number on the bar");
   ok(!$(".tp-hours .hb-label"), "no text line under the bars");
-  ok([...$$(".tp-head .tp-tick")].map((t) => t.textContent).join(",") === "0,5,10,15,20,25,30,35,40", "hour marks every 5 up to 40");
-  ok(/^Remaining Hours/.test($(".tp-head .tp-assigned").textContent.trim()), "column is Remaining Hours");
-  ok($(".tp-axis-title").textContent === "Logged / Assigned Hours", "bars header");
+  ok([...$$(".tp-axis-row .tp-tick")].map((t) => t.textContent).join(",") === "0,5,10,15,20,25,30,35,40", "hour marks every 5 up to 40");
+  ok($(".tp-head .tp-box-switch").textContent === "Remaining", "column is Remaining");
+  ok($(".tp-head > div:nth-child(2)").textContent === "Logged / Assigned Hours", "bars header");
 
   await type(box("p_staff"), "25");
   await sleep(1000);
@@ -25,7 +25,8 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
   // The column header switches the box to Assigned (remembered); the striped
   // part then shows what's left.
   await click('[data-action="hours-box"]');
-  ok(/^Assigned Hours/.test($(".tp-head .tp-assigned").textContent.trim()), "header switched to Assigned Hours");
+  ok($(".tp-head .tp-box-switch").textContent === "Assigned", "header switched to Assigned");
+  ok($(".tp-head > div:nth-child(2)").textContent === "Logged / Remaining", "bars header in Assigned mode");
   ok(box("p_admin").value === "40", "box shows assigned 40");
   await type(box("p_admin"), "50");
   await sleep(1000);
