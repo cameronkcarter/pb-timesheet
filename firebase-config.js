@@ -14,7 +14,7 @@ const firebaseConfig = {
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
 import {
-  initializeAppCheck, ReCaptchaEnterpriseProvider,
+  initializeAppCheck, CustomProvider,
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app-check.js";
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
@@ -28,14 +28,63 @@ export const app = initializeApp(firebaseConfig);
 
 // App Check proves requests come from this site (Fraud Defense, formerly
 // reCAPTCHA Enterprise; invisible). Set up before Firestore, Auth or Storage
-// are used. Enforcement is off in the Firebase console. Skipped on a local
-// copy, whose address isn't registered.
+// are used. Skipped on a local copy, whose address isn't registered.
+//
+// A pass lasts the token time set in the Firebase console (1 hour by
+// default) and Firebase keeps it in the browser, so every page in that time
+// reuses it. Google's check script (about 350 KB) loads only when a new pass
+// is needed, not on every page, which is what slowed each tab down.
 const RECAPTCHA_SITE_KEY = "6LcM7kEuAAAAAMPPO6jtHg2UFm1JObnyGhUzknre";
 const IS_LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+// After Google turns a check down, pages skip it for a while instead of each
+// waiting about 1.5 seconds to be turned down again.
+const CHECK_FAILED_KEY = "pb_app_check_failed_until";
+const CHECK_RETRY_MS = 2 * 60 * 1000;
+
+let recaptchaWidget = null;
+function loadRecaptcha() {
+  if (recaptchaWidget) return recaptchaWidget;
+  recaptchaWidget = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://www.google.com/recaptcha/enterprise.js";
+    script.onload = () => window.grecaptcha.enterprise.ready(() => {
+      const box = document.createElement("div");
+      box.style.display = "none";
+      (document.body || document.documentElement).appendChild(box);
+      resolve(window.grecaptcha.enterprise.render(box, { sitekey: RECAPTCHA_SITE_KEY, size: "invisible" }));
+    });
+    script.onerror = () => { recaptchaWidget = null; script.remove(); reject(new Error("Couldn't load Google's check.")); };
+    document.head.appendChild(script);
+  });
+  return recaptchaWidget;
+}
+
+// The same two steps as Firebase's own reCAPTCHA provider: get a score from
+// Google, then trade it for an App Check pass.
+async function getAppCheckPass() {
+  if (Date.now() < Number(localStorage.getItem(CHECK_FAILED_KEY) || 0)) {
+    throw new Error("App Check was turned down a moment ago; trying again later.");
+  }
+  const widget = await loadRecaptcha();
+  const score = await window.grecaptcha.enterprise.execute(widget, { action: "fire_app_check" });
+  const { projectId, appId, apiKey } = firebaseConfig;
+  const res = await fetch(
+    `https://content-firebaseappcheck.googleapis.com/v1/projects/${projectId}/apps/${appId}:exchangeRecaptchaEnterpriseToken?key=${apiKey}`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recaptcha_enterprise_token: score }) },
+  );
+  if (!res.ok) {
+    if (res.status === 403) localStorage.setItem(CHECK_FAILED_KEY, String(Date.now() + CHECK_RETRY_MS));
+    throw new Error(`App Check turned the visit down (${res.status}).`);
+  }
+  localStorage.removeItem(CHECK_FAILED_KEY);
+  const { token, ttl } = await res.json();
+  return { token, expireTimeMillis: Date.now() + parseFloat(ttl) * 1000 };
+}
+
 export const appCheck = (IS_LOCAL || !RECAPTCHA_SITE_KEY) ? null : (() => {
   try {
     return initializeAppCheck(app, {
-      provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
+      provider: new CustomProvider({ getToken: getAppCheckPass }),
       isTokenAutoRefreshEnabled: true,
     });
   } catch (err) {
