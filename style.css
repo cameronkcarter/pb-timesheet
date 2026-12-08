@@ -4386,7 +4386,6 @@ table.appr-table.appr-no-money { min-width: 700px; }
 .tp-hours .tp-head { align-items: end; }
 .tp-title-logged { color: var(--accent-ink-dark); font-weight: 600; }
 .tp-title-left { color: var(--text-muted); font-weight: 600; }
-.tp-unit-spacer { visibility: hidden; }
 .tp-row.tp-axis-row { padding: 0 0 8px; font-size: 12px; color: var(--text-muted); }
 .tp-axis-row .tp-axis {
   position: relative; height: 21px; padding-top: 6px;
@@ -4394,31 +4393,28 @@ table.appr-table.appr-no-money { min-width: 700px; }
 }
 .tp-axis-row .tp-tick { top: 6px; }
 .tp-box-switch {
-  padding: 2px 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
-  border-bottom: 1px dotted var(--line-muted);
+  margin: 0 -6px 0 0; padding: 3px 6px; border: 0; border-radius: var(--radius-xs);
+  background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap;
 }
-.tp-box-switch:hover { color: var(--primary); border-bottom-color: var(--primary); }
+.tp-box-switch:hover { background: var(--tint-deep); color: var(--primary); }
 .tp-box-switch:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .tp-tick { position: absolute; top: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
 .tp-tick.first { transform: none; }
-.tp-hours .hb-wrap { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; }
+.tp-hours .hb-wrap { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 18px; }
 .tp-hours .hb-bar { flex: none; height: 18px; }
-.tp-hours .hb-bar > span { display: flex; align-items: center; justify-content: flex-end; overflow: hidden; }
-.hb-num { padding: 0 6px; font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hb-logged .hb-num { color: var(--ground); }
-.hb-over .hb-num { color: #fff; }
-.hb-outside { display: flex; gap: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hb-out-over { color: var(--primary); }
-.hb-out-left { color: var(--text-muted); }
-.hb-left .hb-num { color: var(--text-strong); }
-/* Logged hours that don't fit in the orange: a tag hugging the orange part. */
-.hb-spill {
-  position: absolute; top: 50%; transform: translateY(-50%); margin-left: 2px; padding: 1px 5px;
-  border-radius: var(--radius-xs); background: var(--accent-tint); color: var(--accent-ink-dark);
-  font-size: 12px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap;
+/* Numbers just past the end of their part; a halo in the page color keeps the
+   logged number clear over the stripes and hour lines. */
+.hb-lab {
+  font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap;
+  text-shadow: 0 0 2px var(--bg), 0 0 2px var(--bg), 0 0 3px var(--bg);
 }
-.hb-out-logged { color: var(--accent-ink-dark); }
-.hb-total { font-size: 12px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.hb-at { position: absolute; top: 50%; transform: translateY(-50%); padding-left: 4px; display: flex; }
+.hb-after { display: flex; gap: 6px; }
+.hb-lab-logged { color: var(--accent-ink-dark); }
+.hb-lab-over { color: var(--primary); }
+.hb-lab-total { color: var(--text-muted); }
+.hb-lab-left { color: var(--text-strong); }
+.hb-lab-bold { font-weight: 800; }
 
 /* Timesheet: the shared project picker, inside the Log Hours section. */
 .ts-picker.project-picker { padding: 8px 0 0; }
