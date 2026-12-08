@@ -498,6 +498,8 @@ function renderBudget() {
 
   budgetTbody.innerHTML = rows + (internal ? "" : expenseRowsHtml(project, totals, cols));
 
+  fitBarNumbers(budgetTbody);
+
   // Someone was just added: put the cursor in their hours box.
   if (focusPersonId) {
     const input = budgetTbody.querySelector(`.tp-row[data-person-id="${focusPersonId}"] .assignHours`);
@@ -675,11 +677,11 @@ function taskHoursHtml(task) {
     if (!canEdit) return `<span class="${out.trim()}">${fmtHrs(left)}</span> <span class="tp-unit">hrs</span>`;
     return `<input type="number" class="assignHours${out}" data-id="${r.a.id}" min="0" step="0.5" value="${left}" aria-label="Remaining hours for ${esc(r.name)}" title="Click to edit" /><span class="tp-unit">hrs</span><span class="saved-tick"></span>`;
   };
-  return `<div class="tp-list tp-hours">
-    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div>Hours</div><div class="tp-assigned">Remaining</div><div></div></div>` : ""}
+  return `<div class="tp-list tp-hours" style="--tick:${axisTickPct(scale)}">
+    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div class="tp-axis">${axisHtml(scale)}</div><div class="tp-assigned">Remaining</div><div></div></div>` : ""}
     ${rows.map((r) => `<div class="tp-row tp-person" data-person-id="${r.personId}" ${r.a ? `data-assignment-id="${r.a.id}"` : ""} data-assigned="${r.assigned}" data-logged="${r.logged}">
       <div class="tp-name">${personHtml(r.personId, r.name, people, "sm")}</div>
-      <div class="tp-hours-cell">${hoursBarHtml(r.assigned, r.logged, scale, { ofAssigned: true })}</div>
+      <div class="tp-hours-cell">${taskBarHtml(r.assigned, r.logged, scale)}</div>
       <div class="tp-assigned">${remainingCell(r)}</div>
       <div class="tp-x">${canEdit && r.a ? `<button class="icon-btn" data-action="remove-assignment" data-id="${r.a.id}" title="Remove from task" aria-label="Remove ${esc(r.name)}">&times;</button>` : ""}</div>
     </div>`).join("") || `<div class="empty" style="padding:4px 0;">No one is assigned to this task yet.</div>`}
@@ -732,7 +734,12 @@ function liveUpdateTask(detailRow) {
     return { row, assigned, logged };
   });
   const scale = hoursScale(rows);
-  rows.forEach((r) => { r.row.querySelector(".tp-hours-cell").innerHTML = hoursBarHtml(r.assigned, r.logged, scale, { ofAssigned: true }); });
+  rows.forEach((r) => { r.row.querySelector(".tp-hours-cell").innerHTML = taskBarHtml(r.assigned, r.logged, scale); });
+  const list = detailRow.querySelector(".tp-hours");
+  if (list) list.style.setProperty("--tick", axisTickPct(scale));
+  const axis = detailRow.querySelector(".tp-head .tp-axis");
+  if (axis) axis.innerHTML = axisHtml(scale);
+  fitBarNumbers(detailRow);
   const use = taskBudgetUse(task, { projects, people, assignments, timeEntries }, override);
   const open = detailRow.querySelector(".tp-unassigned");
   if (open) open.outerHTML = unassignedRowHtml(use);
@@ -740,6 +747,53 @@ function liveUpdateTask(detailRow) {
   if (!mainRow) return;
   const progressCell = mainRow.querySelector(".progressCell");
   if (progressCell) progressCell.innerHTML = budgetBarHtml(use.spent, use.committed, use.budget, false, invoicedOnTask(task.id), use.overAssigned);
+}
+
+// ---------- Hours bars ----------
+// Logged hours sit inside the orange part and "+N" inside purple (over); a
+// number that doesn't fit sits just past the bar's end. Light lines every few
+// hours, with the scale in the header.
+// Gridline spacing: the smallest round step that gives 8 lines or fewer.
+function axisStep(scale) {
+  return [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((n) => scale / n <= 8) || Math.ceil(scale / 8);
+}
+const axisTickPct = (scale) => `${(axisStep(scale) / scale) * 100}%`;
+
+function axisHtml(scale) {
+  const step = axisStep(scale);
+  const ticks = [];
+  for (let h = 0; h <= scale + 0.001; h += step) ticks.push(h);
+  return ticks.map((h, i) => `<span class="tp-tick${i === 0 ? " first" : ""}" style="left:${(h / scale) * 100}%">${fmtHrs(h)}</span>`).join("");
+}
+
+function taskBarHtml(assigned, logged, scale) {
+  const done = Math.min(logged, assigned);
+  const left = Math.max(0, assigned - logged);
+  const over = Math.max(0, logged - assigned);
+  const total = done + left + over;
+  const pct = (n) => `${total ? (n / total) * 100 : 0}%`;
+  const title = total ? `${fmtHrs(logged)} of ${fmtHrs(assigned)} hrs logged${over ? `, ${fmtHrs(over)} over` : ""}` : "No hours";
+  return `<div class="hb-wrap" title="${title}"><div class="hb-bar" style="width:${(total / scale) * 100}%;">
+      <span class="hb-logged" style="width:${pct(done)};">${logged > 0 ? `<span class="hb-num">${fmtHrs(logged)}</span>` : ""}</span><span class="hb-left" style="width:${pct(left)};"></span><span class="hb-over" style="width:${pct(over)};">${over > 0 ? `<span class="hb-num">+${fmtHrs(over)}</span>` : ""}</span>
+    </div><span class="hb-outside"></span></div>`;
+}
+
+// Numbers that don't fit inside their part of the bar move just past its end.
+function fitBarNumbers(root) {
+  root.querySelectorAll(".tp-hours .hb-wrap").forEach((wrap) => {
+    const outside = wrap.querySelector(".hb-outside");
+    outside.innerHTML = "";
+    wrap.querySelectorAll(".hb-num").forEach((num) => {
+      num.hidden = false;
+      const part = num.parentElement;
+      if (num.offsetWidth + 8 <= part.clientWidth) return;
+      num.hidden = true;
+      const copy = document.createElement("span");
+      copy.className = part.classList.contains("hb-over") ? "hb-out-over" : "hb-out-logged";
+      copy.textContent = num.textContent;
+      outside.appendChild(copy);
+    });
+  });
 }
 
 // Hours left: assigned minus logged, never below 0 (over shows on the bar).

@@ -5,7 +5,10 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
   await click('tr.task-row[data-task-row="t_river1"] .task-cell');
   const box = (pid) => $(`.tp-row[data-person-id="${pid}"] .assignHours`);
   ok(box("p_admin") && box("p_admin").value === "36", "box shows remaining (40 - 4 = 36)");
-  ok(/4 of 40 hrs logged/.test($('.tp-row[data-person-id="p_admin"] .hb-label').textContent), "bar label shows logged of assigned");
+  ok(/4 of 40 hrs logged/.test($('.tp-row[data-person-id="p_admin"] .hb-wrap').title), "bar hover shows logged of assigned");
+  ok($('.tp-row[data-person-id="p_admin"] .hb-num').textContent === "4", "logged hours number on the bar");
+  ok(!$(".tp-hours .hb-label"), "no text line under the bars");
+  ok([...$$(".tp-head .tp-tick")].map((t) => t.textContent).join(",") === "0,5,10,15,20,25,30,35,40", "hour marks every 5 up to 40");
   ok($(".tp-head .tp-assigned").textContent.trim() === "Remaining", "column is Remaining");
 
   await type(box("p_staff"), "25");
@@ -27,6 +30,6 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
     const row = $('.tp-row[data-person-id="p_staff"]');
     ok(row && !row.querySelector(".assignHours"), "no box on someone else's project");
     ok(row && /^0\s*hrs$/.test(row.querySelector(".tp-assigned").textContent.trim()), "over: remaining shows 0");
-    ok(row && /46 of 30 hrs logged · 16 over/.test(row.querySelector(".hb-label").textContent), "over shows on the bar label");
+    ok(row && [...row.querySelectorAll(".hb-num")].map((n) => n.textContent).join(",") === "46,+16", "over shows +16 on the bar");
   }
 };
