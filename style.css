@@ -3877,6 +3877,8 @@ button.declined-fix {
 .tp-assigned input.assignHours:hover { border-color: var(--primary-light); }
 .tp-assigned input.assignHours:focus { border-color: var(--primary); outline: none; }
 .tp-assigned .saved-tick { position: absolute; right: 0; top: 100%; font-weight: 400; }
+/* Remaining hours at 0 with hours logged: out of hours. */
+.tp-assigned .tp-out, .tp-assigned input.assignHours.tp-out { color: var(--red); }
 .tp-open-amt { font-size: 13px; color: var(--text-muted); }
 .tp-unassigned .hours-over-strong { font-size: 13px; }
 @media (max-width: 600px) {

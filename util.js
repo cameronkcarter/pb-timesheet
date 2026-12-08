@@ -246,14 +246,17 @@ export function fmtHrs(n) {
 // dark for logged, light for what's remaining, red for hours logged past what
 // was assigned, with a label under it. Bars drawn with the same scale (the
 // longest in a list, see hoursScale) compare by length.
-export function hoursBarHtml(assigned, logged, scale) {
+// ofAssigned: label reads "57 of 63 hrs logged" (remaining shows elsewhere).
+export function hoursBarHtml(assigned, logged, scale, { ofAssigned = false } = {}) {
   const done = Math.min(logged, assigned);
   const left = Math.max(0, assigned - logged);
   const over = Math.max(0, logged - assigned);
   const total = done + left + over;
   const pct = (n) => `${total ? (n / total) * 100 : 0}%`;
+  const overTxt = `<span class="hb-over-txt">${fmtHrs(over)} over</span>`;
   const label = total === 0 ? `<span class="hb-none">No hours assigned</span>`
-    : `${fmtHrs(logged)} hrs logged · ${over ? `<span class="hb-over-txt">${fmtHrs(over)} over</span>` : `<b>${fmtHrs(left)} remaining</b>`}`;
+    : ofAssigned ? `${fmtHrs(logged)} of ${fmtHrs(assigned)} hrs logged${over ? ` · ${overTxt}` : ""}`
+    : `${fmtHrs(logged)} hrs logged · ${over ? overTxt : `<b>${fmtHrs(left)} remaining</b>`}`;
   return `<div class="hb-bar" style="width:${(total / scale) * 100}%;">
       <span class="hb-logged" style="width:${pct(done)};"></span><span class="hb-left" style="width:${pct(left)};"></span><span class="hb-over" style="width:${pct(over)};"></span>
     </div><div class="hb-label">${label}</div>`;

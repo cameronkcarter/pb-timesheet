@@ -648,12 +648,14 @@ function canEditHours(projectId) {
 }
 
 // One row per person on the task (or with hours on it): name, hours bar,
-// assigned hours. Editors click the hours to change them (saves itself), and
-// can add and remove people; then the budget nobody has yet.
+// remaining hours. Editors type remaining hours (saves itself as assigned =
+// logged + remaining), and can add and remove people; then the budget nobody
+// has yet.
 function taskHoursHtml(task) {
   const canEdit = canEditHours(task.projectId);
   const taskAssignments = assignments.filter((a) => a.taskId === task.id);
-  const taskEntries = timeEntries.filter((e) => e.taskId === task.id);
+  // Declined hours don't count (same as the budget math).
+  const taskEntries = timeEntries.filter((e) => e.taskId === task.id && !e.declined);
   const rows = [...new Set([...taskAssignments.map((a) => a.personId), ...taskEntries.map((e) => e.personId)])]
     .map((pid) => {
       const a = taskAssignments.find((x) => x.personId === pid);
@@ -666,17 +668,19 @@ function taskHoursHtml(task) {
       };
     }).sort((x, y) => x.name.localeCompare(y.name));
   const scale = hoursScale(rows);
-  const assignedCell = (r) => {
+  const remainingCell = (r) => {
     if (!r.a) return `<span class="tp-dim">—</span>`;
-    if (!canEdit) return `${fmtHrs(r.assigned)} <span class="tp-unit">hrs</span>`;
-    return `<input type="number" class="assignHours" data-id="${r.a.id}" min="0" step="0.5" value="${Math.round(r.assigned * 100) / 100}" aria-label="Assigned hours for ${esc(r.name)}" title="Click to edit" /><span class="tp-unit">hrs</span><span class="saved-tick"></span>`;
+    const left = remainingHours(r.assigned, r.logged);
+    const out = left === 0 && r.logged > 0 ? " tp-out" : "";
+    if (!canEdit) return `<span class="${out.trim()}">${fmtHrs(left)}</span> <span class="tp-unit">hrs</span>`;
+    return `<input type="number" class="assignHours${out}" data-id="${r.a.id}" min="0" step="0.5" value="${left}" aria-label="Remaining hours for ${esc(r.name)}" title="Click to edit" /><span class="tp-unit">hrs</span><span class="saved-tick"></span>`;
   };
   return `<div class="tp-list tp-hours">
-    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div>Hours</div><div class="tp-assigned">Assigned</div><div></div></div>` : ""}
+    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div>Hours</div><div class="tp-assigned">Remaining</div><div></div></div>` : ""}
     ${rows.map((r) => `<div class="tp-row tp-person" data-person-id="${r.personId}" ${r.a ? `data-assignment-id="${r.a.id}"` : ""} data-assigned="${r.assigned}" data-logged="${r.logged}">
       <div class="tp-name">${personHtml(r.personId, r.name, people, "sm")}</div>
-      <div class="tp-hours-cell">${hoursBarHtml(r.assigned, r.logged, scale)}</div>
-      <div class="tp-assigned">${assignedCell(r)}</div>
+      <div class="tp-hours-cell">${hoursBarHtml(r.assigned, r.logged, scale, { ofAssigned: true })}</div>
+      <div class="tp-assigned">${remainingCell(r)}</div>
       <div class="tp-x">${canEdit && r.a ? `<button class="icon-btn" data-action="remove-assignment" data-id="${r.a.id}" title="Remove from task" aria-label="Remove ${esc(r.name)}">&times;</button>` : ""}</div>
     </div>`).join("") || `<div class="empty" style="padding:4px 0;">No one is assigned to this task yet.</div>`}
     ${unassignedRowHtml(taskBudgetUse(task, { projects, people, assignments, timeEntries }))}
@@ -717,16 +721,18 @@ function liveUpdateTask(detailRow) {
   const override = {};
   const rows = [...detailRow.querySelectorAll(".tp-row.tp-person")].map((row) => {
     const input = row.querySelector(".assignHours");
+    const logged = Number(row.dataset.logged || 0);
     let assigned = Number(row.dataset.assigned || 0);
     if (input) {
-      const value = Number(input.value);
-      assigned = isNaN(value) || value < 0 ? 0 : value;
+      const typed = typedAssigned(input, logged);
+      if (typed != null) assigned = typed;
       override[row.dataset.assignmentId] = assigned;
+      input.classList.toggle("tp-out", remainingHours(assigned, logged) === 0 && logged > 0);
     }
-    return { row, assigned, logged: Number(row.dataset.logged || 0) };
+    return { row, assigned, logged };
   });
   const scale = hoursScale(rows);
-  rows.forEach((r) => { r.row.querySelector(".tp-hours-cell").innerHTML = hoursBarHtml(r.assigned, r.logged, scale); });
+  rows.forEach((r) => { r.row.querySelector(".tp-hours-cell").innerHTML = hoursBarHtml(r.assigned, r.logged, scale, { ofAssigned: true }); });
   const use = taskBudgetUse(task, { projects, people, assignments, timeEntries }, override);
   const open = detailRow.querySelector(".tp-unassigned");
   if (open) open.outerHTML = unassignedRowHtml(use);
@@ -734,6 +740,27 @@ function liveUpdateTask(detailRow) {
   if (!mainRow) return;
   const progressCell = mainRow.querySelector(".progressCell");
   if (progressCell) progressCell.innerHTML = budgetBarHtml(use.spent, use.committed, use.budget, false, invoicedOnTask(task.id), use.overAssigned);
+}
+
+// Hours left: assigned minus logged, never below 0 (over shows on the bar).
+function remainingHours(assigned, logged) {
+  return Math.round(Math.max(0, assigned - logged) * 100) / 100;
+}
+
+// Assigned hours from a remaining-hours box: logged + typed. When someone is
+// already over, leaving the box at 0 keeps their assigned hours as they are.
+// null when the box is empty or not a number 0 or more.
+function typedAssigned(input, logged) {
+  const value = Number(input.value);
+  if (input.value === "" || isNaN(value) || value < 0) return null;
+  const assignment = assignments.find((a) => a.id === input.dataset.id);
+  const current = assignment ? assignedHours(assignment) : 0;
+  if (value === remainingHours(current, logged)) return current;
+  return Math.round((logged + value) * 100) / 100;
+}
+
+function rowLogged(input) {
+  return Number(input.closest(".tp-row")?.dataset.logged || 0);
 }
 
 function scheduleSave(input) {
@@ -746,8 +773,8 @@ async function saveHours(input) {
   delete saveTimers[input.dataset.id];
   const assignment = assignments.find((a) => a.id === input.dataset.id);
   if (!assignment) return;
-  const hours = Number(input.value);
-  if (input.value === "" || isNaN(hours) || hours < 0) return; // fixed on blur
+  const hours = typedAssigned(input, rowLogged(input));
+  if (hours == null) return; // fixed on blur
   if (assignment.hours != null && Math.abs(Number(assignment.hours) - hours) < 0.001) return;
   try {
     await Assignments.update(assignment.id, { hours });
@@ -786,9 +813,8 @@ budgetTbody.addEventListener("focusout", (e) => {
   if (e.target.classList.contains("assignHours")) {
     // Leaving the box saves right away; an invalid entry snaps back.
     const assignment = assignments.find((a) => a.id === e.target.dataset.id);
-    const value = Number(e.target.value);
-    if (assignment && (e.target.value === "" || isNaN(value) || value < 0)) {
-      e.target.value = Math.round(assignedHours(assignment) * 100) / 100;
+    if (assignment && typedAssigned(e.target, rowLogged(e.target)) == null) {
+      e.target.value = remainingHours(assignedHours(assignment), rowLogged(e.target));
       liveUpdateTask(e.target.closest("tr.task-detail"));
     }
     if (saveTimers[e.target.dataset.id]) saveHours(e.target);
