@@ -4383,7 +4383,15 @@ table.appr-table.appr-no-money { min-width: 700px; }
   margin: -9px 0; padding: 9px 0;
   background: repeating-linear-gradient(to right, var(--border-tint) 0 1px, transparent 1px var(--tick));
 }
+.tp-hours .tp-head { align-items: end; }
+.tp-axis-title { margin-bottom: 4px; }
 .tp-hours .tp-head .tp-axis { position: relative; height: 15px; }
+.tp-box-switch {
+  padding: 2px 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  border-bottom: 1px dotted var(--line-muted);
+}
+.tp-box-switch:hover { color: var(--primary); border-bottom-color: var(--primary); }
+.tp-box-switch:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .tp-tick { position: absolute; top: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
 .tp-tick.first { transform: none; }
 .tp-hours .hb-wrap { display: flex; align-items: center; gap: 6px; width: 100%; }
@@ -4395,6 +4403,8 @@ table.appr-table.appr-no-money { min-width: 700px; }
 .hb-outside { display: flex; gap: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hb-out-logged { color: var(--text); }
 .hb-out-over { color: var(--primary); }
+.hb-left .hb-num { color: var(--ground); }
+.hb-out-left { color: var(--text-muted); }
 
 /* Timesheet: the shared project picker, inside the Log Hours section. */
 .ts-picker.project-picker { padding: 8px 0 0; }

@@ -9,7 +9,8 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
   ok($('.tp-row[data-person-id="p_admin"] .hb-num').textContent === "4", "logged hours number on the bar");
   ok(!$(".tp-hours .hb-label"), "no text line under the bars");
   ok([...$$(".tp-head .tp-tick")].map((t) => t.textContent).join(",") === "0,5,10,15,20,25,30,35,40", "hour marks every 5 up to 40");
-  ok($(".tp-head .tp-assigned").textContent.trim() === "Remaining", "column is Remaining");
+  ok(/^Remaining Hours/.test($(".tp-head .tp-assigned").textContent.trim()), "column is Remaining Hours");
+  ok($(".tp-axis-title").textContent === "Logged / Assigned Hours", "bars header");
 
   await type(box("p_staff"), "25");
   await sleep(1000);
@@ -20,6 +21,19 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
   await sleep(1000);
   ok(data("assignments").find((a) => a.id === "a2").hours === 3, "typing 0 sets assigned to logged");
   ok(box("p_staff").classList.contains("tp-out"), "0 remaining with hours logged shows as out");
+
+  // The column header switches the box to Assigned (remembered); the striped
+  // part then shows what's left.
+  await click('[data-action="hours-box"]');
+  ok(/^Assigned Hours/.test($(".tp-head .tp-assigned").textContent.trim()), "header switched to Assigned Hours");
+  ok(box("p_admin").value === "40", "box shows assigned 40");
+  await type(box("p_admin"), "50");
+  await sleep(1000);
+  ok(data("assignments").find((a) => a.id === "a1").hours === 50, "typing 50 in Assigned saves 50");
+  ok([...$$('.tp-row[data-person-id="p_admin"] .hb-num')].map((n) => n.textContent).join(",") === "4,46", "striped part shows 46 left");
+  ok(localStorage.getItem("pb_hours_box") === "assigned", "choice remembered");
+  await click('[data-action="hours-box"]');
+  ok(box("p_admin").value === "46", "back to Remaining: 46");
 
   // Main Street (not Casey's): Ana logged 46 of 30. Plain text, 0 left, over on the bar.
   await click('[data-action="all-projects"]').catch(() => {});

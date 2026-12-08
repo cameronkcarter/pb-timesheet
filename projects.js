@@ -670,18 +670,19 @@ function taskHoursHtml(task) {
       };
     }).sort((x, y) => x.name.localeCompare(y.name));
   const scale = hoursScale(rows);
+  const mode = boxMode();
   const remainingCell = (r) => {
     if (!r.a) return `<span class="tp-dim">—</span>`;
-    const left = remainingHours(r.assigned, r.logged);
-    const out = left === 0 && r.logged > 0 ? " tp-out" : "";
-    if (!canEdit) return `<span class="${out.trim()}">${fmtHrs(left)}</span> <span class="tp-unit">hrs</span>`;
-    return `<input type="number" class="assignHours${out}" data-id="${r.a.id}" min="0" step="0.5" value="${left}" aria-label="Remaining hours for ${esc(r.name)}" title="Click to edit" /><span class="tp-unit">hrs</span><span class="saved-tick"></span>`;
+    const value = mode === "assigned" ? Math.round(r.assigned * 100) / 100 : remainingHours(r.assigned, r.logged);
+    const out = mode === "remaining" && value === 0 && r.logged > 0 ? " tp-out" : "";
+    if (!canEdit) return `<span class="${out.trim()}">${fmtHrs(value)}</span> <span class="tp-unit">hrs</span>`;
+    return `<input type="number" class="assignHours${out}" data-id="${r.a.id}" min="0" step="0.5" value="${value}" aria-label="${mode === "assigned" ? "Assigned" : "Remaining"} hours for ${esc(r.name)}" title="Click to edit" /><span class="tp-unit">hrs</span><span class="saved-tick"></span>`;
   };
   return `<div class="tp-list tp-hours" style="--tick:${axisTickPct(scale)}">
-    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div class="tp-axis">${axisHtml(scale)}</div><div class="tp-assigned">Remaining</div><div></div></div>` : ""}
+    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div><div class="tp-axis-title">Logged / Assigned Hours</div><div class="tp-axis">${axisHtml(scale)}</div></div><div class="tp-assigned">${boxSwitchHtml(mode)}</div><div></div></div>` : ""}
     ${rows.map((r) => `<div class="tp-row tp-person" data-person-id="${r.personId}" ${r.a ? `data-assignment-id="${r.a.id}"` : ""} data-assigned="${r.assigned}" data-logged="${r.logged}">
       <div class="tp-name">${personHtml(r.personId, r.name, people, "sm")}</div>
-      <div class="tp-hours-cell">${taskBarHtml(r.assigned, r.logged, scale)}</div>
+      <div class="tp-hours-cell">${taskBarHtml(r.assigned, r.logged, scale, mode === "assigned")}</div>
       <div class="tp-assigned">${remainingCell(r)}</div>
       <div class="tp-x">${canEdit && r.a ? `<button class="icon-btn" data-action="remove-assignment" data-id="${r.a.id}" title="Remove from task" aria-label="Remove ${esc(r.name)}">&times;</button>` : ""}</div>
     </div>`).join("") || `<div class="empty" style="padding:4px 0;">No one is assigned to this task yet.</div>`}
@@ -721,6 +722,7 @@ function liveUpdateTask(detailRow) {
   if (!detailRow) return;
   const task = tasks.find((t) => t.id === detailRow.dataset.taskId);
   const override = {};
+  const showLeft = boxMode() === "assigned";
   const rows = [...detailRow.querySelectorAll(".tp-row.tp-person")].map((row) => {
     const input = row.querySelector(".assignHours");
     const logged = Number(row.dataset.logged || 0);
@@ -729,12 +731,12 @@ function liveUpdateTask(detailRow) {
       const typed = typedAssigned(input, logged);
       if (typed != null) assigned = typed;
       override[row.dataset.assignmentId] = assigned;
-      input.classList.toggle("tp-out", remainingHours(assigned, logged) === 0 && logged > 0);
+      input.classList.toggle("tp-out", !showLeft && remainingHours(assigned, logged) === 0 && logged > 0);
     }
     return { row, assigned, logged };
   });
   const scale = hoursScale(rows);
-  rows.forEach((r) => { r.row.querySelector(".tp-hours-cell").innerHTML = taskBarHtml(r.assigned, r.logged, scale); });
+  rows.forEach((r) => { r.row.querySelector(".tp-hours-cell").innerHTML = taskBarHtml(r.assigned, r.logged, scale, showLeft); });
   const list = detailRow.querySelector(".tp-hours");
   if (list) list.style.setProperty("--tick", axisTickPct(scale));
   const axis = detailRow.querySelector(".tp-head .tp-axis");
@@ -766,7 +768,7 @@ function axisHtml(scale) {
   return ticks.map((h, i) => `<span class="tp-tick${i === 0 ? " first" : ""}" style="left:${(h / scale) * 100}%">${fmtHrs(h)}</span>`).join("");
 }
 
-function taskBarHtml(assigned, logged, scale) {
+function taskBarHtml(assigned, logged, scale, showLeft = false) {
   const done = Math.min(logged, assigned);
   const left = Math.max(0, assigned - logged);
   const over = Math.max(0, logged - assigned);
@@ -774,7 +776,7 @@ function taskBarHtml(assigned, logged, scale) {
   const pct = (n) => `${total ? (n / total) * 100 : 0}%`;
   const title = total ? `${fmtHrs(logged)} of ${fmtHrs(assigned)} hrs logged${over ? `, ${fmtHrs(over)} over` : ""}` : "No hours";
   return `<div class="hb-wrap" title="${title}"><div class="hb-bar" style="width:${(total / scale) * 100}%;">
-      <span class="hb-logged" style="width:${pct(done)};">${logged > 0 ? `<span class="hb-num">${fmtHrs(logged)}</span>` : ""}</span><span class="hb-left" style="width:${pct(left)};"></span><span class="hb-over" style="width:${pct(over)};">${over > 0 ? `<span class="hb-num">+${fmtHrs(over)}</span>` : ""}</span>
+      <span class="hb-logged" style="width:${pct(done)};">${logged > 0 ? `<span class="hb-num">${fmtHrs(logged)}</span>` : ""}</span><span class="hb-left" style="width:${pct(left)};">${showLeft && left > 0 ? `<span class="hb-num">${fmtHrs(left)}</span>` : ""}</span><span class="hb-over" style="width:${pct(over)};">${over > 0 ? `<span class="hb-num">+${fmtHrs(over)}</span>` : ""}</span>
     </div><span class="hb-outside"></span></div>`;
 }
 
@@ -789,11 +791,21 @@ function fitBarNumbers(root) {
       if (num.offsetWidth + 8 <= part.clientWidth) return;
       num.hidden = true;
       const copy = document.createElement("span");
-      copy.className = part.classList.contains("hb-over") ? "hb-out-over" : "hb-out-logged";
+      copy.className = part.classList.contains("hb-over") ? "hb-out-over" : part.classList.contains("hb-left") ? "hb-out-left" : "hb-out-logged";
       copy.textContent = num.textContent;
       outside.appendChild(copy);
     });
   });
+}
+
+// The hours box shows Remaining (default) or Assigned; its column header
+// switches it, and this browser remembers the choice.
+const BOX_MODE_KEY = "pb_hours_box";
+const boxMode = () => (localStorage.getItem(BOX_MODE_KEY) === "assigned" ? "assigned" : "remaining");
+
+function boxSwitchHtml(mode) {
+  const other = mode === "assigned" ? "Remaining" : "Assigned";
+  return `<button type="button" class="tp-box-switch" data-action="hours-box" title="Show ${other} Hours" aria-label="${mode === "assigned" ? "Assigned" : "Remaining"} Hours, switch to ${other} Hours">${mode === "assigned" ? "Assigned" : "Remaining"} Hours <span aria-hidden="true">&#8644;</span></button>`;
 }
 
 // Hours left: assigned minus logged, never below 0 (over shows on the bar).
@@ -807,6 +819,7 @@ function remainingHours(assigned, logged) {
 function typedAssigned(input, logged) {
   const value = Number(input.value);
   if (input.value === "" || isNaN(value) || value < 0) return null;
+  if (boxMode() === "assigned") return value;
   const assignment = assignments.find((a) => a.id === input.dataset.id);
   const current = assignment ? assignedHours(assignment) : 0;
   if (value === remainingHours(current, logged)) return current;
@@ -868,7 +881,8 @@ budgetTbody.addEventListener("focusout", (e) => {
     // Leaving the box saves right away; an invalid entry snaps back.
     const assignment = assignments.find((a) => a.id === e.target.dataset.id);
     if (assignment && typedAssigned(e.target, rowLogged(e.target)) == null) {
-      e.target.value = remainingHours(assignedHours(assignment), rowLogged(e.target));
+      const assigned = assignedHours(assignment);
+      e.target.value = boxMode() === "assigned" ? Math.round(assigned * 100) / 100 : remainingHours(assigned, rowLogged(e.target));
       liveUpdateTask(e.target.closest("tr.task-detail"));
     }
     if (saveTimers[e.target.dataset.id]) saveHours(e.target);
@@ -926,7 +940,11 @@ budgetTbody.addEventListener("click", async (e) => {
   }
   const btn = e.target.closest("button[data-action]");
   if (btn) {
-    if (["open-add", "cancel-add", "remove-assignment", "add-assignment"].includes(btn.dataset.action)) {
+    if (btn.dataset.action === "hours-box") {
+      finishEditing();
+      localStorage.setItem(BOX_MODE_KEY, boxMode() === "assigned" ? "remaining" : "assigned");
+      renderBudget();
+    } else if (["open-add", "cancel-add", "remove-assignment", "add-assignment"].includes(btn.dataset.action)) {
       await handleAssignAction(btn);
     } else if (btn.dataset.action === "add-expense") {
       await handleExpenseAction(btn);
