@@ -42,8 +42,11 @@ export default async ({ w, $, $$, click, ok, sleep }) => {
   const river = $$("[data-row]").find((r) => /pr_river/.test(r.dataset.row));
   await click(river.querySelector("td") || river);
   await sleep(100);
-  const warn = $(".inv-subs-missing")?.textContent || "";
-  ok(/1 expense has no receipt/.test(warn) && /Materials/.test(warn) && /Open Expenses/.test(warn), "missing receipt named: " + warn.replace(/\s+/g, " ").trim());
+  // Only Materials is marked: Meals and Lodging have receipts, mileage needs none.
+  const marks = $$(".inv-rcpt-missing");
+  const markedRow = marks[0]?.closest("tr")?.textContent || "";
+  ok(marks.length === 1 && /Materials/.test(markedRow) && /expenses\.html\?project=pr_river/.test(marks[0].getAttribute("href")),
+    `missing receipt marked on its line (${marks.length}: ${markedRow.replace(/\s+/g, " ").trim()})`);
   await click('[data-action="preview"]');
   for (let i = 0; i < 40 && !blobs.some((b) => b?.type === "application/pdf"); i++) await sleep(250);
   const pdf = blobs.filter((b) => b && b.type === "application/pdf").pop();
@@ -53,6 +56,9 @@ export default async ({ w, $, $$, click, ok, sleep }) => {
   console.log("  pages:", doc.getPageCount());
   ok(doc.getPageCount() === 5, "invoice, Work Summary, Expense Summary, then two receipt sheets: " + doc.getPageCount());
   fs.writeFileSync("/tmp/inv-rcpt.pdf", new Uint8Array(await pdf.arrayBuffer()));
+  // An expense with no receipt says N/A in the Receipt column.
+  const raw = Buffer.from(await pdf.arrayBuffer()).toString("latin1");
+  ok(raw.includes("(Missing)") && raw.includes("(N/A)"), "Receipt column says Missing for Materials and N/A for mileage");
 
   // The Expenses tab's own receipts download still builds (summary + sheets).
   const rp = await import(path.join(copy, "receipts-pdf.js"));

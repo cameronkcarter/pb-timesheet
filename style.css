@@ -2715,6 +2715,16 @@ table.inv-expenses {
 }
 /* Long descriptions wrap instead of pushing Amount off the edge. */
 .inv-expenses td:nth-child(3) { white-space: normal; }
+.inv-exp-desc { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+a.inv-rcpt-missing {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--accent-border); border-radius: var(--radius);
+  background: var(--accent-tint); color: var(--accent-ink-dark);
+  font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+a.inv-rcpt-missing:hover { border-color: var(--accent); }
+a.inv-rcpt-missing svg { width: 13px; height: 13px; display: block; }
 /* Miles and rate, after the description on the same line. */
 .inv-exp-qty { color: var(--text-muted); white-space: nowrap; }
 

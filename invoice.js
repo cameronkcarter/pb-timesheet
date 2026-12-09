@@ -7,7 +7,7 @@ import {
 import { sheetSyncEnabled } from "./sheets.js";
 import { createSheetSync } from "./sheet-sync.js";
 import { billRateOf, payRateOf, paidAmount, isBillable } from "./rates.js";
-import { expenseLabel, expenseQtyText, createExpenseEditor, categoryGroup } from "./expenses.js";
+import { expenseLabel, expenseQtyText, createExpenseEditor, categoryGroup, ICONS } from "./expenses.js";
 import { notifyEntries } from "./notifications.js";
 import { receiptsOn } from "./receipts.js";
 import { failedText, prepareInvoiceReceipts, finishInvoicePdf, downloadBlob, needsReceipt } from "./receipts-pdf.js";
@@ -263,10 +263,21 @@ function paidByOf(r) {
 // "80 miles × $0.76" for mileage and the like; "" otherwise.
 const qtyOf = (r) => r.qtyText || (r.quantity != null && r.rate != null ? `${fmtHrs(r.quantity)} × ${formatCurrency(r.rate)}` : "");
 
+// An expense line that needs a receipt and has none (with receipt uploads
+// on). Lines saved before they kept their expense's id can't be checked.
+function receiptMissing(r) {
+  if (!receiptsEnabled || !r.id) return false;
+  const e = expenses.find((x) => x.id === r.id);
+  return !!e && !e.receipt && needsReceipt(e);
+}
+
 // Expenses on an invoice: project expenses, then subconsultant invoices.
-// Miles and rate follow the description, on the same line.
-function expenseTableHtml(rows) {
+// Miles and rate follow the description, on the same line. A missing
+// receipt is marked on its line and links to the Expenses tab.
+function expenseTableHtml(rows, projectId) {
   if (!rows.length) return "";
+  const missing = (r) => receiptMissing(r)
+    ? `<a class="inv-rcpt-missing" href="expenses.html?project=${encodeURIComponent(projectId)}" title="Add the receipt on the Expenses tab">${ICONS.warn}<span>No receipt</span></a>` : "";
   const ordered = [...rows.filter((r) => !isSubLine(r)), ...rows.filter(isSubLine)];
   const total = rows.reduce((t, r) => t + Number(r.amount || 0), 0);
   return `<table class="inv-people inv-expenses">
@@ -275,26 +286,13 @@ function expenseTableHtml(rows) {
       ${ordered.map((r) => `<tr>
         <td>${r.date ? shortDate(r.date) : ""}</td>
         <td>${esc(expenseParts(r).category)}</td>
-        <td>${esc(expenseParts(r).detail) || (qtyOf(r) ? "" : '<span class="appr-muted">—</span>')}${qtyOf(r) ? ` <span class="inv-exp-qty">${esc(qtyOf(r))}</span>` : ""}</td>
+        <td><div class="inv-exp-desc"><span>${esc(expenseParts(r).detail) || (qtyOf(r) ? "" : '<span class="appr-muted">—</span>')}${qtyOf(r) ? ` <span class="inv-exp-qty">${esc(qtyOf(r))}</span>` : ""}</span>${missing(r)}</div></td>
         <td>${paidByOf(r)}</td>
         <td class="num">${formatCurrency(r.amount)}</td>
       </tr>`).join("")}
       <tr class="inv-exp-total"><td colspan="4">Expenses Total</td><td class="num">${formatCurrency(total)}</td></tr>
     </tbody>
   </table>`;
-}
-
-// Expenses on the next invoice that need a receipt and have none (with
-// receipt uploads on): a line naming them, and a way to the Expenses tab.
-function missingReceiptsHtml(row) {
-  if (!receiptsEnabled) return "";
-  const missing = row.exps.filter((e) => !e.receipt && needsReceipt(e));
-  if (!missing.length) return "";
-  const names = missing.slice(0, 3).map((e) => `${shortDate(e.date)} ${e.category || "Expense"} ${formatCurrency(e.amount)}`).join(", ");
-  return `<div class="inv-subs-missing"><div>
-      <span>${WARN} ${missing.length === 1 ? "1 expense has" : `${missing.length} expenses have`} no receipt: ${esc(names)}${missing.length > 3 ? `, and ${missing.length - 3} more` : ""}.</span>
-      <a class="link-btn" href="expenses.html?project=${encodeURIComponent(row.project.id)}">Open Expenses</a>
-    </div></div>`;
 }
 
 // The Work Summary page: what each person did, grouped by task.
@@ -500,8 +498,7 @@ function detailHtml(row) {
       ${row.entries.length || row.unbilled.length || staffExpsOf(row).length
         ? peopleHtml(row.key, row.entries, null, { unbilled: row.unbilled, staffExps: staffExpsOf(row) }) : ""}
       ${unbilledNoteHtml(row.unbilled, "Also closes out")}
-      ${expenseTableHtml(expenseRowsFor(row.project, row.exps))}
-      ${missingReceiptsHtml(row)}
+      ${expenseTableHtml(expenseRowsFor(row.project, row.exps), row.project.id)}
       ${missingSubsHtml(row)}
       <div class="inv-actions">
         ${waiting ? `<a class="entry-status warn inv-warn" href="approvals.html"><span class="entry-status-icon" aria-hidden="true">&#9888;</span>${waiting} awaiting approval won't be included &middot; <u>See approvals</u></a>` : ""}
@@ -513,7 +510,7 @@ function detailHtml(row) {
   const canPdf = !inv.historical && inv.taskRows && inv.laborRows;
   if (inv.void) {
     return `<div class="inv-note">${esc(inv.periodLabel || "")} &middot; Voided${inv.voidedDate ? " " + shortDate(inv.voidedDate) : ""} — its hours and expenses went back to Ready to Invoice.</div>
-      ${expenseTableHtml(invoiceExpenseRows(row))}
+      ${expenseTableHtml(invoiceExpenseRows(row), row.project.id)}
       <div class="inv-actions">${canPdf ? '<button type="button" class="secondary" data-action="pdf">View PDF</button>' : ""}</div>`;
   }
   // Paid: client paid us, then staff are paid for it (Mark Staff Paid).
@@ -535,7 +532,7 @@ function detailHtml(row) {
   return `${note ? `<div class="inv-note">${note}</div>` : ""}
     ${peopleHtml(row.key, row.entries, inv.laborRows, { unbilled: row.unbilled, staffExps: staffExpsOf(row) })}
     ${unbilledNoteHtml(row.unbilled, "Closed out")}
-    ${expenseTableHtml(invoiceExpenseRows(row))}
+    ${expenseTableHtml(invoiceExpenseRows(row), row.project.id)}
     <div class="inv-actions">
       ${back}
       ${canPdf ? '<button type="button" class="secondary" data-action="pdf">View PDF</button>' : ""}
@@ -1012,7 +1009,7 @@ async function addWorkSummaryPage(doc, data, { marginX, rightX, tableStyles, hea
 // Part 3, the Expense Summary: every expense on the invoice, project
 // expenses then subconsultants, and a total. With receipts
 // (data.receiptSheetOf), a Receipt column gives the page each receipt is on;
-// the receipts follow these pages. Returns where those page numbers go,
+// "Missing" or "N/A" where there is none; the receipts follow these pages. Returns where those page numbers go,
 // since the page count isn't known until the whole invoice is drawn:
 // [{ page, x, y, w, h, sheet }], sheet = the receipt sheet (0 = the first).
 async function addExpenseSummaryPage(doc, data, { marginX, rightX, tableStyles, headStyles }) {
@@ -1029,7 +1026,8 @@ async function addExpenseSummaryPage(doc, data, { marginX, rightX, tableStyles, 
       pdfText(qty ? [detail, `(${qty})`].filter(Boolean).join(" ") : detail) || "-",
       formatCurrency(r.amount),
     ];
-    if (sheetOf) line.push("");
+    // No receipt: "Missing" where one is needed, "N/A" (mileage, subs) where not.
+    if (sheetOf) line.push(sheetOf(r) != null ? "" : data.receiptNeeded(r) ? "Missing" : "N/A");
     return line;
   });
   const totalRow = body.length;
@@ -1321,7 +1319,7 @@ const BIG_PDF = 20 * 1024 * 1024;   // past this, too big for most email
 // then the receipts, with page numbers. exps: the invoice's expense records
 // (where the receipts come from). Returns { blob, filename, failed }.
 async function invoicePdf(data, exps) {
-  const withReceipts = receiptsEnabled && exps.some((e) => e.receipt);
+  const withReceipts = receiptsEnabled && exps.length > 0;
   const prep = await prepareInvoiceReceipts(withReceipts ? exps : [], fetchedReceipts);
   // Lines saved before they kept their expense's id are matched by date,
   // amount and kind.
@@ -1334,7 +1332,11 @@ async function invoicePdf(data, exps) {
     if (e) { used.add(e.id); idOf.set(r, e.id); }
   });
   const receiptSheetOf = withReceipts ? (r) => prep.pageOf.get(idOf.get(r)) ?? null : null;
-  const { doc, filename } = await buildPdf({ ...data, receiptSheetOf });
+  const receiptNeeded = (r) => {
+    const e = exps.find((x) => x.id === idOf.get(r));
+    return needsReceipt(e || { category: expenseParts(r).category, kind: isSubLine(r) ? "sub" : "" });
+  };
+  const { doc, filename } = await buildPdf({ ...data, receiptSheetOf, receiptNeeded });
   const blob = await finishInvoicePdf(prep, doc.output("arraybuffer"), {
     title: filename.replace(/\.pdf$/, ""),
     footer: pdfText(`Invoice #${data.invoiceNumber}  -  ${data.project.name}`),
