@@ -2715,6 +2715,8 @@ table.inv-expenses {
 }
 /* Long descriptions wrap instead of pushing Amount off the edge. */
 .inv-expenses td:nth-child(3) { white-space: normal; }
+/* Miles and rate, after the description on the same line. */
+.inv-exp-qty { color: var(--text-muted); white-space: nowrap; }
 
 /* Pay box: one line each, amounts lined up on the right. */
 .stat-split.stat-lines {

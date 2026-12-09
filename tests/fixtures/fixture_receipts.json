@@ -1,0 +1,347 @@
+{
+ "people": [
+  {
+   "id": "p_admin",
+   "name": "Blake Admin",
+   "email": "blake@x.com",
+   "rate": 40,
+   "billRate": 120,
+   "isAdmin": true
+  },
+  {
+   "id": "p_pm",
+   "name": "Casey Manager",
+   "email": "casey@x.com",
+   "rate": 60,
+   "billRate": 160,
+   "isAdmin": false
+  },
+  {
+   "id": "p_staff",
+   "name": "Ana Staff",
+   "email": "ana@x.com",
+   "rate": 30,
+   "billRate": 100,
+   "isAdmin": false
+  },
+  {
+   "id": "p_old",
+   "name": "Old Person",
+   "email": "old@x.com",
+   "rate": 20,
+   "billRate": 80,
+   "inactive": true
+  }
+ ],
+ "staff": [
+  {
+   "id": "blake@x.com",
+   "personId": "p_admin",
+   "isAdmin": true
+  },
+  {
+   "id": "casey@x.com",
+   "personId": "p_pm",
+   "isAdmin": false
+  },
+  {
+   "id": "ana@x.com",
+   "personId": "p_staff",
+   "isAdmin": false
+  }
+ ],
+ "projects": [
+  {
+   "id": "pr_river",
+   "name": "Riverside Market Study",
+   "number": "2401",
+   "client": "Riverside City",
+   "pmPersonId": "p_pm",
+   "expenseBudget": 500,
+   "color": "#3a6"
+  },
+  {
+   "id": "pr_empty",
+   "name": "Empty Project",
+   "number": "2402",
+   "client": "Nobody",
+   "pmPersonId": "p_admin"
+  },
+  {
+   "id": "pr_street",
+   "name": "Main Street Safety",
+   "number": "2403",
+   "client": "Main Street",
+   "pmPersonId": "p_admin",
+   "expenseBudget": 200
+  },
+  {
+   "id": "pr_rfp",
+   "name": "RFPs",
+   "internal": true,
+   "payable": false
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t_river1",
+   "projectId": "pr_river",
+   "name": "Task 1: Data",
+   "budget": 10000,
+   "startDate": "2026-10-01",
+   "endDate": "2027-01-31",
+   "closed": false
+  },
+  {
+   "id": "t_river2",
+   "projectId": "pr_river",
+   "name": "Task 2: Report",
+   "budget": 5000,
+   "startDate": "2026-10-01",
+   "endDate": "2027-01-31",
+   "closed": false
+  },
+  {
+   "id": "t_street1",
+   "projectId": "pr_street",
+   "name": "Task 1: Code review",
+   "budget": 8000,
+   "closed": false
+  },
+  {
+   "id": "t_rfp1",
+   "projectId": "pr_rfp",
+   "name": "Hillside RFP",
+   "budget": 0,
+   "closed": false
+  }
+ ],
+ "assignments": [
+  {
+   "id": "a1",
+   "projectId": "pr_river",
+   "taskId": "t_river1",
+   "personId": "p_admin",
+   "hours": 40
+  },
+  {
+   "id": "a2",
+   "projectId": "pr_river",
+   "taskId": "t_river1",
+   "personId": "p_staff",
+   "hours": 20
+  },
+  {
+   "id": "a3",
+   "projectId": "pr_river",
+   "taskId": "t_river2",
+   "personId": "p_admin",
+   "hours": 10
+  },
+  {
+   "id": "a4",
+   "projectId": "pr_street",
+   "taskId": "t_street1",
+   "personId": "p_admin",
+   "hours": 30
+  },
+  {
+   "id": "a5",
+   "projectId": "pr_street",
+   "taskId": "t_street1",
+   "personId": "p_staff",
+   "hours": 30
+  }
+ ],
+ "timeEntries": [
+  {
+   "id": "e1",
+   "personId": "p_admin",
+   "projectId": "pr_river",
+   "taskId": "t_river1",
+   "date": "2026-11-03",
+   "hours": 4,
+   "note": "data pull",
+   "rate": 40,
+   "approved": true,
+   "approvedDate": "2026-11-04",
+   "invoiced": false,
+   "paid": false
+  },
+  {
+   "id": "e2",
+   "personId": "p_staff",
+   "projectId": "pr_river",
+   "taskId": "t_river1",
+   "date": "2026-11-10",
+   "hours": 3,
+   "note": "maps",
+   "rate": 30,
+   "approved": false,
+   "invoiced": false,
+   "paid": false
+  },
+  {
+   "id": "e3",
+   "personId": "p_admin",
+   "projectId": "pr_river",
+   "taskId": "t_river2",
+   "date": "2026-10-15",
+   "hours": 5,
+   "note": "draft",
+   "rate": 40,
+   "approved": true,
+   "invoiced": true,
+   "invoiceId": "inv1",
+   "billRate": 120,
+   "paid": false
+  },
+  {
+   "id": "e4",
+   "personId": "p_admin",
+   "projectId": "pr_street",
+   "taskId": "t_street1",
+   "date": "2026-12-01",
+   "hours": 2,
+   "note": "code",
+   "rate": 40,
+   "approved": false,
+   "invoiced": false,
+   "paid": false
+  },
+  {
+   "id": "e5",
+   "personId": "p_staff",
+   "projectId": "pr_street",
+   "taskId": "t_street1",
+   "date": "2026-12-02",
+   "hours": 6,
+   "note": "ordinance",
+   "rate": 30,
+   "approved": false,
+   "invoiced": false,
+   "paid": false
+  },
+  {
+   "id": "e6",
+   "personId": "p_staff",
+   "projectId": "pr_street",
+   "taskId": "t_street1",
+   "date": "2026-12-03",
+   "hours": 40,
+   "note": "lots",
+   "rate": 30,
+   "approved": false,
+   "invoiced": false,
+   "paid": false
+  }
+ ],
+ "expenses": [
+  {
+   "id": "x1",
+   "projectId": "pr_river",
+   "kind": "project",
+   "personId": "p_pm",
+   "category": "mileage",
+   "description": "site visit",
+   "date": "2026-11-05",
+   "quantity": 40,
+   "rate": 0.7,
+   "unit": "mile",
+   "amount": 28,
+   "approved": true,
+   "invoiced": false,
+   "createdByPersonId": "p_pm"
+  },
+  {
+   "id": "x2",
+   "projectId": "pr_street",
+   "kind": "project",
+   "personId": "p_staff",
+   "category": "meals",
+   "description": "lunch",
+   "date": "2026-12-02",
+   "amount": 15,
+   "approved": false,
+   "invoiced": false,
+   "createdByPersonId": "p_staff"
+  },
+  {
+   "id": "x2",
+   "projectId": "pr_river",
+   "kind": "project",
+   "personId": "p_pm",
+   "category": "Meals",
+   "description": "Lunch with client",
+   "date": "2026-11-06",
+   "amount": 42.5,
+   "approved": true,
+   "invoiced": false,
+   "createdByPersonId": "p_pm",
+   "receipt": {
+    "path": "receipts/pr_river/p_pm/x2-abc.pdf",
+    "fileName": "r.pdf",
+    "pages": 1,
+    "size": 1000
+   }
+  },
+  {
+   "id": "x3",
+   "projectId": "pr_river",
+   "kind": "project",
+   "personId": null,
+   "category": "Lodging",
+   "description": "Hotel in Roy",
+   "date": "2026-11-07",
+   "amount": 180,
+   "approved": true,
+   "invoiced": false,
+   "createdByPersonId": "p_pm",
+   "receipt": {
+    "path": "receipts/pr_river/p_pm/x3-abc.pdf",
+    "fileName": "r.pdf",
+    "pages": 1,
+    "size": 1000
+   }
+  },
+  {
+   "id": "x4",
+   "projectId": "pr_river",
+   "kind": "project",
+   "personId": "p_pm",
+   "category": "Materials",
+   "description": "Clip boards",
+   "date": "2026-11-08",
+   "amount": 60.78,
+   "approved": true,
+   "invoiced": false,
+   "createdByPersonId": "p_pm"
+  }
+ ],
+ "invoices": [
+  {
+   "id": "inv1",
+   "projectId": "pr_river",
+   "projectName": "Riverside Market Study",
+   "invoiceNumber": "2401-01",
+   "date": "2026-10-31",
+   "dueDate": "2026-11-30",
+   "periodStart": "2026-10-01",
+   "periodEnd": "2026-10-31",
+   "total": 600,
+   "paid": false
+  }
+ ],
+ "dueDates": [],
+ "settings": [
+  {
+   "id": "app",
+   "features": {
+    "messageBoard": false,
+    "receipts": false
+   }
+  }
+ ],
+ "notifications": [],
+ "messages": []
+}

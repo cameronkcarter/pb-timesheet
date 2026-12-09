@@ -252,82 +252,82 @@ export async function readReceipt(receipt) {
   }
 }
 
-// fetched: optional Map of receipt path → readReceipt result (from the
-// preview), so files aren't downloaded twice.
-export async function buildReceiptsPdf({ title, project, what, expenses, fetched = null }) {
-  const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
-  const out = await PDFDocument.create();
-  out.setTitle(plain(title));
-  const font = await out.embedFont(StandardFonts.Helvetica);
-  const muted = rgb(0.43, 0.41, 0.45);
+// Mileage and the like need no receipt; sub invoices have none. Categories
+// saved in lower case ("mileage") count too.
+export function needsReceipt(e) {
+  const name = String(e.category || "");
+  const info = categoryInfo(name) || categoryInfo(name.charAt(0).toUpperCase() + name.slice(1));
+  return e.kind !== "sub" && (!info || info.receipt);
+}
 
-  // Fetch every receipt first, so the summary can say which couldn't be read.
+// Reads each expense's receipt: [{ e, src, status, reason }] in order, src a
+// PDFDocument (null when there's no file or it couldn't be read). fetched:
+// optional Map of receipt path → readReceipt result, so files aren't
+// downloaded twice; good reads are added to it.
+async function readAll(expenses, fetched) {
+  const { PDFDocument } = await loadPdfLib();
   const items = [];
   for (const e of expenses) {
     let src = null;
-    // Mileage and the like need no receipt.
-    const needs = !categoryInfo(e.category) || categoryInfo(e.category).receipt;
+    const needs = needsReceipt(e);
     let status = e.receipt ? "Attached" : needs ? "Missing" : "N/A";
     let reason = "";
     if (e.receipt) {
       const got = fetched?.get(e.receipt.path)?.ok ? fetched.get(e.receipt.path) : await readReceipt(e.receipt);
-      if (got.ok) src = await PDFDocument.load(new Uint8Array(await got.blob.arrayBuffer()), { ignoreEncryption: true }).catch(() => null);
+      if (got.ok) {
+        fetched?.set(e.receipt.path, got);
+        src = await PDFDocument.load(new Uint8Array(await got.blob.arrayBuffer()), { ignoreEncryption: true }).catch(() => null);
+      }
       if (!src) { status = "Can't open"; reason = got.reason || "the file isn't a readable PDF"; }
     }
     items.push({ e, src, status, reason });
   }
+  return items;
+}
 
-  // ---------- The summary ----------
-  const summary = await PDFDocument.load(await summaryPdf({ project, what, items }));
-  (await out.copyPages(summary, summary.getPageIndices())).forEach((pg) => out.addPage(pg));
-
-  // ---------- The receipts ----------
-  // Every receipt page, with its caption.
+// Every receipt page, embedded in out, with its caption: [{ p, width,
+// height, caption, full, at }], at = the item's index.
+async function embedSlots(out, items, captionOf) {
   const slots = [];
-  for (const { e, src } of items) {
+  for (let at = 0; at < items.length; at++) {
+    const { e, src } = items[at];
     if (!src) continue;
     const embedded = await out.embedPdf(src, src.getPageIndices());
-    const caption = [shortDate(e.date), e.category || "Expense", money(e.amount), e.personName || "Company"].join("  ·  ");
+    const caption = captionOf(e);
     embedded.forEach((p, i) => {
       const { width, height } = p;
       slots.push({
-        p, width, height,
+        p, width, height, at,
         caption: embedded.length > 1 ? `${caption}  (page ${i + 1} of ${embedded.length})` : caption,
         full: isDocPage(width, height),
       });
     });
   }
+  return slots;
+}
 
-  const draw = (sheet, s, box) => {
-    const cap = fit(s.caption, font, 9, box.w);
-    sheet.drawText(cap, { x: box.x, y: box.y + box.h - 10, size: 9, font, color: muted });
-    const room = { w: box.w, h: box.h - CAPTION };
-    const scale = Math.min(room.w / s.width, room.h / s.height, 1.5);
-    const w = s.width * scale;
-    const h = s.height * scale;
-    // Centered across, top-aligned under its caption.
-    sheet.drawPage(s.p, { x: box.x + (room.w - w) / 2, y: box.y + room.h - h, width: w, height: h });
-  };
-  const inner = { x: MARGIN, y: MARGIN, w: LETTER[0] - 2 * MARGIN, h: LETTER[1] - 2 * MARGIN };
-
-  // As few sheets as stays readable. Each receipt page gets the layout with
-  // the most on a sheet where it's shrunk to no less than MIN_SCALE: four to
-  // a sheet (2 x 2) for most receipts and phone photos, two for wide or long
-  // ones (side by side or stacked, whichever shows them bigger), and a sheet
-  // of its own for document pages. Order never changes.
-  const half = { w: (inner.w - GAP) / 2, h: (inner.h - GAP) / 2 };
+const inner = { x: MARGIN, y: MARGIN, w: LETTER[0] - 2 * MARGIN, h: LETTER[1] - 2 * MARGIN };
+const half = { w: (inner.w - GAP) / 2, h: (inner.h - GAP) / 2 };
+const LAYOUTS = (() => {
   const top = inner.y + half.h + GAP;
   const right = inner.x + half.w + GAP;
-  const LAYOUTS = {
+  return {
     grid: [{ x: inner.x, y: top, ...half }, { x: right, y: top, ...half }, { x: inner.x, y: inner.y, ...half }, { x: right, y: inner.y, ...half }],
     cols: [{ ...inner, w: half.w }, { ...inner, x: right, w: half.w }],
     rows: [{ ...inner, y: top, h: half.h }, { ...inner, h: half.h }],
   };
-  const scaleIn = (s, box) => Math.min(box.w / s.width, (box.h - CAPTION) / s.height, 1.5);
-  const worst = (group, boxes) => Math.min(...group.map((s, j) => scaleIn(s, boxes[j])));
+})();
+const scaleIn = (s, box) => Math.min(box.w / s.width, (box.h - CAPTION) / s.height, 1.5);
+const worst = (group, boxes) => Math.min(...group.map((s, j) => scaleIn(s, boxes[j])));
 
+// As few sheets as stays readable: [{ group, boxes }]. Each receipt page gets
+// the layout with the most on a sheet where it's shrunk to no less than
+// MIN_SCALE: four to a sheet (2 x 2) for most receipts and phone photos, two
+// for wide or long ones (side by side or stacked, whichever shows them
+// bigger), and a sheet of its own for document pages. Order never changes.
+function planSheets(slots) {
+  const sheets = [];
   for (let i = 0; i < slots.length;) {
-    const sheet = out.addPage(LETTER);
     // The run of receipt-sized pages from here (letter-size ones stand alone).
     let run = 0;
     while (run < 4 && i + run < slots.length && !slots[i + run].full) run++;
@@ -343,9 +343,45 @@ export async function buildReceiptsPdf({ title, project, what, expenses, fetched
       const best = worst(pair, LAYOUTS.cols) >= worst(pair, LAYOUTS.rows) ? LAYOUTS.cols : LAYOUTS.rows;
       if (worst(pair, best) >= MIN_SCALE) { group = pair; boxes = best; }
     }
-    group.forEach((s, j) => draw(sheet, s, boxes[j]));
+    sheets.push({ group, boxes });
     i += group.length;
   }
+  return sheets;
+}
+
+// muted: the captions' color (pdf-lib rgb).
+function drawSheets(out, font, sheets, muted) {
+  for (const { group, boxes } of sheets) {
+    const sheet = out.addPage(LETTER);
+    group.forEach((s, j) => {
+      const box = boxes[j];
+      const cap = fit(s.caption, font, 9, box.w);
+      sheet.drawText(cap, { x: box.x, y: box.y + box.h - 10, size: 9, font, color: muted });
+      const room = { w: box.w, h: box.h - CAPTION };
+      const scale = Math.min(room.w / s.width, room.h / s.height, 1.5);
+      const w = s.width * scale;
+      const h = s.height * scale;
+      // Centered across, top-aligned under its caption.
+      sheet.drawPage(s.p, { x: box.x + (room.w - w) / 2, y: box.y + room.h - h, width: w, height: h });
+    });
+  }
+}
+export async function buildReceiptsPdf({ title, project, what, expenses, fetched = null }) {
+  const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
+  const out = await PDFDocument.create();
+  out.setTitle(plain(title));
+  const font = await out.embedFont(StandardFonts.Helvetica);
+
+  // Fetch every receipt first, so the summary can say which couldn't be read.
+  const items = await readAll(expenses, fetched);
+
+  // ---------- The summary ----------
+  const summary = await PDFDocument.load(await summaryPdf({ project, what, items }));
+  (await out.copyPages(summary, summary.getPageIndices())).forEach((pg) => out.addPage(pg));
+
+  // ---------- The receipts ----------
+  const slots = await embedSlots(out, items, (e) => [shortDate(e.date), e.category || "Expense", money(e.amount), e.personName || "Company"].join("  ·  "));
+  drawSheets(out, font, planSheets(slots), rgb(0.43, 0.41, 0.45));
 
   const blob = new Blob([await out.save()], { type: "application/pdf" });
   return {
@@ -354,6 +390,58 @@ export async function buildReceiptsPdf({ title, project, what, expenses, fetched
     failed: items.filter((x) => x.status === "Can't open").map(({ e, reason }) => ({ e, reason })),
     attached: items.filter((x) => x.src).length,
   };
+}
+
+// ---------- Receipts at the end of an invoice PDF ----------
+// Two steps, so the Expense Summary table can say which page each receipt is
+// on. prepareInvoiceReceipts reads the receipts and plans their sheets;
+// finishInvoicePdf puts the invoice's own pages first, the receipt sheets
+// after, and a page number on every page.
+// expenses: the invoice's expense records that may have a receipt (with
+// receipts off, pass []). Returns { pageOf, sheetCount, failed, ... };
+// pageOf: expense id → the receipt sheet it starts on (0 = the first).
+export async function prepareInvoiceReceipts(expenses, fetched = null) {
+  const lib = await loadPdfLib();
+  const out = await lib.PDFDocument.create();
+  const font = await out.embedFont(lib.StandardFonts.Helvetica);
+  const items = await readAll(expenses.filter((e) => e.receipt), fetched);
+  // Caption: date, category, amount (who paid is internal).
+  const slots = await embedSlots(out, items, (e) => [shortDate(e.date), e.category || "Expense", money(e.amount)].join("  ·  "));
+  const sheets = planSheets(slots);
+  const pageOf = new Map();
+  sheets.forEach(({ group }, n) => group.forEach((s) => {
+    const id = items[s.at].e.id;
+    if (!pageOf.has(id)) pageOf.set(id, n);
+  }));
+  return {
+    lib, out, font, sheets, pageOf,
+    sheetCount: sheets.length,
+    failed: items.filter((x) => x.status === "Can't open").map(({ e, reason }) => ({ e, reason })),
+  };
+}
+
+// invoiceBytes: the invoice's own pages (letter size) from jsPDF. footer:
+// the words at the bottom left of every page. Returns a PDF Blob.
+export async function finishInvoicePdf(prep, invoiceBytes, { title, footer }) {
+  const { lib, out, font, sheets } = prep;
+  out.setTitle(plain(title));
+  const own = await lib.PDFDocument.load(invoiceBytes);
+  const copied = await out.copyPages(own, own.getPageIndices());
+  // Receipts were embedded first; the invoice's pages go in front of their sheets.
+  copied.forEach((pg) => out.addPage(pg));
+  drawSheets(out, font, sheets, lib.rgb(0.43, 0.41, 0.45));
+  const pages = out.getPages();
+  const gray = lib.rgb(0.43, 0.41, 0.47);
+  const n = pages.length;
+  const MM = 72 / 25.4;
+  pages.forEach((pg, i) => {
+    const { width } = pg.getSize();
+    const y = 8 * MM;
+    pg.drawText(fit(footer, font, 8, width / 2), { x: 14 * MM, y, size: 8, font, color: gray });
+    const num = `Page ${i + 1} of ${n}`;
+    pg.drawText(num, { x: width - 14 * MM - font.widthOfTextAtSize(num, 8), y, size: 8, font, color: gray });
+  });
+  return new Blob([await out.save()], { type: "application/pdf" });
 }
 
 export function downloadBlob(blob, fileName) {

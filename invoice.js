@@ -10,8 +10,7 @@ import { billRateOf, payRateOf, paidAmount, isBillable } from "./rates.js";
 import { expenseLabel, expenseQtyText, createExpenseEditor, categoryGroup } from "./expenses.js";
 import { notifyEntries } from "./notifications.js";
 import { receiptsOn } from "./receipts.js";
-import { receiptsPdfFor, failedText } from "./receipts-pdf.js";
-import { openPdfPreview } from "./receipt-preview.js";
+import { failedText, prepareInvoiceReceipts, finishInvoicePdf, downloadBlob, needsReceipt } from "./receipts-pdf.js";
 
 const sessionPersonId = requireSession();
 
@@ -192,7 +191,7 @@ const sumAmount = (list) => list.reduce((t, e) => t + Number(e.amount || 0), 0);
 function expenseRowsFor(project, exps) {
   const byDate = (a, b) => (a.date < b.date ? -1 : 1);
   const projectLines = exps.filter((e) => e.kind !== "sub").sort(byDate).map((e) => ({
-    kind: "project", group: categoryGroup(e.category), date: e.date, label: expenseLabel(e, project), qtyText: expenseQtyText(e),
+    id: e.id, kind: "project", group: categoryGroup(e.category), date: e.date, label: expenseLabel(e, project), qtyText: expenseQtyText(e),
     personId: e.personId || null,
     category: e.category || "", detail: e.description || "",
     description: expenseLabel(e, project),
@@ -201,7 +200,7 @@ function expenseRowsFor(project, exps) {
     amount: Number(e.amount || 0),
   }));
   const subLines = exps.filter((e) => e.kind === "sub").sort(byDate).map((e) => ({
-    kind: "sub", group: "Subconsultants", date: e.date, label: expenseLabel(e, project), qtyText: "",
+    id: e.id, kind: "sub", group: "Subconsultants", date: e.date, label: expenseLabel(e, project), qtyText: "",
     category: "Subconsultant", detail: expenseLabel(e, project),
     description: `Subconsultant: ${expenseLabel(e, project)}`, quantity: null, rate: null,
     amount: Number(e.amount || 0),
@@ -261,26 +260,41 @@ function paidByOf(r) {
   return p ? esc(p.name) : '<span class="appr-muted">—</span>';
 }
 
-// Expenses on an invoice: project expenses, then subconsultant invoices —
-// same columns as the expense list on the Projects tab.
+// "80 miles × $0.76" for mileage and the like; "" otherwise.
+const qtyOf = (r) => r.qtyText || (r.quantity != null && r.rate != null ? `${fmtHrs(r.quantity)} × ${formatCurrency(r.rate)}` : "");
+
+// Expenses on an invoice: project expenses, then subconsultant invoices.
+// Miles and rate follow the description, on the same line.
 function expenseTableHtml(rows) {
   if (!rows.length) return "";
   const ordered = [...rows.filter((r) => !isSubLine(r)), ...rows.filter(isSubLine)];
   const total = rows.reduce((t, r) => t + Number(r.amount || 0), 0);
   return `<table class="inv-people inv-expenses">
-    <thead><tr><th class="c-date">Date</th><th class="c-cat">Category</th><th>Description</th><th class="c-paidby">Paid By</th><th class="num">Quantity</th><th class="num">Amount</th></tr></thead>
+    <thead><tr><th class="c-date">Date</th><th class="c-cat">Category</th><th>Description</th><th class="c-paidby">Paid By</th><th class="num">Amount</th></tr></thead>
     <tbody>
       ${ordered.map((r) => `<tr>
         <td>${r.date ? shortDate(r.date) : ""}</td>
         <td>${esc(expenseParts(r).category)}</td>
-        <td>${esc(expenseParts(r).detail) || '<span class="appr-muted">—</span>'}</td>
+        <td>${esc(expenseParts(r).detail) || (qtyOf(r) ? "" : '<span class="appr-muted">—</span>')}${qtyOf(r) ? ` <span class="inv-exp-qty">${esc(qtyOf(r))}</span>` : ""}</td>
         <td>${paidByOf(r)}</td>
-        <td class="num">${r.qtyText || (r.quantity != null && r.rate != null ? `${fmtHrs(r.quantity)} × ${formatCurrency(r.rate)}` : "—")}</td>
         <td class="num">${formatCurrency(r.amount)}</td>
       </tr>`).join("")}
-      <tr class="inv-exp-total"><td colspan="5">Expenses Total</td><td class="num">${formatCurrency(total)}</td></tr>
+      <tr class="inv-exp-total"><td colspan="4">Expenses Total</td><td class="num">${formatCurrency(total)}</td></tr>
     </tbody>
   </table>`;
+}
+
+// Expenses on the next invoice that need a receipt and have none (with
+// receipt uploads on): a line naming them, and a way to the Expenses tab.
+function missingReceiptsHtml(row) {
+  if (!receiptsEnabled) return "";
+  const missing = row.exps.filter((e) => !e.receipt && needsReceipt(e));
+  if (!missing.length) return "";
+  const names = missing.slice(0, 3).map((e) => `${shortDate(e.date)} ${e.category || "Expense"} ${formatCurrency(e.amount)}`).join(", ");
+  return `<div class="inv-subs-missing"><div>
+      <span>${WARN} ${missing.length === 1 ? "1 expense has" : `${missing.length} expenses have`} no receipt: ${esc(names)}${missing.length > 3 ? `, and ${missing.length - 3} more` : ""}.</span>
+      <a class="link-btn" href="expenses.html?project=${encodeURIComponent(row.project.id)}">Open Expenses</a>
+    </div></div>`;
 }
 
 // The Work Summary page: what each person did, grouped by task.
@@ -487,6 +501,7 @@ function detailHtml(row) {
         ? peopleHtml(row.key, row.entries, null, { unbilled: row.unbilled, staffExps: staffExpsOf(row) }) : ""}
       ${unbilledNoteHtml(row.unbilled, "Also closes out")}
       ${expenseTableHtml(expenseRowsFor(row.project, row.exps))}
+      ${missingReceiptsHtml(row)}
       ${missingSubsHtml(row)}
       <div class="inv-actions">
         ${waiting ? `<a class="entry-status warn inv-warn" href="approvals.html"><span class="entry-status-icon" aria-hidden="true">&#9888;</span>${waiting} awaiting approval won't be included &middot; <u>See approvals</u></a>` : ""}
@@ -524,7 +539,6 @@ function detailHtml(row) {
     <div class="inv-actions">
       ${back}
       ${canPdf ? '<button type="button" class="secondary" data-action="pdf">View PDF</button>' : ""}
-      ${receiptsEnabled && expenses.some((e) => e.invoiceId === inv.id && e.kind !== "sub") ? '<button type="button" class="secondary" data-action="receipts">View Receipts</button>' : ""}
       ${next}
     </div>`;
 }
@@ -826,8 +840,7 @@ invoiceBody.addEventListener("click", async (e) => {
     return;
   }
   if (action === "record-sub") return subEditor.open(null, { kind: "sub", projectId: row.project.id, subId: btn.dataset.sub });
-  if (action === "pdf") return viewPdf(row.inv);
-  if (action === "receipts") return receiptsPdf(row, btn);
+  if (action === "pdf") return viewPdf(row.inv, btn);
   if (action === "mark-paid") return markPaid(row.inv);
   if (action === "mark-unpaid") return markUnpaid(row.inv);
   if (action === "void") return voidInvoice(row.inv);
@@ -937,15 +950,14 @@ function pdfText(text) {
     .replace(/[^\x20-\x7E\xA0-\xFF\n]/g, "");
 }
 
-// Page 2: what was done, grouped by task — each entry's date, person, hours
-// and note — then each expense in detail, in the same purple-header style as
-// page 1.
-async function addWorkSummaryPage(doc, data, { marginX, rightX, tableStyles, headStyles }) {
+// The top of a summary page (Work Summary, Expense Summary): its title, the
+// logo, and the project, period and invoice # under it.
+async function summaryHead(doc, title, data, { marginX, rightX }) {
   doc.addPage();
   doc.setFont(undefined, "bold");
   doc.setFontSize(22);
   doc.setTextColor(...PURPLE);
-  doc.text("WORK SUMMARY", marginX, 24);
+  doc.text(title, marginX, 24);
   try {
     const logoData = await loadLogo();
     doc.addImage(logoData, "JPEG", rightX - 26, 6, 26, 26, "pb-logo");
@@ -956,7 +968,12 @@ async function addWorkSummaryPage(doc, data, { marginX, rightX, tableStyles, hea
   doc.setFontSize(9);
   doc.setTextColor(80, 80, 80);
   doc.text(pdfText(`${data.project.name}  |  ${data.periodLabel}  |  Invoice #${data.invoiceNumber}`), marginX, 31);
+}
 
+// Part 2, the Work Summary: what was done, grouped by task — each entry's
+// date, person, hours and note.
+async function addWorkSummaryPage(doc, data, { marginX, rightX, tableStyles, headStyles }) {
+  await summaryHead(doc, "WORK SUMMARY", data, { marginX, rightX });
   const body = [];
   const groupRows = new Set();
   data.workRows.forEach((g) => {
@@ -970,7 +987,7 @@ async function addWorkSummaryPage(doc, data, { marginX, rightX, tableStyles, hea
     ]));
   });
 
-  if (body.length) doc.autoTable({
+  doc.autoTable({
     startY: 38,
     theme: "grid",
     head: [["Date", "Staff", "Hours", "Work Performed"]],
@@ -990,51 +1007,78 @@ async function addWorkSummaryPage(doc, data, { marginX, rightX, tableStyles, hea
       }
     },
   });
+}
 
-  const exps = data.expenseRows || [];
-  if (!exps.length) return;
-  const money = (v) => (v == null ? "" : formatCurrency(v));
-  const expBody = exps.map((r) => [
-    r.date ? formatShortMDY(new Date(String(r.date).slice(0, 10) + "T00:00:00")) : "",
-    pdfText(expenseParts(r).category),
-    pdfText(expenseParts(r).detail),
-    r.quantity == null ? "" : String(Math.round(r.quantity * 100) / 100),
-    money(r.rate),
-    formatCurrency(r.amount),
-  ]);
-  const totalRow = expBody.length;
-  expBody.push(["", "Expense Total", "", "", "", formatCurrency(exps.reduce((t, r) => t + Number(r.amount || 0), 0))]);
+// Part 3, the Expense Summary: every expense on the invoice, project
+// expenses then subconsultants, and a total. With receipts
+// (data.receiptSheetOf), a Receipt column gives the page each receipt is on;
+// the receipts follow these pages. Returns where those page numbers go,
+// since the page count isn't known until the whole invoice is drawn:
+// [{ page, x, y, w, h, sheet }], sheet = the receipt sheet (0 = the first).
+async function addExpenseSummaryPage(doc, data, { marginX, rightX, tableStyles, headStyles }) {
+  const rows = data.expenseRows || [];
+  await summaryHead(doc, "EXPENSE SUMMARY", data, { marginX, rightX });
+  const sheetOf = data.receiptSheetOf;
+  const ordered = [...rows.filter((r) => !isSubLine(r)), ...rows.filter(isSubLine)];
+  const body = ordered.map((r) => {
+    const detail = expenseParts(r).detail;
+    const qty = qtyOf(r);
+    const line = [
+      r.date ? formatShortMDY(new Date(String(r.date).slice(0, 10) + "T00:00:00")) : "",
+      pdfText(expenseParts(r).category),
+      pdfText(qty ? [detail, `(${qty})`].filter(Boolean).join(" ") : detail) || "-",
+      formatCurrency(r.amount),
+    ];
+    if (sheetOf) line.push("");
+    return line;
+  });
+  const totalRow = body.length;
+  const total = rows.reduce((t, r) => t + Number(r.amount || 0), 0);
+  body.push(sheetOf ? [{ content: "Expense Total", colSpan: 3 }, formatCurrency(total), ""] : [{ content: "Expense Total", colSpan: 3 }, formatCurrency(total)]);
+  const marks = [];
+  const amountCol = 3;
   doc.autoTable({
-    startY: body.length ? doc.lastAutoTable.finalY + 8 : 38,
+    startY: 38,
     theme: "grid",
-    head: [["Date", "Category", "Description", "Quantity", "Rate", "Amount"]],
-    body: expBody,
+    head: [["Date", "Category", "Description", "Amount", ...(sheetOf ? ["Receipt"] : [])]],
+    body,
     styles: { ...tableStyles, valign: "top" },
     headStyles,
     columnStyles: {
       0: { cellWidth: 20 },
       1: { cellWidth: 30 },
       2: { cellWidth: "auto" },
-      3: { cellWidth: 20, halign: "right" },
-      4: { cellWidth: 20, halign: "right" },
-      5: { cellWidth: 24, halign: "right" },
+      3: { cellWidth: 24, halign: "right" },
+      4: { cellWidth: 18, halign: "center" },
     },
     didParseCell: (hd) => {
+      if (hd.section === "head" && hd.column.index === amountCol) hd.cell.styles.halign = "right";
       if (hd.section === "body" && hd.row.index === totalRow) {
         hd.cell.styles.fontStyle = "bold";
         hd.cell.styles.fillColor = [246, 246, 248];
       }
     },
+    didDrawCell: (hd) => {
+      if (!sheetOf || hd.section !== "body" || hd.column.index !== 4 || hd.row.index >= totalRow) return;
+      const sheet = sheetOf(ordered[hd.row.index]);
+      if (sheet == null) return;
+      const { x, y, width: w, height: h } = hd.cell;
+      marks.push({ page: doc.internal.getCurrentPageInfo().pageNumber, x, y, w, h, sheet });
+    },
   });
+  return marks;
 }
 
 async function buildPdf(data) {
   const { jsPDF } = window.jspdf;
-  const doc = new jsPDF();
+  // US letter, the same as the receipt pages that follow.
+  const doc = new jsPDF({ format: "letter" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 14;
   const rightX = pageWidth - marginX;
+  // Page 1's tables have set column widths; the first column takes what's left.
+  const firstCol = (rest) => rightX - marginX - rest - 0.25;   // autoTable keeps a hair more margin than 14 mm
 
   doc.setFont(undefined, "bold");
   doc.setFontSize(26);
@@ -1135,7 +1179,7 @@ async function buildPdf(data) {
     styles: tableStyles,
     headStyles,
     columnStyles: {
-      0: { cellWidth: 62 },
+      0: { cellWidth: firstCol(23 + 27 + 27 + 20 + 23) },
       1: { cellWidth: 23, halign: "right" },
       2: { cellWidth: 27, halign: "right" },
       3: { cellWidth: 27, halign: "right" },
@@ -1176,7 +1220,7 @@ async function buildPdf(data) {
     styles: tableStyles,
     headStyles,
     columnStyles: {
-      0: { cellWidth: 158 },
+      0: { cellWidth: firstCol(24) },
       1: { cellWidth: 24, halign: "right" },
     },
     didParseCell: (hd) => {
@@ -1204,7 +1248,7 @@ async function buildPdf(data) {
     styles: tableStyles,
     headStyles,
     columnStyles: {
-      0: { cellWidth: 158 },
+      0: { cellWidth: firstCol(24) },
       1: { cellWidth: 24, halign: "right" },
     },
     didParseCell: (hd) => {
@@ -1250,18 +1294,64 @@ async function buildPdf(data) {
   doc.setTextColor(0, 0, 0);
   doc.text(`${FIRM.contactName} at ${FIRM.contactPhone} or ${FIRM.contactEmail}`, pageWidth / 2, disclaimerY + 5, { align: "center" });
 
-  if ((data.workRows && data.workRows.length) || (data.expenseRows && data.expenseRows.length)) {
-    await addWorkSummaryPage(doc, data, { marginX, rightX, tableStyles, headStyles });
-  }
+  const parts = { marginX, rightX, tableStyles, headStyles };
+  if (data.workRows && data.workRows.length) await addWorkSummaryPage(doc, data, parts);
+  const marks = data.expenseRows && data.expenseRows.length ? await addExpenseSummaryPage(doc, data, parts) : [];
+  // Each receipt's page: after this file's own pages come the receipt sheets.
+  const own = doc.internal.getNumberOfPages();
+  doc.setFont(undefined, "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(0, 0, 0);
+  marks.forEach((m) => {
+    doc.setPage(m.page);
+    // Top-aligned with the row's other text (cell padding: 1 mm).
+    doc.text(`p. ${own + 1 + m.sheet}`, m.x + m.w / 2, m.y + 1, { align: "center", baseline: "top" });
+  });
 
   const periodKey = `${data.invoiceDate.getFullYear()}.${String(data.invoiceDate.getMonth() + 1).padStart(2, "0")}`;
   return { doc, filename: `${IS_STAGING ? "STAGING_" : data.isPreview ? "PREVIEW_" : ""}Place Builders Invoice_${data.project.name}_${periodKey}.pdf` };
 }
 
+// Receipts read while this page is open, by file, so a second View PDF
+// doesn't download them again.
+const fetchedReceipts = new Map();
+const BIG_PDF = 20 * 1024 * 1024;   // past this, too big for most email
+
+// The whole invoice PDF: the invoice, the Work Summary, the Expense Summary,
+// then the receipts, with page numbers. exps: the invoice's expense records
+// (where the receipts come from). Returns { blob, filename, failed }.
+async function invoicePdf(data, exps) {
+  const withReceipts = receiptsEnabled && exps.some((e) => e.receipt);
+  const prep = await prepareInvoiceReceipts(withReceipts ? exps : [], fetchedReceipts);
+  // Lines saved before they kept their expense's id are matched by date,
+  // amount and kind.
+  const rows = data.expenseRows || [];
+  const idOf = new Map();
+  const used = new Set();
+  rows.forEach((r) => {
+    const e = r.id ? exps.find((x) => x.id === r.id)
+      : exps.find((x) => !used.has(x.id) && x.date === r.date && Math.abs(Number(x.amount || 0) - Number(r.amount || 0)) < 0.005 && (x.kind === "sub") === isSubLine(r));
+    if (e) { used.add(e.id); idOf.set(r, e.id); }
+  });
+  const receiptSheetOf = withReceipts ? (r) => prep.pageOf.get(idOf.get(r)) ?? null : null;
+  const { doc, filename } = await buildPdf({ ...data, receiptSheetOf });
+  const blob = await finishInvoicePdf(prep, doc.output("arraybuffer"), {
+    title: filename.replace(/\.pdf$/, ""),
+    footer: pdfText(`Invoice #${data.invoiceNumber}  -  ${data.project.name}`),
+  });
+  return { blob, filename, failed: prep.failed };
+}
+
+// After building: a notice only when something's off.
+function pdfNotice({ blob, failed }) {
+  if (failed.length) showToast(`${failedText(failed)} The PDF leaves ${failed.length === 1 ? "it" : "them"} out.`, { sticky: true });
+  else if (blob.size > BIG_PDF) showToast(`This PDF is ${Math.round(blob.size / 1024 / 1024)} MB, which may be too big to email.`, { sticky: true });
+}
+
 // Shows an invoice PDF in a popup on the page (Preview PDF, View PDF), with
 // Download and Close.
-function showPdfPreview(doc, filename, { title, note }) {
-  const url = URL.createObjectURL(doc.output("blob"));
+function showPdfPreview(blob, filename, { title, note }) {
+  const url = URL.createObjectURL(blob);
   const overlay = document.createElement("div");
   overlay.className = "pdf-preview";
   overlay.innerHTML = `<div class="pdf-preview-box" role="dialog" aria-label="${esc(title)}">
@@ -1280,7 +1370,7 @@ function showPdfPreview(doc, filename, { title, note }) {
   const onKey = (e) => { if (e.key === "Escape") close(); };
   overlay.addEventListener("click", (e) => {
     const action = e.target.closest("[data-pdf]")?.dataset.pdf;
-    if (action === "download") doc.save(filename);
+    if (action === "download") downloadBlob(blob, filename);
     if (action === "close" || e.target === overlay) close();
   });
   document.addEventListener("keydown", onKey);
@@ -1318,9 +1408,11 @@ async function generate(row, isPreview) {
     const computed = computeInvoiceData(project, entries, exps);
     const invoiceDate = new Date();
     const dueDate = lastDayOfMonth(invoiceDate);
-    const { doc, filename } = await buildPdf({ project, invoiceNumber, invoiceDate, dueDate, periodLabel, isPreview, ...computed });
-    if (isPreview) showPdfPreview(doc, filename, { title: "Preview", note: "Not invoiced yet — nothing is saved" });
-    else if (await saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLabel, computed })) doc.save(filename);
+    const built = await invoicePdf({ project, invoiceNumber, invoiceDate, dueDate, periodLabel, isPreview, ...computed }, exps);
+    if (isPreview) showPdfPreview(built.blob, built.filename, { title: "Preview", note: "Not invoiced yet — nothing is saved" });
+    else if (await saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLabel, computed })) downloadBlob(built.blob, built.filename);
+    else return;
+    pdfNotice(built);
   } catch (err) {
     showToast("Error: " + err.message);
   } finally {
@@ -1374,36 +1466,14 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
   }
 }
 
-// A past invoice's PDF, rebuilt from what was saved when it was made.
-// The invoice's receipts as one PDF, shown in a preview.
-async function receiptsPdf(row, btn) {
-  const label = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = "Building…";
-  try {
-    const res = await receiptsPdfFor({ project: row.project, invoice: row.inv, expenses, people });
-    if (!res.ok) { showToast(res.message, { sticky: !!res.error }); return; }
-    if (res.failed.length) showToast(failedText(res.failed), { sticky: true });
-    const n = res.count;
-    openPdfPreview({
-      title: `Expense Receipts - ${row.project.name}`,
-      sub: [res.what, `${n} expense${n === 1 ? "" : "s"}`, res.missing ? `${res.missing} without a receipt` : ""].filter(Boolean).join(" · "),
-      blob: res.blob,
-      fileName: res.fileName,
-    });
-  } catch (err) {
-    console.warn(err);
-    showToast("Couldn't build the receipts PDF. Check your connection and try again.");
-  } finally {
-    btn.disabled = false;
-    btn.textContent = label;
-  }
-}
-
-async function viewPdf(inv) {
+// A past invoice's PDF, rebuilt from what was saved when it was made, with
+// the receipts on file now.
+async function viewPdf(inv, btn) {
   const project = projects.find((p) => p.id === inv.projectId) || { name: inv.projectName || "Project" };
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = "Building…"; }
   try {
-    const { doc, filename } = await buildPdf({
+    const built = await invoicePdf({
       project,
       invoiceNumber: inv.invoiceNumber,
       invoiceDate: new Date(inv.date + "T00:00:00"),
@@ -1421,10 +1491,13 @@ async function viewPdf(inv) {
       expenseSummary: inv.expenseSummary,
       expenseTotal: inv.expenseTotal || 0,
       workRows: workRowsFor(project, timeEntries.filter((e) => e.invoiceId === inv.id && isBillable(e))),
-    });
-    showPdfPreview(doc, filename, { title: `Invoice ${inv.invoiceNumber}`, note: inv.void ? "Void" : "" });
+    }, expenses.filter((e) => e.invoiceId === inv.id));
+    showPdfPreview(built.blob, built.filename, { title: `Invoice ${inv.invoiceNumber}`, note: inv.void ? "Void" : "" });
+    pdfNotice(built);
   } catch (err) {
     showToast("Error: " + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
   }
 }
 

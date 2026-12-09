@@ -1,0 +1,67 @@
+import fs from "node:fs";
+import path from "node:path";
+// Preview PDF with receipts: the Expense Summary's Receipt column points to
+// the receipt pages that follow, and a missing receipt is named on the page.
+export default async ({ w, $, $$, click, ok, sleep }) => {
+  const copy = process.env.COPY;
+  const load = (f) => new Function("globalThis", "self", "window", fs.readFileSync(path.join(copy, "vendor", f), "utf8"))(w, w, w);
+  load("jspdf-4.2.1.umd.min.js");
+  load("jspdf-autotable-5.0.9.min.js");
+  globalThis.Image = w.Image = class { set src(v) { setTimeout(() => this.onerror && this.onerror(new Error("no img")), 0); } };
+  const { PDFDocument, StandardFonts } = await import(path.join(copy, "vendor", "pdf-lib-1.17.1.esm.min.js"));
+  // Two receipts: a small one (a till slip) and a full letter page (a hotel folio).
+  const receipt = async (size, text) => {
+    const d = await PDFDocument.create();
+    const pg = d.addPage(size);
+    pg.drawText(text, { x: 20, y: size[1] - 40, size: 14, font: await d.embedFont(StandardFonts.Helvetica) });
+    return new Blob([await d.save()], { type: "application/pdf" });
+  };
+  const files = {
+    "receipts/pr_river/p_pm/x2-abc.pdf": await receipt([226, 400], "LUNCH $42.50"),
+    "receipts/pr_river/p_pm/x3-abc.pdf": await receipt([612, 792], "HOTEL FOLIO $180.00"),
+  };
+  // The staging receipt store (IndexedDB), reading only.
+  globalThis.indexedDB = w.indexedDB = {
+    open: () => {
+      const req = {};
+      setTimeout(() => {
+        req.result = {
+          transaction: () => {
+            const tx = { objectStore: () => ({ get: (p) => { const r = { result: files[p] }; setTimeout(() => tx.oncomplete?.(), 0); return r; } }) };
+            return tx;
+          },
+        };
+        req.onsuccess?.();
+      }, 0);
+      return req;
+    },
+  };
+  const blobs = [];
+  w.URL.createObjectURL = globalThis.URL.createObjectURL = (b) => { blobs.push(b); return "blob:x"; };
+
+  const river = $$("[data-row]").find((r) => /pr_river/.test(r.dataset.row));
+  await click(river.querySelector("td") || river);
+  await sleep(100);
+  const warn = $(".inv-subs-missing")?.textContent || "";
+  ok(/1 expense has no receipt/.test(warn) && /Materials/.test(warn) && /Open Expenses/.test(warn), "missing receipt named: " + warn.replace(/\s+/g, " ").trim());
+  await click('[data-action="preview"]');
+  for (let i = 0; i < 40 && !blobs.some((b) => b?.type === "application/pdf"); i++) await sleep(250);
+  const pdf = blobs.filter((b) => b && b.type === "application/pdf").pop();
+  ok(!!pdf, "a PDF was made");
+  if (!pdf) return;
+  const doc = await PDFDocument.load(new Uint8Array(await pdf.arrayBuffer()));
+  console.log("  pages:", doc.getPageCount());
+  ok(doc.getPageCount() === 5, "invoice, Work Summary, Expense Summary, then two receipt sheets: " + doc.getPageCount());
+  fs.writeFileSync("/tmp/inv-rcpt.pdf", new Uint8Array(await pdf.arrayBuffer()));
+
+  // The Expenses tab's own receipts download still builds (summary + sheets).
+  const rp = await import(path.join(copy, "receipts-pdf.js"));
+  const fix = globalThis.__FIX;
+  const project = fix.projects.find((p) => p.id === "pr_river");
+  const res = await rp.receiptsPdfFor({ project, which: { notInvoiced: true }, expenses: fix.expenses, people: fix.people });
+  ok(res.ok, "Expenses tab receipts PDF builds: " + (res.message || ""));
+  if (res.ok) {
+    const d2 = await PDFDocument.load(new Uint8Array(await res.blob.arrayBuffer()));
+    ok(d2.getPageCount() === 3 && res.missing === 1, `summary and two receipt sheets, one missing (${d2.getPageCount()} pages, ${res.missing} missing)`);
+  }
+};

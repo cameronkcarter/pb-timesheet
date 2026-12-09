@@ -29,6 +29,8 @@ function makeCopy(stubDirs) {
       .replaceAll(SDK + "auth.js", "./auth.js").replaceAll(SDK + "storage.js", "./storage.js").replaceAll(SDK + "app-check.js", "./app-check.js");
     if (t !== s) fs.writeFileSync(p, t);
   }
+  // The PDF libraries (jsPDF, pdf-lib), so invoice PDFs are really built.
+  fs.symlinkSync(path.join(site, "vendor"), path.join(dest, "vendor"));
   fs.writeFileSync(path.join(dest, "package.json"), '{"type":"module"}');
   return dest;
 }
