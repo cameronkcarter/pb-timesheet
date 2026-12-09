@@ -1011,7 +1011,7 @@ async function addWorkSummaryPage(doc, data, { marginX, rightX, tableStyles, hea
 // Part 3, the Expense Summary: every expense on the invoice, project
 // expenses then subconsultants, and a total. With receipts
 // (data.receiptSheetOf), a Receipt column gives the page each receipt is on;
-// "Missing" or "N/A" where there is none; the receipts follow these pages. Returns where those page numbers go,
+// "N/A" where none is needed; the receipts follow these pages. Returns where those page numbers go,
 // since the page count isn't known until the whole invoice is drawn:
 // [{ page, x, y, w, h, sheet }], sheet = the receipt sheet (0 = the first).
 async function addExpenseSummaryPage(doc, data, { marginX, rightX, tableStyles, headStyles }) {
@@ -1028,8 +1028,9 @@ async function addExpenseSummaryPage(doc, data, { marginX, rightX, tableStyles, 
       pdfText(qty ? [detail, `(${qty})`].filter(Boolean).join(" ") : detail) || "-",
       formatCurrency(r.amount),
     ];
-    // No receipt: "Missing" where one is needed, "N/A" (mileage, subs) where not.
-    if (sheetOf) line.push(sheetOf(r) != null ? "" : data.receiptNeeded(r) ? "Missing" : "N/A");
+    // No receipt: "N/A" where none is needed (mileage, subs); blank where one
+    // is missing (the Invoices page flags those, not the client's copy).
+    if (sheetOf) line.push(sheetOf(r) == null && !data.receiptNeeded(r) ? "N/A" : "");
     return line;
   });
   const totalRow = body.length;

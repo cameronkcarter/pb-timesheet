@@ -63,7 +63,7 @@ export default async ({ w, $, $$, click, ok, sleep }) => {
   fs.writeFileSync("/tmp/inv-rcpt.pdf", new Uint8Array(await pdf.arrayBuffer()));
   // An expense with no receipt says N/A in the Receipt column.
   const raw = Buffer.from(await pdf.arrayBuffer()).toString("latin1");
-  ok(raw.includes("(Missing)") && raw.includes("(N/A)"), "Receipt column says Missing for Materials and N/A for mileage");
+  ok(!raw.includes("(Missing)") && raw.includes("(N/A)"), "Receipt column: N/A for mileage, blank for the missing Materials receipt");
 
   // The Expenses tab's own receipts download still builds (summary + sheets).
   const rp = await import(path.join(copy, "receipts-pdf.js"));
