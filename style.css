@@ -3772,8 +3772,6 @@ button.declined-fix {
 .tp-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tp-num { font-variant-numeric: tabular-nums; }
 .tp-dim { color: var(--text-muted); }
-.tp-x { display: flex; justify-content: flex-end; }
-.tp-x .icon-btn { margin: 0; }
 .tp-internal .tp-row { grid-template-columns: 180px 96px; gap: 20px; } /* lines up with th.internal-task-col */
 
 /* Expense rows (Project expenses / subconsultants), in a tinted band. */
@@ -3850,7 +3848,12 @@ button.declined-fix {
 }
 
 /* Projects tab, client projects: Person | hours bar | Assigned | ×. */
-.tp-hours .tp-row { grid-template-columns: minmax(0, 190px) minmax(0, 1fr) 112px 28px; }
+.tp-hours .tp-row { grid-template-columns: minmax(0, 210px) minmax(0, 1fr) 112px; }
+/* Remove from task: an x after the name, shown on hover (or keyboard focus). */
+.tp-hours .tp-person .tp-name { display: flex; align-items: center; gap: 4px; }
+.tp-name .tp-remove { flex: none; margin: 0; opacity: 0; }
+.tp-person:hover .tp-remove, .tp-remove:focus-visible { opacity: 1; }
+@media (hover: none) { .tp-name .tp-remove { opacity: 1; } }
 .tp-hours-cell { min-width: 0; }
 
 /* Hour bars (hoursBarHtml in util.js), on the Projects tab and Dashboard. */
@@ -3882,7 +3885,7 @@ button.declined-fix {
 .tp-open-amt { font-size: 13px; color: var(--text-muted); }
 .tp-unassigned .hours-over-strong { font-size: 13px; }
 @media (max-width: 600px) {
-  .tp-hours .tp-row { grid-template-columns: minmax(0, 1fr) 96px 24px; row-gap: 6px; }
+  .tp-hours .tp-row { grid-template-columns: minmax(0, 1fr) 96px; row-gap: 6px; }
   .tp-hours .tp-row .tp-hours-cell { grid-column: 1 / -1; grid-row: 2; margin: 0; padding: 0; }
   .tp-hours .tp-head > :nth-child(2) { display: none; }
 }
@@ -4378,10 +4381,11 @@ table.appr-table.appr-no-money { min-width: 700px; }
 
 /* Projects tab task hours: numbers in the bars, light lines every few hours
    (--tick, set per task) and the hour scale in the header. */
+.tp-hours { --lab-room: 84px; } /* room after the longest bar for its numbers */
 .tp-hours .tp-hours-cell {
   align-self: stretch; display: flex; align-items: center;
   margin: -9px 0; padding: 9px 0;
-  background: repeating-linear-gradient(to right, var(--border-tint) 0 1px, transparent 1px var(--tick));
+  background: repeating-linear-gradient(to right, var(--border-tint) 0 1px, transparent 1px var(--tick)) 0 0 / calc(100% - var(--lab-room)) 100% no-repeat;
 }
 .tp-hours .tp-head { align-items: end; }
 .tp-title-logged { color: var(--accent-ink-dark); font-weight: 600; }
@@ -4393,7 +4397,7 @@ table.appr-table.appr-no-money { min-width: 700px; }
 .tp-mode-assigned .tp-person .tp-assigned input.assignHours { font-weight: 400; color: var(--text-muted); }
 .tp-row.tp-axis-row { padding: 0 0 8px; font-size: 12px; color: var(--text-muted); }
 .tp-axis-row .tp-axis {
-  position: relative; height: 21px; padding-top: 6px;
+  position: relative; height: 21px; padding-top: 6px; margin-right: var(--lab-room);
   background: repeating-linear-gradient(to right, var(--border-tint) 0 1px, transparent 1px var(--tick)) top / 100% 5px no-repeat;
 }
 .tp-axis-row .tp-tick { top: 6px; }
@@ -4405,7 +4409,7 @@ table.appr-table.appr-no-money { min-width: 700px; }
 .tp-box-switch:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .tp-tick { position: absolute; top: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
 .tp-tick.first { transform: none; }
-.tp-hours .hb-wrap { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 18px; }
+.tp-hours .hb-wrap { position: relative; display: flex; align-items: center; gap: 6px; width: calc(100% - var(--lab-room)); min-height: 18px; }
 .tp-hours .hb-bar { flex: none; height: 18px; }
 /* Numbers just past the end of their part of the bar, plain text. */
 .hb-lab { font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -9,6 +9,7 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
   ok($('.tp-row[data-person-id="p_admin"] .hb-lab-logged').textContent === "4", "logged hours number after the orange part");
   ok($('.tp-row[data-person-id="p_admin"] .hb-lab-total').textContent === "40", "assigned total after the bar");
   ok(!$(".tp-hours .hb-label"), "no text line under the bars");
+  ok($('.tp-row[data-person-id="p_admin"] .tp-name [data-action="remove-assignment"]'), "remove x sits next to the name");
   ok([...$$(".tp-axis-row .tp-tick")].map((t) => t.textContent).join(",") === "0,5,10,15,20,25,30,35,40", "hour marks every 5 up to 40");
   ok($(".tp-head .tp-box-switch").textContent.trim() === "Remaining ⇄", "column is Remaining, with the switch arrows");
   ok($(".tp-head > div:nth-child(2)").textContent === "Logged / Assigned Hours", "bars header");
@@ -60,6 +61,7 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
     await click('tr.task-row[data-task-row="t_street1"] .task-cell');
     const row = $('.tp-row[data-person-id="p_staff"]');
     ok(row && !row.querySelector(".assignHours"), "no box on someone else's project");
+    ok(row && !row.querySelector('[data-action="remove-assignment"]'), "no remove x on someone else's project");
     ok(row && /^-16\s*hrs$/.test(row.querySelector(".tp-assigned").textContent.trim()), "over: remaining shows -16");
     ok(row && row.querySelector(".tp-assigned .tp-out"), "over: -16 in red");
     ok(row && [...row.querySelectorAll(".hb-lab")].map((n) => n.textContent).join(",") === "46,+16,30", "over: 46, +16 and 30 after the bar");

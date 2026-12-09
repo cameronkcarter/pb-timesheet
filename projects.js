@@ -413,7 +413,7 @@ function unassignedRowHtml(use) {
   return `<div class="tp-row tp-unassigned">
       <div class="tp-name">Unassigned</div>
       <div class="${over ? "hours-over-strong" : "tp-open-amt"}">${over ? `Assigned hours are ${formatCurrency(-use.unassigned)} over budget` : `${formatCurrency(use.unassigned)} of the budget`}</div>
-      <div></div><div></div>
+      <div></div>
     </div>`;
 }
 
@@ -679,14 +679,13 @@ function taskHoursHtml(task) {
     return `<input type="number" class="assignHours${out}" data-id="${r.a.id}"${mode === "assigned" ? ' min="0"' : ""} step="0.5" value="${value}" aria-label="${mode === "assigned" ? "Assigned" : "Remaining"} hours for ${esc(r.name)}" title="Click to edit" /><span class="tp-unit">hrs</span><span class="saved-tick"></span>`;
   };
   return `<div class="tp-list tp-hours${mode === "assigned" ? " tp-mode-assigned" : ""}" style="--tick:${axisTickPct(scale)}">
-    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div>${barsTitleHtml(mode)}</div><div class="tp-assigned">${boxSwitchHtml(mode)}</div><div></div></div>` : ""}
+    ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div>${barsTitleHtml(mode)}</div><div class="tp-assigned">${boxSwitchHtml(mode)}</div></div>` : ""}
     ${rows.map((r) => `<div class="tp-row tp-person" data-person-id="${r.personId}" ${r.a ? `data-assignment-id="${r.a.id}"` : ""} data-assigned="${r.assigned}" data-logged="${r.logged}">
-      <div class="tp-name">${personHtml(r.personId, r.name, people, "sm")}</div>
+      <div class="tp-name">${personHtml(r.personId, r.name, people, "sm")}${canEdit && r.a ? `<button class="icon-btn tp-remove" data-action="remove-assignment" data-id="${r.a.id}" title="Remove from task" aria-label="Remove ${esc(r.name)} from task">&times;</button>` : ""}</div>
       <div class="tp-hours-cell">${taskBarHtml(r.assigned, r.logged, scale, mode === "assigned")}</div>
       <div class="tp-assigned">${remainingCell(r)}</div>
-      <div class="tp-x">${canEdit && r.a ? `<button class="icon-btn" data-action="remove-assignment" data-id="${r.a.id}" title="Remove from task" aria-label="Remove ${esc(r.name)}">&times;</button>` : ""}</div>
     </div>`).join("") || `<div class="empty" style="padding:4px 0;">No one is assigned to this task yet.</div>`}
-    ${rows.length ? `<div class="tp-row tp-axis-row"><div></div><div class="tp-axis">${axisHtml(scale)}</div><div></div><div></div></div>` : ""}
+    ${rows.length ? `<div class="tp-row tp-axis-row"><div></div><div class="tp-axis">${axisHtml(scale)}</div><div></div></div>` : ""}
     ${unassignedRowHtml(taskBudgetUse(task, { projects, people, assignments, timeEntries }))}
     ${canEdit ? addPersonHtml(task) : ""}
   </div>`;
