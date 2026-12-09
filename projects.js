@@ -837,10 +837,10 @@ function barsTitleHtml(mode) {
   return `<span class="tp-title-logged">Logged</span> / <span class="tp-title-left">${mode === "assigned" ? "Remaining Hours" : "Assigned Hours"}</span>`;
 }
 
-// The hours box shows Remaining (default) or Assigned; its column header
+// The hours box shows Assigned (default) or Remaining; its column header
 // switches it, and this browser remembers the choice.
 const BOX_MODE_KEY = "pb_hours_box";
-const boxMode = () => (localStorage.getItem(BOX_MODE_KEY) === "assigned" ? "assigned" : "remaining");
+const boxMode = () => (localStorage.getItem(BOX_MODE_KEY) === "remaining" ? "remaining" : "assigned");
 
 function boxSwitchHtml(mode) {
   const other = mode === "assigned" ? "Remaining" : "Assigned";

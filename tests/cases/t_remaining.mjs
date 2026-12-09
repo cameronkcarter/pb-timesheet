@@ -4,6 +4,11 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
   await click('[data-project-card="pr_river"]');
   await click('tr.task-row[data-task-row="t_river1"] .task-cell');
   const box = (pid) => $(`.tp-row[data-person-id="${pid}"] .assignHours`);
+  // Assigned Hours is the default until someone switches.
+  ok($(".tp-head .tp-box-switch").textContent.trim() === "Assigned Hours ⇄", "Assigned Hours by default");
+  ok(box("p_admin") && box("p_admin").value === "40", "default box shows assigned 40");
+  await click('[data-action="hours-box"]');
+  ok(localStorage.getItem("pb_hours_box") === "remaining", "switch to Remaining remembered");
   ok(box("p_admin") && box("p_admin").value === "36", "box shows remaining (40 - 4 = 36)");
   ok(/4 of 40 hrs logged/.test($('.tp-row[data-person-id="p_admin"] .hb-wrap').title), "bar hover shows logged of assigned");
   ok($('.tp-row[data-person-id="p_admin"] .hb-lab-logged').textContent === "4", "logged hours number after the orange part");
