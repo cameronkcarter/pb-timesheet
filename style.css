@@ -5138,6 +5138,9 @@ table.exp-table { min-width: 820px; }
 .pb-avatar.sm { width: 22px; height: 22px; font-size: 10px; }
 .pb-person.sm { gap: 6px; }
 .pb-person.sm .pb-avatar { width: 22px; height: 22px; font-size: 10px; }
+/* The company, where a person would be: the building icon in a gray circle. */
+.pb-avatar.pb-company { background: #eef0f2; color: #55606a; }
+.pb-avatar.pb-company svg { width: 13px; height: 13px; display: block; }
 /* Where a page already had its own circle: keep its size. */
 .pb-avatar.mb-avatar { width: 32px; height: 32px; font-size: 12px; }
 .pursuit-person { display: inline-flex; align-items: center; gap: 6px; }

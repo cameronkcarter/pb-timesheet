@@ -252,12 +252,14 @@ function invoiceExpenseRows(row) {
 
 // Who paid an expense line: the staff member (paid back with their hours),
 // the company (personId null: not paid back), or the sub. Lines saved before
-// this was kept have no personId at all and show a dash.
+// this was kept have no personId at all and show a dash. A person shows
+// with their name circle, as in the hours table above; the company with the
+// building icon from the expense popup.
 function paidByOf(r) {
   if (isSubLine(r)) return '<span class="appr-muted">Sub</span>';
-  if (r.personId === null) return "Company";
+  if (r.personId === null) return `<span class="pb-person sm"><span class="pb-avatar pb-company" aria-hidden="true">${ICONS.building}</span><span class="pb-person-name">Company</span></span>`;
   const p = r.personId && people.find((x) => x.id === r.personId);
-  return p ? esc(p.name) : '<span class="appr-muted">—</span>';
+  return p ? personHtml(p.id, p.name, people, "sm") : '<span class="appr-muted">—</span>';
 }
 
 // "80 miles × $0.76" for mileage and the like; "" otherwise.

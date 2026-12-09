@@ -47,6 +47,11 @@ export default async ({ w, $, $$, click, ok, sleep }) => {
   const markedRow = marks[0]?.closest("tr")?.textContent || "";
   ok(marks.length === 1 && /Materials/.test(markedRow) && /expenses\.html\?project=pr_river/.test(marks[0].getAttribute("href")),
     `missing receipt marked on its line (${marks.length}: ${markedRow.replace(/\s+/g, " ").trim()})`);
+  // Paid By: name circles for people, plain Company for the company.
+  const payCells = $$(".inv-expenses tbody tr:not(.inv-exp-total)").map((tr) => tr.children[3]);
+  const people = payCells.filter((td) => td.querySelector(".pb-avatar:not(.pb-company)")).length;
+  const company = payCells.filter((td) => td.querySelector(".pb-company svg") && td.textContent.trim() === "Company").length;
+  ok(people >= 1 && company === 1 && people + company === payCells.length, `Paid By shows name circles (${people}) and the company icon (${company}) of ${payCells.length}`);
   await click('[data-action="preview"]');
   for (let i = 0; i < 40 && !blobs.some((b) => b?.type === "application/pdf"); i++) await sleep(250);
   const pdf = blobs.filter((b) => b && b.type === "application/pdf").pop();
