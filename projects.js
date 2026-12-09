@@ -678,7 +678,7 @@ function taskHoursHtml(task) {
     if (!canEdit) return `<span class="${out.trim()}">${fmtHrs(value)}</span> <span class="tp-unit">hrs</span>`;
     return `<input type="number" class="assignHours${out}" data-id="${r.a.id}"${mode === "assigned" ? ' min="0"' : ""} step="0.5" value="${value}" aria-label="${mode === "assigned" ? "Assigned" : "Remaining"} hours for ${esc(r.name)}" title="Click to edit" /><span class="tp-unit">hrs</span><span class="saved-tick"></span>`;
   };
-  return `<div class="tp-list tp-hours" style="--tick:${axisTickPct(scale)}">
+  return `<div class="tp-list tp-hours${mode === "assigned" ? " tp-mode-assigned" : ""}" style="--tick:${axisTickPct(scale)}">
     ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div>${barsTitleHtml(mode)}</div><div class="tp-assigned">${boxSwitchHtml(mode)}</div><div></div></div>` : ""}
     ${rows.map((r) => `<div class="tp-row tp-person" data-person-id="${r.personId}" ${r.a ? `data-assignment-id="${r.a.id}"` : ""} data-assigned="${r.assigned}" data-logged="${r.logged}">
       <div class="tp-name">${personHtml(r.personId, r.name, people, "sm")}</div>

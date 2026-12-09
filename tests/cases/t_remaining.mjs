@@ -34,6 +34,7 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
   await click('[data-action="hours-box"]');
   ok($(".tp-head .tp-box-switch").textContent.trim() === "Assigned ⇄", "header switched to Assigned");
   ok($(".tp-head > div:nth-child(2)").textContent === "Logged / Remaining Hours", "bars header in Assigned mode");
+  ok($(".tp-hours.tp-mode-assigned"), "Assigned mode styling on (bold Remaining Hours, plain assigned box)");
   ok(box("p_admin").value === "40", "box shows assigned 40");
   await type(box("p_admin"), "50");
   await sleep(1000);
