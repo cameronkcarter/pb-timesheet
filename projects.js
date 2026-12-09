@@ -420,7 +420,8 @@ function unassignedRowHtml(use) {
 function renderBudget() {
   if (!selectedProjectId || creating) return;
   // Don't wipe an hours box someone is in the middle of editing.
-  if (budgetTbody.contains(document.activeElement) && document.activeElement.matches(".assignHours")) {
+  if ((budgetTbody.contains(document.activeElement) && document.activeElement.matches(".assignHours, .tp-step"))
+      || Object.keys(saveTimers).length) {
     renderDeferred = true;
     return;
   }
@@ -675,8 +676,9 @@ function taskHoursHtml(task) {
     if (!r.a) return `<span class="tp-dim">—</span>`;
     const value = mode === "assigned" ? Math.round(r.assigned * 100) / 100 : remainingHours(r.assigned, r.logged);
     const out = mode === "remaining" && value <= 0 && r.logged > 0 ? " tp-out" : "";
-    if (!canEdit) return `<span class="${out.trim()}">${fmtHrs(value)}</span> <span class="tp-unit">hrs</span>`;
-    return `<input type="number" class="assignHours${out}" data-id="${r.a.id}"${mode === "assigned" ? ' min="0"' : ""} step="0.5" value="${value}" aria-label="${mode === "assigned" ? "Assigned" : "Remaining"} hours for ${esc(r.name)}" title="Click to edit" /><span class="tp-unit">hrs</span><span class="saved-tick"></span>`;
+    if (!canEdit) return `<span class="${out.trim()}">${fmtHrs(value)}</span>`;
+    const noLess = r.assigned <= r.logged ? " disabled" : "";
+    return `<button type="button" class="tp-step" data-action="hours-step" data-dir="-1"${noLess} title="1 hour less" aria-label="1 hour less for ${esc(r.name)}">&minus;</button><input type="number" class="assignHours${out}" data-id="${r.a.id}"${mode === "assigned" ? ' min="0"' : ""} step="0.5" value="${value}" aria-label="${mode === "assigned" ? "Assigned" : "Remaining"} hours for ${esc(r.name)}" title="Click to edit" /><button type="button" class="tp-step" data-action="hours-step" data-dir="1" title="1 hour more" aria-label="1 hour more for ${esc(r.name)}">+</button><span class="saved-tick"></span>`;
   };
   return `<div class="tp-list tp-hours${mode === "assigned" ? " tp-mode-assigned" : ""}" style="--tick:${axisTickPct(scale)}">
     ${rows.length ? `<div class="tp-row tp-head"><div>Person</div><div>${barsTitleHtml(mode)}</div><div class="tp-assigned">${boxSwitchHtml(mode)}</div></div>` : ""}
@@ -732,6 +734,8 @@ function liveUpdateTask(detailRow) {
       if (typed != null) assigned = typed;
       override[row.dataset.assignmentId] = assigned;
       input.classList.toggle("tp-out", !showLeft && remainingHours(assigned, logged) <= 0 && logged > 0);
+      const less = row.querySelector('.tp-step[data-dir="-1"]');
+      if (less) less.disabled = assigned <= logged;
     }
     return { row, assigned, logged };
   });
@@ -790,9 +794,10 @@ function taskBarHtml(assigned, logged, scale, showLeft = false) {
 }
 
 // When the logged number runs past the end of the bar, the numbers after the
-// bar move over to clear it.
+// bar move over to clear it. Then the room kept after the bars is sized to
+// what the longest bars' numbers need, so the bars get the rest.
 function fitBarNumbers(root) {
-  root.querySelectorAll(".tp-hours .hb-wrap").forEach((wrap) => {
+  const clear = (wraps) => wraps.forEach((wrap) => {
     const bar = wrap.querySelector(".hb-bar");
     const at = wrap.querySelector(".hb-at");
     const after = wrap.querySelector(".hb-after");
@@ -801,7 +806,32 @@ function fitBarNumbers(root) {
     const past = at.offsetLeft + at.offsetWidth - (bar.offsetLeft + bar.offsetWidth);
     if (past > 0) after.style.marginLeft = `${past}px`;
   });
+  root.querySelectorAll(".tp-hours").forEach((list) => {
+    const wraps = [...list.querySelectorAll(".hb-wrap")];
+    clear(wraps);
+    const cell = wraps[0]?.parentElement;
+    const width = cell ? cell.clientWidth : 0;
+    if (!width) return;
+    let room = 8;
+    wraps.forEach((wrap) => {
+      const bar = wrap.querySelector(".hb-bar");
+      if (!bar || !wrap.offsetWidth) return;
+      const share = bar.offsetWidth / wrap.offsetWidth;
+      const after = wrap.querySelector(".hb-after");
+      const at = wrap.querySelector(".hb-at");
+      let need = after && after.offsetWidth ? after.offsetWidth + 6 + (parseFloat(after.style.marginLeft) || 0) : 0;
+      if (at) need = Math.max(need, at.offsetLeft + at.offsetWidth - bar.offsetWidth);
+      if (share > 0 && need > 0) room = Math.max(room, width - (width - need) / share);
+    });
+    list.style.setProperty("--lab-room", `${Math.ceil(room + 4)}px`);
+    clear(wraps);
+  });
 }
+let fitFrame = 0;
+window.addEventListener("resize", () => {
+  cancelAnimationFrame(fitFrame);
+  fitFrame = requestAnimationFrame(() => fitBarNumbers(budgetTbody));
+});
 
 function barsTitleHtml(mode) {
   return `<span class="tp-title-logged">Logged</span> / <span class="tp-title-left">${mode === "assigned" ? "Remaining Hours" : "Assigned Hours"}</span>`;
@@ -815,7 +845,7 @@ const boxMode = () => (localStorage.getItem(BOX_MODE_KEY) === "assigned" ? "assi
 function boxSwitchHtml(mode) {
   const other = mode === "assigned" ? "Remaining" : "Assigned";
   const name = mode === "assigned" ? "Assigned" : "Remaining";
-  return `<button type="button" class="tp-box-switch" data-action="hours-box" title="Show ${other}" aria-label="${name} hours, switch to ${other}">${name} <span aria-hidden="true">&#8644;</span></button>`;
+  return `<button type="button" class="tp-box-switch" data-action="hours-box" title="Show ${other} Hours" aria-label="${name} hours, switch to ${other} hours">${name} Hours <span aria-hidden="true">&#8644;</span></button>`;
 }
 
 // Hours left: assigned minus logged, below 0 when someone is over.
@@ -825,7 +855,7 @@ function remainingHours(assigned, logged) {
 
 // Assigned hours from a remaining-hours box: logged + typed. Someone over
 // shows below 0 (like -4); leaving that as it is keeps their assigned hours,
-// and typing a new number below 0 isn't allowed.
+// and a number below 0 is only allowed when it adds hours (-4 to -3).
 // null when the box is empty or not an allowed number.
 function typedAssigned(input, logged) {
   const value = Number(input.value);
@@ -834,8 +864,26 @@ function typedAssigned(input, logged) {
   const assignment = assignments.find((a) => a.id === input.dataset.id);
   const current = assignment ? assignedHours(assignment) : 0;
   if (value === remainingHours(current, logged)) return current;
-  if (value < 0) return null;
+  if (value < 0 && value < remainingHours(current, logged)) return null;
   return Math.round((logged + value) * 100) / 100;
+}
+
+// The - and + buttons: one hour less or more assigned. Less stops at the
+// hours already logged (Remaining 0).
+function stepHours(btn) {
+  const input = btn.parentElement.querySelector(".assignHours");
+  if (!input) return;
+  const logged = rowLogged(input);
+  const assignment = assignments.find((a) => a.id === input.dataset.id);
+  let current = typedAssigned(input, logged);
+  if (current == null) current = assignment ? assignedHours(assignment) : 0;
+  const dir = Number(btn.dataset.dir);
+  if (dir < 0 && current <= logged) return;
+  let next = Math.round((current + dir) * 100) / 100;
+  if (dir < 0) next = Math.max(logged, next);
+  input.value = boxMode() === "assigned" ? next : remainingHours(next, logged);
+  liveUpdateTask(input.closest("tr.task-detail"));
+  scheduleSave(input);
 }
 
 function rowLogged(input) {
@@ -866,6 +914,7 @@ async function saveHours(input) {
   } catch (err) {
     showToast("Error: " + err.message);
   }
+  if (renderDeferred) setTimeout(() => { if (renderDeferred) renderBudget(); }, 0);
 }
 
 // Finish any hours edit in progress (saving it) before the table redraws.
@@ -952,7 +1001,9 @@ budgetTbody.addEventListener("click", async (e) => {
   }
   const btn = e.target.closest("button[data-action]");
   if (btn) {
-    if (btn.dataset.action === "hours-box") {
+    if (btn.dataset.action === "hours-step") {
+      stepHours(btn);
+    } else if (btn.dataset.action === "hours-box") {
       finishEditing();
       localStorage.setItem(BOX_MODE_KEY, boxMode() === "assigned" ? "remaining" : "assigned");
       renderBudget();

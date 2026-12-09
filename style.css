@@ -3848,7 +3848,7 @@ button.declined-fix {
 }
 
 /* Projects tab, client projects: Person | hours bar | Assigned | ×. */
-.tp-hours .tp-row { grid-template-columns: minmax(0, 210px) minmax(0, 1fr) 112px; }
+.tp-hours .tp-row { grid-template-columns: minmax(0, 210px) minmax(0, 1fr) 132px; }
 /* Remove from task: an x after the name, shown on hover (or keyboard focus). */
 .tp-hours .tp-person .tp-name { display: flex; align-items: center; gap: 4px; }
 .tp-name .tp-remove { flex: none; margin: 0; opacity: 0; }
@@ -3870,7 +3870,7 @@ button.declined-fix {
 .tp-head .tp-assigned { font-weight: inherit; }
 .tp-unit { font-size: 12px; font-weight: 400; color: var(--text-muted); }
 .tp-assigned input.assignHours {
-  width: 62px; margin: 0; padding: 4px 6px; text-align: right;
+  width: 58px; margin: 0; padding: 4px 6px; text-align: right;
   font: inherit; font-weight: 600; background: #fff;
   border: 1px solid var(--border-strong); border-radius: var(--radius); cursor: text;
   -moz-appearance: textfield;
@@ -3880,12 +3880,22 @@ button.declined-fix {
 .tp-assigned input.assignHours:hover { border-color: var(--primary-light); }
 .tp-assigned input.assignHours:focus { border-color: var(--primary); outline: none; }
 .tp-assigned .saved-tick { position: absolute; right: 0; top: 100%; font-weight: 400; }
+/* One hour less / more beside each box. */
+.tp-assigned button.tp-step {
+  flex: none; width: 24px; height: 28px; margin: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; color: var(--text-muted); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  font-size: 16px; font-weight: 500; line-height: 1; cursor: pointer;
+}
+.tp-assigned button.tp-step:hover:not(:disabled) { background: var(--tint); color: var(--primary); border-color: var(--primary-light); }
+.tp-assigned button.tp-step:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.tp-assigned button.tp-step:disabled { opacity: 0.35; cursor: default; }
 /* Remaining hours at 0 with hours logged: out of hours. */
 .tp-assigned .tp-out, .tp-assigned input.assignHours.tp-out { color: var(--red); }
 .tp-open-amt { font-size: 13px; color: var(--text-muted); }
 .tp-unassigned .hours-over-strong { font-size: 13px; }
 @media (max-width: 600px) {
-  .tp-hours .tp-row { grid-template-columns: minmax(0, 1fr) 96px; row-gap: 6px; }
+  .tp-hours .tp-row { grid-template-columns: minmax(0, 1fr) 132px; row-gap: 6px; }
   .tp-hours .tp-row .tp-hours-cell { grid-column: 1 / -1; grid-row: 2; margin: 0; padding: 0; }
   .tp-hours .tp-head > :nth-child(2) { display: none; }
 }
