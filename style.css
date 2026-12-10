@@ -2264,8 +2264,8 @@ button.google-btn:disabled {
   width: 150px;
 }
 
-/* Under the invoice # and start date, only when something's off: a reused
-   number, or older uninvoiced hours left out. */
+/* Under the invoice # and dates, only when needed: a reused number, older
+   uninvoiced hours left out, or an end date set by hand (a way back). */
 .inv-field {
   display: flex;
   flex-direction: column;
@@ -2288,6 +2288,10 @@ button.google-btn:disabled {
   padding: 4px 0;
   font-size: 12px;
   font-weight: 600;
+}
+
+.inv-field-hint .link-btn:first-child {
+  margin-left: 0;
 }
 
 /* Billing period on PDF: made from the dates, shown as plain text. */

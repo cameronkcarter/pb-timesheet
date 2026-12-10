@@ -90,8 +90,11 @@ function nextInvoiceNumber() {
 // yet (its next invoice). "Sent invoices": ones already generated, newest first,
 // paid ones hidden unless asked for. Clicking a row shows each person's
 // hours (with their notes). The next invoice's # and billing period can be
-// edited until it's generated; after that they're locked.
-const drafts = {};        // projectId -> { number, label } typed over
+// edited until it's generated; after that they're locked. Start and end
+// dates that differ from the default are also saved on the project
+// (nextInvoiceFrom / nextInvoiceTo), so they stay across reloads and devices
+// until that invoice is generated.
+const drafts = {};        // projectId -> { number, from, to } typed over
 let openRow = null;       // "next:<projectId>" or "inv:<invoiceId>"
 let openNotes = null;     // personId whose notes show in the open row
 let showPaid = false;    // staff-paid invoices
@@ -165,8 +168,8 @@ function nextRows() {
     const dates = [...allEntries, ...allUnbilled, ...allPending, ...openExp].map(dayOf).filter(Boolean).sort();
     const def = defaultPeriod(dates);
     const draft = drafts[project.id] || {};
-    const from = draft.from ?? def.from;
-    const to = draft.to ?? def.to;
+    const from = draft.from ?? project.nextInvoiceFrom ?? def.from;
+    const to = draft.to ?? project.nextInvoiceTo ?? def.to;
     const validPeriod = Boolean(from && to && from <= to);
     const within = (list) => (validPeriod ? list.filter((e) => dayOf(e) >= from && dayOf(e) <= to) : []);
     const entries = within(allEntries);
@@ -174,7 +177,7 @@ function nextRows() {
     return {
       key: `next:${project.id}`, kind: "next", project, entries, exps,
       unbilled: within(allUnbilled), pending: within(allPending), pendingExps: within(allPendingExps),
-      from, to, validPeriod, earliest: def.from,
+      from, to, validPeriod, earliest: def.from, defaultTo: def.to,
       number: draft.number ?? nextInvoiceNumber(),
       defaultNumber: nextInvoiceNumber(),
       label: validPeriod ? periodLabelFor(from, to) : "",
@@ -444,7 +447,10 @@ function fieldsHtml(row) {
       <label>Start date<input type="date" data-field="from" value="${esc(row.from || "")}" required aria-describedby="invStartHint-${id} invPeriodErr-${id}" /></label>
       <div class="inv-field-hint" id="invStartHint-${id}">${startHintHtml(row)}</div>
     </div>
-    <label>End date<input type="date" data-field="to" value="${esc(row.to || "")}" required aria-describedby="invPeriodErr-${id}" /></label>
+    <div class="inv-field">
+      <label>End date<input type="date" data-field="to" value="${esc(row.to || "")}" required aria-describedby="invEndHint-${id} invPeriodErr-${id}" /></label>
+      <div class="inv-field-hint" id="invEndHint-${id}">${endHintHtml(row)}</div>
+    </div>
     <div class="inv-field inv-field-locked">
       <span class="inv-field-lbl">Billing period on PDF</span>
       <span class="inv-field-val" id="invPdfPeriod-${id}">${row.label ? esc(row.label) : "—"}</span>
@@ -468,6 +474,49 @@ function startHintHtml(row) {
   if (!row.from || row.from <= row.earliest) return "";
   return `${WARN} Leaves out uninvoiced hours from ${esc(shortDate(row.earliest))}.
     <button type="button" class="link-btn" data-action="period-earliest">Start ${esc(shortDate(row.earliest))}</button>`;
+}
+
+// An end date set by hand stays until the invoice is made; this goes back
+// to the usual one (the end of last month).
+function endHintHtml(row) {
+  if (!row.to || row.to === row.defaultTo) return "";
+  return `<button type="button" class="link-btn" data-action="period-default-end">Use ${esc(shortDate(row.defaultTo))}</button>`;
+}
+
+// Saves a project's start or end date for its next invoice, a moment after
+// it's typed or picked (or when the field is left). A date that matches the
+// default is cleared instead, so the default can move on with the calendar.
+const dateSaves = {};     // "projectId:field" -> timer
+const SAVED_FIELD = { from: "nextInvoiceFrom", to: "nextInvoiceTo" };
+function saveDate(projectId, field, { now = false } = {}) {
+  const key = `${projectId}:${field}`;
+  clearTimeout(dateSaves[key]);
+  dateSaves[key] = setTimeout(async () => {
+    delete dateSaves[key];
+    const row = nextRows().find((r) => r.project.id === projectId);
+    if (!row) return;
+    const value = field === "from" ? row.from : row.to;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "") || value < "2000") return;
+    const def = field === "from" ? row.earliest : row.defaultTo;
+    const keep = value === def ? null : value;
+    if ((row.project[SAVED_FIELD[field]] || null) === keep) return;
+    try {
+      await Projects.update(projectId, { [SAVED_FIELD[field]]: keep });
+    } catch (err) {
+      showToast("Couldn't save the date: " + err.message);
+    }
+  }, now ? 0 : 700);
+}
+
+// Back to a default date: forget what was typed and what was saved.
+function resetDate(row, field) {
+  const { [field]: _typed, ...rest } = drafts[row.project.id] || {};
+  drafts[row.project.id] = rest;
+  clearTimeout(dateSaves[`${row.project.id}:${field}`]);
+  if (row.project[SAVED_FIELD[field]]) {
+    Projects.update(row.project.id, { [SAVED_FIELD[field]]: null })
+      .catch((err) => showToast("Couldn't save the date: " + err.message));
+  }
 }
 
 function periodErrorText(row) {
@@ -741,6 +790,10 @@ function currentRow() {
 }
 
 invoiceBody.addEventListener("focusout", (e) => {
+  const [openKind, openId] = (openRow || "").split(":");
+  if (e.target.type === "date" && openKind === "next" && SAVED_FIELD[e.target.dataset.field]) {
+    saveDate(openId, e.target.dataset.field, { now: true });
+  }
   // Tabbing from a date to another field redraws now, so the tables match the
   // dates, and keeps focus on the field Tab moved to.
   const nextField = e.relatedTarget?.dataset?.field;
@@ -769,8 +822,11 @@ invoiceBody.addEventListener("input", (e) => {
   }
   // While a date is being typed, update the start date's hint, any date
   // error and the PDF text right away; the tables redraw when the field is left.
+  saveDate(id, field);
   const hint = invoiceBody.querySelector(`#invStartHint-${CSS.escape(id)}`);
   if (hint) hint.innerHTML = startHintHtml(row);
+  const endHint = invoiceBody.querySelector(`#invEndHint-${CSS.escape(id)}`);
+  if (endHint) endHint.innerHTML = endHintHtml(row);
   const err = invoiceBody.querySelector(".inv-period-error");
   if (err) err.textContent = periodErrorText(row);
   const pdfPeriod = invoiceBody.querySelector(`#invPdfPeriod-${CSS.escape(id)}`);
@@ -830,10 +886,9 @@ invoiceBody.addEventListener("click", async (e) => {
   if (!row) return;
   if (action === "preview" || action === "generate") return generate(row, action === "preview");
   // Back to the default start date or invoice #; focus goes to that field.
-  if (action === "period-earliest" || action === "number-default") {
-    const field = action === "period-earliest" ? "from" : "number";
-    const { [field]: _typed, ...rest } = drafts[row.project.id] || {};
-    drafts[row.project.id] = rest;
+  if (action === "period-earliest" || action === "period-default-end" || action === "number-default") {
+    const field = { "period-earliest": "from", "period-default-end": "to", "number-default": "number" }[action];
+    resetDate(row, field);
     render(true);
     invoiceBody.querySelector(`input[data-field="${field}"]`)?.focus();
     return;
@@ -1457,9 +1512,14 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
       expenseTotal: computed.expenseTotal,
       total: Math.round((computed.laborTotal + computed.expenseTotal) * 100) / 100,
       sheetSynced: false,
-    }, { entryIds: closing.map((e) => e.id), billRates, payRates, expenseIds: exps.map((e) => e.id) });
+    }, {
+      entryIds: closing.map((e) => e.id), billRates, payRates, expenseIds: exps.map((e) => e.id),
+      // Dates set for this invoice are done with once it's made.
+      clearPeriodOf: project.nextInvoiceFrom || project.nextInvoiceTo ? project.id : null,
+    });
     notifyEntries([...closing, ...exps.map((e) => ({ ...e, isExpense: true }))], { by: sessionPersonId, data: { people, projects }, verb: "invoiced" });
     delete drafts[project.id];
+    ["from", "to"].forEach((f) => clearTimeout(dateSaves[`${project.id}:${f}`]));
     openRow = `inv:${ref.id}`;
     showToast("Invoice generated.");
     sheet.sync();

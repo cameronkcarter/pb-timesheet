@@ -587,7 +587,9 @@ export const Notifications = {
 // Saves a new invoice and marks its hours and expenses invoiced in one
 // batched write, so a dropped connection can't leave the invoice saved with
 // its hours still waiting (and billed twice). Returns { id }.
-async function createInvoice(data, { entryIds = [], billRates = {}, payRates = {}, expenseIds = [] } = {}) {
+// clearPeriodOf: a project whose saved next-invoice dates come off with it.
+async function createInvoice(data, { entryIds = [], billRates = {}, payRates = {}, expenseIds = [], clearPeriodOf = null } = {}) {
+  const noPeriod = { nextInvoiceFrom: null, nextInvoiceTo: null };
   const invoice = { paid: false, paidDate: null, ...data };
   if (IS_STAGING) {
     const ref = await addTest("invoices", { ...invoice, createdAt: new Date().toISOString() });
@@ -595,6 +597,7 @@ async function createInvoice(data, { entryIds = [], billRates = {}, payRates = {
     if (entryIds.length) await markInvoicedTest(entryIds, ref.id, billRates);
     const invoicedDate = new Date().toISOString();
     for (const id of expenseIds) await updateTest("expenses", id, { invoiced: true, invoicedDate, invoiceId: ref.id });
+    if (clearPeriodOf) await updateTest("projects", clearPeriodOf, noPeriod);
     return ref;
   }
   await authReady;
@@ -610,7 +613,11 @@ async function createInvoice(data, { entryIds = [], billRates = {}, payRates = {
   // one saves its first part with the invoice, then the rest.
   for (let i = 0; i === 0 || i < ops.length; i += 450) {
     const batch = writeBatch(db);
-    if (i === 0) { batch.set(ref, { ...invoice, createdAt: serverTimestamp() }); addPayLocks(batch, payRates); }
+    if (i === 0) {
+      batch.set(ref, { ...invoice, createdAt: serverTimestamp() });
+      addPayLocks(batch, payRates);
+      if (clearPeriodOf) batch.update(doc(db, "projects", clearPeriodOf), noPeriod);
+    }
     ops.slice(i, i + 450).forEach((op) => op(batch));
     await batch.commit();
   }
