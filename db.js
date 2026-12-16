@@ -17,6 +17,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 import { IS_STAGING, getSessionPersonId } from "./session.js";
 import { setProjectColors, showLoadError } from "./util.js";
+import { readLastSeen, saveLastSeen } from "./last-seen.js";
 import {
   listenTest,
   addTest,
@@ -87,13 +88,26 @@ function listenQuery(name, callback, orderByField, constraints = []) {
   if (IS_STAGING) return listenTest(name, (rows) => { callback(rows); loaded(); }, orderByField);
   let unsub = null;
   let cancelled = false;
+  let live = false;
+  // Whole collections show the data this browser last saw at once, until
+  // the live copy arrives (last-seen.js). Saved per signed-in person.
+  const person = typeof localStorage !== "undefined" ? localStorage.getItem("pb_session_person_id") : null;
+  const keepKey = !constraints.length && person ? `${person}|${name}|${orderByField || ""}` : null;
+  if (keepKey) {
+    readLastSeen(keepKey).then((rows) => {
+      if (rows && !live && !cancelled) callback(rows);
+    });
+  }
   authReady.then(() => {
     if (cancelled) return loaded();
     const ref = collection(db, name);
     const parts = [...constraints, ...(orderByField ? [orderBy(orderByField)] : [])];
     const q = parts.length ? query(ref, ...parts) : ref;
     unsub = onSnapshot(q, (snap) => {
-      callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      live = true;
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      callback(rows);
+      if (keepKey) saveLastSeen(keepKey, rows);
       loaded();
     }, (err) => {
       loaded();

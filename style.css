@@ -5414,6 +5414,31 @@ nav :where(a, button):focus-visible { outline-color: #fff; }
   padding: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.2px;
 }
 
+/* While a page is still loading, a thin bar slides along the top so it
+   doesn't look frozen. Quick loads finish before it appears. */
+body[data-loading]::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 30%;
+  height: 3px;
+  background: var(--civic-purple);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+  z-index: 2000;
+  opacity: 0;
+  pointer-events: none;
+  animation: page-loading 1.2s ease-in-out 0.4s infinite;
+}
+@keyframes page-loading {
+  from { transform: translateX(-100%); opacity: 1; }
+  to { transform: translateX(340%); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-loading]::after { width: 100%; animation: page-loading-still 0s 0.4s forwards; }
+}
+@keyframes page-loading-still { to { opacity: 1; } }
+
 /* While a page is still loading, empty-state text stays hidden (M4). */
 body[data-loading] :is(.empty, .pay-empty, .notif-empty, .setup-none, .rcpt-dl-empty, .appr-muted) { visibility: hidden; }
 

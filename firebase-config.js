@@ -23,6 +23,7 @@ import {
 import {
   getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut,
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
+import { clearLastSeen } from "./last-seen.js";
 
 export const app = initializeApp(firebaseConfig);
 
@@ -135,6 +136,7 @@ export function signInWithGoogle() {
 // clearCache: false on the login page, which keeps using the database after.
 export async function signOutUser({ clearCache = true } = {}) {
   await signOut(auth).catch(() => {});
+  await clearLastSeen();
   if (!clearCache) return;
   // Clear this browser's cached copy of the data.
   try {
