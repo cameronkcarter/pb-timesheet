@@ -1,11 +1,12 @@
-// Casey is PM of Riverside (not an admin): he edits Riverside's info, tasks and dates,
-// but not Main Street's (Blake's).
+// Casey is PM of Riverside. Projects is admin only, and every PM is an
+// admin, so Casey edits Riverside's info, tasks and dates, adds projects,
+// and edits Main Street (Blake's) too.
 export default async ({ $, $$, click, type, data, ok, sleep }) => {
   await click('[data-project-card="pr_river"]');
   ok(!$("#editInfoBtn").hidden, "PM sees Edit Project Info on Riverside");
   ok($("#editProjectBtn").style.display !== "none", "PM sees Tasks & Budgets edit on Riverside");
   ok($("#editTimelineBtn").style.display !== "none", "PM sees timeline edit on Riverside");
-  ok($("#openAddProject").hidden, "PM can't add a project");
+  ok(!$("#openAddProject").hidden, "PM (an admin) can add a project");
 
   await click("#editInfoBtn");
   ok(!$("#setupForm").hidden, "setup form opens for PM");
@@ -32,7 +33,7 @@ export default async ({ $, $$, click, type, data, ok, sleep }) => {
   const main = $('[data-project-card="pr_street"]');
   if (main) {
     await click(main);
-    ok($("#editInfoBtn").hidden, "no Edit Project Info on someone else's project");
-    ok($("#editProjectBtn").style.display === "none", "no Tasks & Budgets edit on someone else's project");
+    ok(!$("#editInfoBtn").hidden, "Edit Project Info on another PM's project (admin)");
+    ok($("#editProjectBtn").style.display !== "none", "Tasks & Budgets edit on another PM's project (admin)");
   }
 };
