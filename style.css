@@ -2721,6 +2721,18 @@ button.btn-tint-purple:hover {
   background: var(--bg-soft);
 }
 
+/* The open invoice: its row and details read as one tinted block with a
+   purple edge. */
+.inv-table > tbody > tr.inv-row.open > td {
+  background: var(--tint);
+  font-weight: 600;
+  border-bottom-color: transparent;
+}
+.inv-table > tbody > tr.inv-row.open > td:first-child,
+.inv-table > tbody > tr.inv-detail > td { box-shadow: inset 3px 0 0 var(--primary); }
+.inv-table > tbody > tr.inv-detail > td { background: color-mix(in srgb, var(--tint) 45%, var(--surface-1)); }
+.inv-table tr.inv-detail > td > .inv-note:first-child { margin: 0 0 12px; }
+
 .inv-people tbody tr:nth-child(even) td {
   background: var(--surface-1);
 }
