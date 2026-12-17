@@ -19,3 +19,5 @@ t_setup_grid projects.html p_admin
 t_remaining projects.html p_pm fixture_pm_admin.json
 t_inv_receipts invoice.html p_admin fixture_receipts.json
 t_inv_period invoice.html p_admin
+t_inv_staffpaid invoice.html p_admin fixture_staffpaid.json
+t_inv_bu invoice.html?bu p_admin fixture_staffpaid.json
