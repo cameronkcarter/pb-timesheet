@@ -43,7 +43,6 @@ const pastBody = document.getElementById("pastBody");
 const subBody = document.getElementById("subBody");
 const paidYearSel = document.getElementById("paidYear");
 const paidProjectSel = document.getElementById("paidProject");
-const paidUnpaidBox = document.getElementById("paidStaffUnpaid");
 const paidBody = document.getElementById("paidBody");
 const voidCard = document.getElementById("voidCard");
 const voidBody = document.getElementById("voidBody");
@@ -101,7 +100,7 @@ function nextInvoiceNumber() {
 const drafts = {};        // projectId -> { number, from, to } typed over
 let openRow = null;       // "next:<projectId>" or "inv:<invoiceId>"
 let openNotes = null;     // personId whose notes show in the open row
-const paidFilter = { year: "", project: "", unpaid: false }; // Client Paid filters
+const paidFilter = { year: "", project: "" }; // Client Paid filters
 let showVoid = false;
 let renderDeferred = false;
 
@@ -353,14 +352,18 @@ function statusHtml(row) {
   }
   const inv = row.inv;
   if (inv.void) return '<span class="pay-status void">Void</span>';
+  // Client paid (staff still owed) is amber; staff paid is green. Dates on hover.
   const st = staffPaidState(row);
+  const when = [inv.paidDate && `Client paid ${shortDate(inv.paidDate)}`,
+    inv.staffPaid && inv.staffPaidDate && `Staff paid ${shortDate(inv.staffPaidDate)}`].filter(Boolean).join(" · ");
+  const tip = when ? ` title="${esc(when)}"` : "";
   return (!inv.paid
     ? '<span class="pay-status invoiced">Outstanding</span>'
     : inv.staffPaid
-      ? `<span class="pay-status paid">Staff paid${inv.staffPaidDate ? " " + shortDate(inv.staffPaidDate) : ""}</span>`
+      ? `<span class="pay-status paid"${tip}>Staff paid</span>`
       : st.paid
-        ? `<span class="pay-status due">${st.paid} of ${st.ids.length} staff paid</span>`
-        : `<span class="pay-status due">Client paid${inv.paidDate ? " " + shortDate(inv.paidDate) : ""}</span>`) +
+        ? `<span class="pay-status owed"${tip}>${st.paid} of ${st.ids.length} staff paid</span>`
+        : `<span class="pay-status owed"${tip}>Client paid</span>`) +
     (sheetSyncEnabled() && !inv.sheetSynced ? ' <span class="pay-status unsynced" title="Not yet logged in the Google Sheet — Sync is on Admin">Not in sheet</span>' : "");
 }
 
@@ -649,8 +652,7 @@ function render(force = false) {
   const paidAll = past.filter((r) => !r.inv.void && r.inv.paid);
   renderPaidFilters(paidAll);
   const paid = paidAll.filter((r) => (!paidFilter.year || String(r.inv.date || "").startsWith(paidFilter.year))
-    && (!paidFilter.project || r.inv.projectId === paidFilter.project)
-    && (!paidFilter.unpaid || !r.inv.staffPaid));
+    && (!paidFilter.project || r.inv.projectId === paidFilter.project));
   voidCard.hidden = !voided.length;
   toggleVoidBtn.textContent = showVoid ? "Hide" : `Show (${voided.length})`;
 
@@ -943,7 +945,7 @@ invoiceBody.addEventListener("click", async (e) => {
   if (action === "void") return voidInvoice(row.inv);
 });
 
-// Client Paid filters: year, project, and invoices still owing staff.
+// Client Paid filters: year and project.
 function renderPaidFilters(rows) {
   const years = [...new Set(rows.map((r) => String(r.inv.date || "").slice(0, 4)).filter(Boolean))].sort().reverse();
   const projs = [...new Map(rows.filter((r) => r.project).map((r) => [r.project.id, r.project])).values()];
@@ -952,11 +954,9 @@ function renderPaidFilters(rows) {
   paidYearSel.innerHTML = `<option value="">All years</option>${years.map((y) => `<option ${y === paidFilter.year ? "selected" : ""}>${y}</option>`).join("")}`;
   paidProjectSel.innerHTML = `<option value="">All projects</option>${sortProjects(projs).map((p) =>
     `<option value="${esc(p.id)}" ${p.id === paidFilter.project ? "selected" : ""}>${esc(projectShortName(p))}</option>`).join("")}`;
-  paidUnpaidBox.checked = paidFilter.unpaid;
 }
 paidYearSel.addEventListener("change", () => { paidFilter.year = paidYearSel.value; openRow = null; render(true); });
 paidProjectSel.addEventListener("change", () => { paidFilter.project = paidProjectSel.value; openRow = null; render(true); });
-paidUnpaidBox.addEventListener("change", () => { paidFilter.unpaid = paidUnpaidBox.checked; openRow = null; render(true); });
 
 toggleVoidBtn.addEventListener("click", () => {
   showVoid = !showVoid;

@@ -1797,6 +1797,7 @@ table.pay-table {
 /* Client paid, staff not paid yet. */
 .pay-status.due { background: var(--teal-tint); color: var(--teal-ink); }
 .pay-status.ready { background: var(--tint); color: var(--primary); }
+.pay-status.owed { background: var(--accent-tint); color: var(--accent-ink); }
 .stat-split .dot.due { background: var(--teal-light); }
 
 /* ---------- Invoices: one color per step ----------
@@ -1882,8 +1883,6 @@ table.pay-table {
 .inv-card:has(#voidBody:empty) > .inv-head { margin-bottom: 0; }
 .inv-filters { display: flex; align-items: center; gap: 8px; }
 .inv-filters select { margin: 0; width: auto; max-width: 200px; padding: 4px 8px; font-size: 13px; }
-.inv-filter-check { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 500; color: var(--step-ink); cursor: pointer; white-space: nowrap; }
-.inv-filter-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); cursor: pointer; }
 .inv-card:has(#voidBody:empty) { padding-bottom: 0; }
 
 /* One grid for every Invoices table: same columns, same widths, with
@@ -1891,11 +1890,11 @@ table.pay-table {
 main:has(#invoiceBody) > h1 { margin-bottom: 22px; }
 .inv-table.inv-grid { table-layout: fixed; width: 100%; min-width: 820px; }
 .inv-grid col.g-date { width: 64px; }
-.inv-grid col.g-num { width: 104px; }
+.inv-grid col.g-num { width: 140px; }
 .inv-grid col.g-hrs { width: 66px; }
 .inv-grid col.g-amt { width: 100px; }
 .inv-grid col.g-pay { width: 96px; }
-.inv-grid col.g-status { width: 150px; }
+.inv-grid col.g-status { width: 140px; }
 .inv-grid col.g-chev { width: 34px; }
 .inv-grid th, .inv-grid td { padding: 8px 10px; overflow: hidden; text-overflow: ellipsis; }
 .inv-grid > thead > tr > th + th,

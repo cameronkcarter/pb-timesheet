@@ -1,6 +1,6 @@
 // Client Paid holds every paid invoice (no separate Staff Paid panel). Staff
 // are paid person by person with checkboxes; the Paid header box does
-// everyone. Year, project and "Staff unpaid" filters narrow the list.
+// everyone. Year and project filters narrow the list.
 export default async ({ $, $$, click, data, ok, sleep }) => {
   const inv = () => data("invoices").find((i) => i.id === "inv1") || {};
   const paidKeys = () => Object.keys(inv().staffPaidBy || {}).sort().join(",");
@@ -24,9 +24,8 @@ export default async ({ $, $$, click, data, ok, sleep }) => {
   await click("#paidBody input.paid-all"); await sleep(300);
   ok(inv().staffPaid === true && paidKeys() === "p_admin,p_staff", "header box marks everyone: " + paidKeys());
   ok(!!row(), "still under Client Paid");
-  await click("#paidStaffUnpaid"); await sleep(100);
-  ok(!row() && !!$('#paidBody [data-row="inv:inv_cc_new"]'), "Staff unpaid hides fully paid invoices");
-  await click("#paidStaffUnpaid"); await sleep(100);
+  ok(!$("#paidStaffUnpaid"), "no Staff unpaid filter");
+  ok(/^Staff paid$/.test(row()?.querySelector(".pay-status")?.textContent.trim() || ""), "status reads Staff paid, no date");
   await pick("#paidProject", "pr_cache");
   ok(!row() && $$("#paidBody tr[data-row]").length === 2, "project filter");
   await pick("#paidProject", "");
