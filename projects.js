@@ -5,7 +5,7 @@ import {
   projectShortName, hoursBarHtml, hoursScale,
   compactHeader, avatarHtml, personHtml, formState, closeUnlessChanged,
 } from "./util.js";
-import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
+import { requireSession, wireLogout, enforceAdmin, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createItemEditor, isSubtask, setItemCompleted, deleteItem } from "./subtasks.js";
 import {
   billedAmount, assignedHours, assignmentRate, isInternal, taskBudgetUse,
@@ -150,6 +150,8 @@ if (sessionPersonId) {
     people = data;
     if (!navChecked) {
       navChecked = true;
+      // Admins only: budgets and pay aren't for all staff.
+      if (!enforceAdmin(currentPerson())) return;
       applyAdminNavVisibility(currentPerson(), projects);
       renderNavUserName(currentPerson());
     }

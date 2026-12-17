@@ -19,7 +19,7 @@ import {
   closeOnBackdropClick, confirmDialog, alertDialog, PROJECT_COLOR_CHOICES,
   compactHeader, formState, closeUnlessChanged,
 } from "./util.js";
-import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
+import { requireSession, wireLogout, enforceAdmin, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { isInternal, payRateOf, personPayRate, lockedPayRate } from "./rates.js";
 import { removeProject, hasHistory } from "./project-editor.js";
 import { createProjectPicker } from "./project-picker.js";
@@ -49,6 +49,8 @@ if (sessionPersonId) {
     people = d;
     if (!navChecked) {
       navChecked = true;
+      // Admins only: budgets and pay aren't for all staff.
+      if (!enforceAdmin(me())) return;
       applyAdminNavVisibility(me(), projects);
       renderNavUserName(me());
     }

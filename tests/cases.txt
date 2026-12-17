@@ -8,14 +8,14 @@ t_appr approvals.html p_admin
 t_sheet staff.html p_admin
 t_proj_sheet projects.html p_admin
 t_batch3 invoice.html p_admin
-t_loading projects.html p_pm
+t_loading projects.html p_pm fixture_pm_admin.json
 t_pay dashboard.html p_admin fixture_pay.json
-t_pm_edit projects.html p_pm
+t_pm_edit projects.html p_pm fixture_pm_admin.json
 t_pm_payer expenses.html p_pm
 t_nav analytics.html p_admin
 t_nav timesheet.html p_admin
-t_nav_staff projects.html p_staff
+t_nav_staff timesheet.html p_staff
 t_setup_grid projects.html p_admin
-t_remaining projects.html p_pm
+t_remaining projects.html p_pm fixture_pm_admin.json
 t_inv_receipts invoice.html p_admin fixture_receipts.json
 t_inv_period invoice.html p_admin

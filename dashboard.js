@@ -7,7 +7,7 @@ import {
 import { paidAmount, billedAmount, assignedHours, isInternal } from "./rates.js";
 import { requireSession, wireLogout, applyAdminNavVisibility, renderNavUserName } from "./session.js";
 import { createItemEditor, setItemCompleted, deleteItem } from "./subtasks.js";
-import { createExpenseEditor, expenseLabel, expenseStatus, expenseStaffPaid, trackedOnly } from "./expenses.js";
+import { createExpenseEditor, expenseLabel, expenseStatus, expenseStaffPaid, staffPaidFor, staffPaidDateFor, trackedOnly } from "./expenses.js";
 import { createMessageBoard } from "./board.js";
 
 const selectedPersonId = requireSession();
@@ -317,7 +317,8 @@ function renderPay(myEntries) {
     const paid = (inv && inv.paid) || (entries.length > 0 && entries.every((e) => e.paid));
     const paidDate = (inv && inv.paidDate) || entries.find((e) => e.paidDate)?.paidDate;
     // Old invoices with no record here count as paid out.
-    const staffPaid = paid && (!inv || !!inv.staffPaid);
+    const staffPaid = paid && (!inv || staffPaidFor(inv, selectedPersonId));
+    const staffPaidDate = inv && staffPaidDateFor(inv, selectedPersonId);
     return {
       date: (inv && inv.date) || first.invoicedDate || "",
       number: (inv && inv.invoiceNumber) || "",
@@ -326,7 +327,7 @@ function renderPay(myEntries) {
       entries,
       exps,
       paid: staffPaid,
-      status: staffPaid ? [inv && inv.staffPaidDate ? `Staff paid ${shortDate(inv.staffPaidDate)}` : "Staff paid", "paid"]
+      status: staffPaid ? [staffPaidDate ? `Staff paid ${shortDate(staffPaidDate)}` : "Staff paid", "paid"]
         : paid ? [paidDate ? `Client paid ${shortDate(paidDate)}` : "Client paid", "due"]
         : ["Outstanding", "invoiced"],
     };
@@ -370,7 +371,7 @@ function renderPay(myEntries) {
 function entryStaffPaid(e) {
   if (!e.paid) return false;
   const inv = e.invoiceId && invoices.find((i) => i.id === e.invoiceId);
-  return !inv || !!inv.staffPaid;
+  return !inv || staffPaidFor(inv, e.personId);
 }
 
 // Admins: invoices the client has paid but staff haven't been paid for yet,
@@ -380,9 +381,10 @@ function renderStaffPayStrip(person) {
   const due = person.isAdmin ? invoices.filter((i) => i.paid && !i.void && !i.staffPaid) : [];
   strip.hidden = !due.length;
   if (!due.length) return;
-  const ids = new Set(due.map((i) => i.id));
-  const pay = paidAmount(timeEntries.filter((e) => ids.has(e.invoiceId)), { projects, people })
-    + expenses.filter((e) => ids.has(e.invoiceId) && e.kind !== "sub" && e.personId).reduce((t, e) => t + Number(e.amount || 0), 0);
+  // Only people not marked paid yet on each invoice.
+  const owed = (e) => { const inv = due.find((i) => i.id === e.invoiceId); return inv && !staffPaidFor(inv, e.personId); };
+  const pay = paidAmount(timeEntries.filter(owed), { projects, people })
+    + expenses.filter((e) => owed(e) && e.kind !== "sub" && e.personId).reduce((t, e) => t + Number(e.amount || 0), 0);
   strip.innerHTML = `<span class="sps-icon" aria-hidden="true">$</span>
     <span class="sps-text"><strong>Pay staff: ${formatCurrency(pay)}</strong> · ${due.length} invoice${due.length === 1 ? "" : "s"}</span>
     <span class="sps-go">Review &rsaquo;</span>`;

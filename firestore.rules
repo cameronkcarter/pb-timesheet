@@ -255,10 +255,15 @@ service cloud.firestore {
           && data.get("paid", false) == false;
       }
 
-      // Its invoice has paid staff back (Paid by can't change after that).
+      // Its invoice has paid staff back, everyone or this person (Paid by
+      // can't change after that).
       function staffPaidBack(data) {
         return data.get("invoiceId", null) != null
-          && get(/databases/$(database)/documents/invoices/$(data.invoiceId)).data.get("staffPaid", false) == true;
+          && paidOut(get(/databases/$(database)/documents/invoices/$(data.invoiceId)).data, data.get("personId", null));
+      }
+      function paidOut(inv, personId) {
+        return inv.get("staffPaid", false) == true
+          || (personId != null && inv.get("staffPaidBy", {}).keys().hasAny([personId]));
       }
 
       // Its receipt (Storage): a PDF named for this expense, on its project.

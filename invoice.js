@@ -1,13 +1,13 @@
 import { People, Projects, Tasks, TimeEntries, Invoices, Expenses, Settings } from "./db.js";
 import { requireSession, wireLogout, enforceAdmin, renderNavUserName, IS_STAGING } from "./session.js";
 import {
-  formatCurrency, showToast, fmtHrs, confirmDialog,
+  formatCurrency, showToast, fmtHrs, confirmDialog, alertDialog,
   lastDayOfMonth, formatShortMDY, toISODate, sortProjects, esc, projectColor, projectShortName, personHtml,
 } from "./util.js";
 import { sheetSyncEnabled } from "./sheets.js";
 import { createSheetSync } from "./sheet-sync.js";
 import { billRateOf, payRateOf, paidAmount, isBillable } from "./rates.js";
-import { expenseLabel, expenseQtyText, createExpenseEditor, categoryGroup, ICONS } from "./expenses.js";
+import { expenseLabel, expenseQtyText, createExpenseEditor, categoryGroup, ICONS, staffPaidFor, staffPaidDateFor } from "./expenses.js";
 import { notifyEntries } from "./notifications.js";
 import { receiptsOn } from "./receipts.js";
 import { failedText, prepareInvoiceReceipts, finishInvoicePdf, downloadBlob, needsReceipt } from "./receipts-pdf.js";
@@ -31,6 +31,7 @@ let projects = [];
 let tasks = [];
 let timeEntries = [];
 let invoices = [];
+let invoicesLoaded = false;
 let expenses = [];
 let adminCheckDone = false;
 let receiptsEnabled = false;   // Staff > Features → Receipt uploads
@@ -45,7 +46,6 @@ const staffPaidBody = document.getElementById("staffPaidBody");
 const voidCard = document.getElementById("voidCard");
 const voidBody = document.getElementById("voidBody");
 const toggleVoidBtn = document.getElementById("toggleVoid");
-const markAllStaffPaidBtn = document.getElementById("markAllStaffPaid");
 
 wireLogout("logoutLink");
 
@@ -60,10 +60,10 @@ if (sessionPersonId) {
     }
     render();
   });
-  Projects.listen((d) => { projects = d; render(); });
+  Projects.listen((d) => { projects = d; render(); offerBuNumbers(); });
   Tasks.listen((d) => { tasks = d; render(); });
   TimeEntries.listen((d) => { timeEntries = d; render(); });
-  Invoices.listen((d) => { invoices = d; render(); });
+  Invoices.listen((d) => { invoices = d; invoicesLoaded = true; render(); offerBuNumbers(); });
   Expenses.listen((d) => { expenses = d; render(); });
   Settings.listen((s) => { receiptsEnabled = receiptsOn(s); render(); });
 }
@@ -320,9 +320,11 @@ function workRowsFor(project, entries) {
   })).sort((a, b) => a.task.localeCompare(b.task, undefined, { numeric: true }));
 }
 
+// Newest first everywhere (by invoice date, then invoice #).
 function invoiceRows() {
   return [...invoices]
-    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))
+      || String(b.invoiceNumber || "").localeCompare(String(a.invoiceNumber || ""), undefined, { numeric: true }))
     .map((inv) => {
       const linked = timeEntries.filter((e) => e.invoiceId === inv.id);
       const entries = linked.filter(isBillable);
@@ -347,11 +349,14 @@ function statusHtml(row) {
   }
   const inv = row.inv;
   if (inv.void) return '<span class="pay-status void">Void</span>';
+  const st = staffPaidState(row);
   return (!inv.paid
     ? '<span class="pay-status invoiced">Outstanding</span>'
     : inv.staffPaid
       ? `<span class="pay-status paid">Staff paid${inv.staffPaidDate ? " " + shortDate(inv.staffPaidDate) : ""}</span>`
-      : `<span class="pay-status due">Client paid${inv.paidDate ? " " + shortDate(inv.paidDate) : ""}</span>`) +
+      : st.paid
+        ? `<span class="pay-status due">${st.paid} of ${st.ids.length} staff paid</span>`
+        : `<span class="pay-status due">Client paid${inv.paidDate ? " " + shortDate(inv.paidDate) : ""}</span>`) +
     (sheetSyncEnabled() && !inv.sheetSynced ? ' <span class="pay-status unsynced" title="Not yet logged in the Google Sheet — Sync is on Admin">Not in sheet</span>' : "");
 }
 
@@ -364,15 +369,30 @@ function statusHtml(row) {
 // So the Total matches the invoice's Staff Pay.
 // unbilled: "No charge" hours on the invoice (paid, not billed).
 // staffExps: staff expenses on the invoice (paid back to whoever paid them).
-function peopleHtml(rowKey, entries, fallbackRows, { unbilled = [], staffExps = [] } = {}) {
+// Everyone on an invoice: hours, no-charge hours or expenses paid back.
+function personRows(entries, fallbackRows, unbilled = [], staffExps = []) {
   const rows = entries.length ? groupByPerson(entries) : [...(fallbackRows || [])];
   // People with only no-charge hours or only expenses still get a row.
   [...unbilled, ...staffExps].forEach((e) => {
     if (rows.some((r) => r.personId === e.personId)) return;
     rows.push({ personId: e.personId, name: people.find((p) => p.id === e.personId)?.name || "—", hours: 0, rate: null, total: 0 });
   });
-  rows.sort((a, b) => a.name.localeCompare(b.name));
+  return rows.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+// Who's paid on an invoice: ids of everyone on it, how many are paid.
+function staffPaidState(row) {
+  const ids = personRows(row.entries, row.inv.laborRows, row.unbilled, staffExpsOf(row))
+    .map((r) => r.personId).filter(Boolean);
+  return { ids, paid: ids.filter((id) => staffPaidFor(row.inv, id)).length };
+}
+
+// mode: "notes" (Ready to Invoice: each person's notes), "paid" (client
+// paid: a Paid / Unpaid button per person), or "" (nothing extra).
+function peopleHtml(rowKey, entries, fallbackRows, { unbilled = [], staffExps = [], mode = "", inv = null } = {}) {
+  const rows = personRows(entries, fallbackRows, unbilled, staffExps);
   if (!rows.length) return '<div class="empty">No hours.</div>';
+  const paidCol = mode === "paid";
   const ctx = { projects, people };
   const known = entries.length > 0 || unbilled.length > 0;
   const mine = (list, personId) => list.filter((e) => e.personId === personId);
@@ -386,11 +406,19 @@ function peopleHtml(rowKey, entries, fallbackRows, { unbilled = [], staffExps = 
   // amounts still line up, and a footnote under the table explains it.
   const payCell = (hoursPay, exp) => (hoursPay == null && !exp ? "—"
     : `${formatCurrency((hoursPay || 0) + exp)}${exp ? '<span class="inv-ast" aria-hidden="true">*</span>' : ""}`);
-  return `<table class="inv-people inv-labor">
+  // A person's Paid / Unpaid button; the date they were marked shows on hover.
+  const paidCell = (personId, name) => {
+    if (!personId) return '<td class="g-pay"></td>';
+    const on = staffPaidFor(inv, personId);
+    const date = on && staffPaidDateFor(inv, personId);
+    return `<td class="num g-pay g-paid"><button type="button" class="paid-toggle ${on ? "on" : ""}" data-action="person-paid" data-person="${esc(personId)}"
+      aria-pressed="${on}" aria-label="${esc(name)} paid" ${date ? `title="Paid ${esc(shortDate(date))}"` : ""}>${on ? "Paid" : "Unpaid"}</button></td>`;
+  };
+  return `<table class="inv-people inv-labor ${paidCol ? "has-paid" : ""}">
     <colgroup><col /><col class="c-hours" /><col class="c-rate" /><col class="c-amt" /><col class="c-rate" /><col class="c-amt" /><col class="c-notes" /></colgroup>
     <thead>
-      <tr class="inv-col-groups"><th></th><th></th><th colspan="2" class="g-bill">Billed to Client</th><th colspan="2" class="g-pay">Staff Pay</th><th></th></tr>
-      <tr><th>Person</th><th class="num">Hours</th><th class="num g-bill">Rate</th><th class="num g-bill">Amount</th><th class="num g-pay">Rate</th><th class="num g-pay">Amount</th><th></th></tr>
+      <tr class="inv-col-groups"><th></th><th></th><th colspan="2" class="g-bill">Billed to Client</th><th colspan="${paidCol ? 3 : 2}" class="g-pay">Staff Pay</th>${paidCol ? "" : "<th></th>"}</tr>
+      <tr><th>Person</th><th class="num">Hours</th><th class="num g-bill">Rate</th><th class="num g-bill">Amount</th><th class="num g-pay">Rate</th><th class="num g-pay">Amount</th>${paidCol ? '<th class="num g-pay g-paid">Paid</th>' : "<th></th>"}</tr>
     </thead>
     <tbody>${rows.map((r) => {
       const notes = entries.filter((e) => e.personId === r.personId && e.note)
@@ -406,15 +434,16 @@ function peopleHtml(rowKey, entries, fallbackRows, { unbilled = [], staffExps = 
         <td class="num g-bill">${r.hours ? formatCurrency(r.total) : dash}</td>
         <td class="num g-pay">${billedPay == null ? dash : formatCurrency(billedPay / r.hours)}</td>
         <td class="num g-pay">${payCell(hoursPay, exp)}</td>
-        <td class="num">${notes.length ? `<button type="button" class="link-btn" data-action="notes" data-person="${r.personId}">Notes (${notes.length}) <span class="chev ${open ? "up" : ""}">&#9662;</span></button>` : ""}</td>
+        ${paidCol ? paidCell(r.personId, r.name)
+          : `<td class="num">${mode === "notes" && notes.length ? `<button type="button" class="link-btn" data-action="notes" data-person="${r.personId}">Notes (${notes.length}) <span class="chev ${open ? "up" : ""}">&#9662;</span></button>` : ""}</td>`}
       </tr>
-      ${open && notes.length ? `<tr class="inv-notes"><td colspan="7">${notes.map((e) =>
+      ${mode === "notes" && open && notes.length ? `<tr class="inv-notes"><td colspan="7">${notes.map((e) =>
         `<div><span>${shortDate(e.date)} · ${fmtHrs(Number(e.hours))} hrs</span>${esc(e.note)}</div>`).join("")}</td></tr>` : ""}`;
     }).join("")}
     <tr class="inv-people-total">
       <td>Total</td><td class="num">${fmtHrs(totalHours)}</td><td class="g-bill"></td>
       <td class="num g-bill">${formatCurrency(totalBilled)}</td><td class="g-pay"></td>
-      <td class="num g-pay">${payCell(totalHoursPay, totalExp)}</td><td></td>
+      <td class="num g-pay">${payCell(totalHoursPay, totalExp)}</td><td class="${paidCol ? "g-pay g-paid" : ""}"></td>
     </tr>
     ${totalHoursPay != null ? `<tr class="inv-overhead">
       <td colspan="3" title="Amount billed for hours minus staff pay for hours (expenses are passed through)">Left for Overhead</td>
@@ -547,7 +576,7 @@ function detailHtml(row) {
     const canCreate = row.entries.length || row.exps.length;
     return `${fieldsHtml(row)}
       ${row.entries.length || row.unbilled.length || staffExpsOf(row).length
-        ? peopleHtml(row.key, row.entries, null, { unbilled: row.unbilled, staffExps: staffExpsOf(row) }) : ""}
+        ? peopleHtml(row.key, row.entries, null, { unbilled: row.unbilled, staffExps: staffExpsOf(row), mode: "notes" }) : ""}
       ${unbilledNoteHtml(row.unbilled, "Also closes out")}
       ${expenseTableHtml(expenseRowsFor(row.project, row.exps), row.project.id)}
       ${missingSubsHtml(row)}
@@ -564,24 +593,28 @@ function detailHtml(row) {
       ${expenseTableHtml(invoiceExpenseRows(row), row.project.id)}
       <div class="inv-actions">${canPdf ? '<button type="button" class="secondary" data-action="pdf">View PDF</button>' : ""}</div>`;
   }
-  // Paid: client paid us, then staff are paid for it (Mark Staff Paid).
+  // Paid: client paid us, then staff are paid for it, person by person
+  // (Paid / Unpaid) or all at once (Mark All Staff Paid).
   // Going back a step (Void, Undo) sits on the left; the next step on the right.
+  const st = staffPaidState(row);
+  const anyPaid = inv.staffPaid || st.paid > 0;
   const back = !inv.paid
     ? '<button type="button" class="btn-void" data-action="void">Void Invoice</button>'
-    : inv.staffPaid
+    : anyPaid
       ? '<button type="button" class="btn-undo" data-action="staff-unpaid">Undo Staff Paid</button>'
       : '<button type="button" class="btn-undo" data-action="mark-unpaid">Undo Client Paid</button>';
   const next = !inv.paid
     ? '<button type="button" data-action="mark-paid">Mark Client Paid</button>'
     : inv.staffPaid ? ""
-      : '<button type="button" data-action="staff-paid">Mark Staff Paid</button>';
+      : '<button type="button" data-action="staff-paid">Mark All Staff Paid</button>';
   const steps = inv.paid ? [
     `Client paid${inv.paidDate ? " " + shortDate(inv.paidDate) : ""}`,
-    inv.staffPaid ? `Staff paid${inv.staffPaidDate ? " " + shortDate(inv.staffPaidDate) : ""}` : "Staff not paid yet",
+    inv.staffPaid ? `Staff paid${inv.staffPaidDate ? " " + shortDate(inv.staffPaidDate) : ""}`
+      : st.paid ? `${st.paid} of ${st.ids.length} staff paid` : "Staff not paid yet",
   ] : [];
   const note = [inv.periodLabel ? esc(inv.periodLabel) : "", ...steps].filter(Boolean).join(" &middot; ");
   return `${note ? `<div class="inv-note">${note}</div>` : ""}
-    ${peopleHtml(row.key, row.entries, inv.laborRows, { unbilled: row.unbilled, staffExps: staffExpsOf(row) })}
+    ${peopleHtml(row.key, row.entries, inv.laborRows, { unbilled: row.unbilled, staffExps: staffExpsOf(row), mode: inv.paid ? "paid" : "", inv })}
     ${unbilledNoteHtml(row.unbilled, "Closed out")}
     ${expenseTableHtml(invoiceExpenseRows(row), row.project.id)}
     <div class="inv-actions">
@@ -605,12 +638,9 @@ function render(force = false) {
   // 2 Sent (waiting on the client) → 3 Client Paid (pay staff) → 4 Staff Paid.
   const sent = past.filter((r) => !r.inv.void && !r.inv.paid);
   const voided = past.filter((r) => r.inv.void);
-  const toPay = past.filter((r) => !r.inv.void && r.inv.paid && !r.inv.staffPaid)
-    .sort((a, b) => (String(a.inv.paidDate || "") < String(b.inv.paidDate || "") ? -1 : 1));
-  const staffPaid = past.filter((r) => !r.inv.void && r.inv.paid && r.inv.staffPaid)
-    .sort((a, b) => (String(a.inv.staffPaidDate || "") < String(b.inv.staffPaidDate || "") ? 1 : -1));
+  const toPay = past.filter((r) => !r.inv.void && r.inv.paid && !r.inv.staffPaid);
+  const staffPaid = past.filter((r) => !r.inv.void && r.inv.paid && r.inv.staffPaid);
 
-  markAllStaffPaidBtn.hidden = toPay.length < 2;
   togglePaidBtn.hidden = !staffPaid.length;
   togglePaidBtn.textContent = showPaid ? "Hide" : `Show (${staffPaid.length})`;
   voidCard.hidden = !voided.length;
@@ -876,6 +906,7 @@ invoiceBody.addEventListener("click", async (e) => {
     render();
     return;
   }
+  if (action === "person-paid" && row && row.inv) return togglePersonPaid(row, btn.dataset.person);
   // A row's own Mark Client Paid / Mark Staff Paid button (works without
   // opening the row).
   if ((action === "staff-paid" || action === "mark-paid") && btn.dataset.id) {
@@ -905,19 +936,6 @@ invoiceBody.addEventListener("click", async (e) => {
 togglePaidBtn.addEventListener("click", () => {
   showPaid = !showPaid;
   render();
-});
-
-markAllStaffPaidBtn.addEventListener("click", async () => {
-  const due = invoices.filter((i) => i.paid && !i.void && !i.staffPaid);
-  if (!due.length) return;
-  if (!(await confirmDialog(`All ${due.length} paid invoices will show staff as paid.`, { title: "Mark all staff paid?", confirmText: "Mark All Staff Paid" }))) return;
-  try {
-    const now = new Date().toISOString();
-    await Promise.all(due.map((i) => Invoices.update(i.id, { staffPaid: true, staffPaidDate: now })));
-    showToast(`Staff paid for ${due.length} invoices.`);
-  } catch (err) {
-    showToast("Error: " + err.message);
-  }
 });
 
 toggleVoidBtn.addEventListener("click", () => {
@@ -1615,21 +1633,90 @@ async function markPaid(inv) {
 }
 
 // The step after the client pays: staff paid for this invoice's hours and
-// expenses. Staff see it on their Dashboard. Easy to undo, so no confirm.
-async function markStaffPaid(inv) {
+// expenses, person by person (staffPaidBy: { personId: date }). Once all are
+// paid, staffPaid is set and the invoice moves to Staff Paid; unmarking anyone
+// moves it back. Staff see it on their Dashboard. Easy to undo, so no confirm.
+const staffPaidFields = (inv) => ({
+  staffPaidBy: { ...(inv.staffPaidBy || {}) }, staffPaid: !!inv.staffPaid, staffPaidDate: inv.staffPaidDate || null,
+});
+
+async function saveStaffPaid(inv, fields, message) {
+  const before = staffPaidFields(inv);
   try {
-    await Invoices.update(inv.id, { staffPaid: true, staffPaidDate: new Date().toISOString() });
-    showToast(`Staff paid for invoice ${inv.invoiceNumber}.`);
+    await Invoices.update(inv.id, fields);
+    showToast(message, { action: "Undo", onAction: () => Invoices.update(inv.id, before).catch((err) => showToast("Error: " + err.message)) });
   } catch (err) {
     showToast("Error: " + err.message);
   }
 }
 
+// Paid dates for everyone marked paid; older invoices marked all at once
+// count as everyone paid on that date.
+function paidMap(inv, ids) {
+  const map = { ...(inv.staffPaidBy || {}) };
+  if (inv.staffPaid) ids.forEach((id) => { if (!map[id]) map[id] = inv.staffPaidDate || new Date().toISOString(); });
+  return map;
+}
+
+function rowFor(inv) {
+  return invoiceRows().find((r) => r.inv.id === inv.id);
+}
+
+async function togglePersonPaid(row, personId) {
+  const inv = row.inv;
+  const { ids } = staffPaidState(row);
+  if (!ids.includes(personId)) return;
+  const map = paidMap(inv, ids);
+  const name = people.find((p) => p.id === personId)?.name || "Staff";
+  const now = new Date().toISOString();
+  if (map[personId]) delete map[personId];
+  else map[personId] = now;
+  const all = ids.every((id) => map[id]);
+  const fields = { staffPaidBy: map, staffPaid: all, staffPaidDate: all ? (inv.staffPaid ? inv.staffPaidDate || now : now) : null };
+  const message = map[personId]
+    ? (all ? `Staff paid for invoice ${inv.invoiceNumber}.` : `${name} marked paid.`)
+    : `${name} marked unpaid.`;
+  return saveStaffPaid(inv, fields, message);
+}
+
+async function markStaffPaid(inv) {
+  const row = rowFor(inv);
+  const ids = row ? staffPaidState(row).ids : [];
+  const now = new Date().toISOString();
+  const map = paidMap(inv, ids);
+  ids.forEach((id) => { if (!map[id]) map[id] = now; });
+  return saveStaffPaid(inv, { staffPaidBy: map, staffPaid: true, staffPaidDate: now }, `Staff paid for invoice ${inv.invoiceNumber}.`);
+}
+
 async function markStaffUnpaid(inv) {
-  if (!(await confirmDialog("It goes back to needing staff paid.", { title: "Undo staff paid?", confirmText: "Undo Staff Paid" }))) return;
+  if (!(await confirmDialog("Everyone on it goes back to unpaid.", { title: "Undo staff paid?", confirmText: "Undo Staff Paid" }))) return;
+  return saveStaffPaid(inv, { staffPaidBy: {}, staffPaid: false, staffPaidDate: null }, "Back to staff not paid.");
+}
+
+// ---------- One time: BU- on old Cache County invoices ----------
+// Cache County invoices from before the Nov 13, 2026 invoice came over from
+// Bike Utah; their numbers get "BU-" in front so they stand apart. Opening
+// invoice.html?bu lists them and asks first. Remove once it's run on live.
+const BU_BEFORE = "2026-11-13";
+let buAsked = false;
+async function offerBuNumbers() {
+  if (buAsked || !new URLSearchParams(location.search).has("bu") || !invoicesLoaded || !projects.length) return;
+  buAsked = true;
+  history.replaceState(null, "", location.pathname);
+  const nameOf = (inv) => projects.find((p) => p.id === inv.projectId)?.name || inv.projectName || "";
+  const old = invoices
+    .filter((i) => /cache county/i.test(nameOf(i)) && String(i.date || "") < BU_BEFORE
+      && i.invoiceNumber && !/^BU-/i.test(i.invoiceNumber))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (!old.length) return alertDialog("No Cache County invoices before Nov 13 are left without BU-.", "Nothing to change");
+  const list = old.map((i) => `${shortDate(i.date)}: ${i.invoiceNumber} → BU-${i.invoiceNumber}`).join("\n");
+  if (!(await confirmDialog(list, { title: `Add BU- to ${old.length} Cache County invoice${old.length === 1 ? "" : "s"}?`, confirmText: "Add BU-" }))) return;
   try {
-    await Invoices.update(inv.id, { staffPaid: false, staffPaidDate: null });
-    showToast("Back to staff not paid.");
+    await Invoices.updateMany(old.map((i) => [i.id, { invoiceNumber: `BU-${i.invoiceNumber}` }]));
+    showToast(`${old.length} invoice number${old.length === 1 ? "" : "s"} changed.`, {
+      action: "Undo",
+      onAction: () => Invoices.updateMany(old.map((i) => [i.id, { invoiceNumber: i.invoiceNumber }])).catch((err) => showToast("Error: " + err.message)),
+    });
   } catch (err) {
     showToast("Error: " + err.message);
   }

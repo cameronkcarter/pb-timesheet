@@ -643,5 +643,13 @@ export const Invoices = {
   add: (data) => add("invoices", { paid: false, paidDate: null, ...data }),
   create: createInvoice,
   update: (id, data) => update("invoices", id, data),
+  // Several invoices changed together in one batched write: [[id, data], ...]
+  updateMany: async (changes) => {
+    if (IS_STAGING) { for (const [id, data] of changes) await updateTest("invoices", id, data); return; }
+    await authReady;
+    const batch = writeBatch(db);
+    changes.forEach(([id, data]) => batch.update(doc(db, "invoices", id), data));
+    await batch.commit();
+  },
   remove: (id) => remove("invoices", id),
 };

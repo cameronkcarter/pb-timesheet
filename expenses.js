@@ -91,7 +91,19 @@ export function expenseStaffPaid(e, invoices = []) {
   if (!e.invoiceId) return !!e.paid;
   const inv = invoices.find((i) => i.id === e.invoiceId);
   if (!inv) return !!e.paid;
-  return !!inv.paid && !!inv.staffPaid;
+  return !!inv.paid && staffPaidFor(inv, e.personId);
+}
+
+// Staff paid for an invoice, person by person (staffPaidBy: { personId:
+// date }), or everyone at once (staffPaid, set once all are paid, and how
+// older invoices were marked).
+export function staffPaidFor(inv, personId) {
+  if (!inv) return false;
+  return !!inv.staffPaid || !!(personId && inv.staffPaidBy && inv.staffPaidBy[personId]);
+}
+export function staffPaidDateFor(inv, personId) {
+  if (!inv) return null;
+  return (personId && inv.staffPaidBy && inv.staffPaidBy[personId]) || (inv.staffPaid ? inv.staffPaidDate || null : null);
 }
 
 // project (optional): Pursuit expenses have no invoice or client.
