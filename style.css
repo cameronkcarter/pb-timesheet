@@ -2463,14 +2463,8 @@ table.inv-labor { table-layout: fixed; }
 /* Staff paid, person by person: the Paid column joins the Staff Pay group. */
 .inv-labor.has-paid td.g-pay:nth-child(6), .inv-labor.has-paid th.g-pay:nth-child(6) { border-right: none; }
 .inv-labor.has-paid .g-paid { border-right: 1px solid var(--border-strong); }
-.inv-labor button.paid-toggle {
-  min-width: 72px; min-height: 26px; margin: 0; padding: 2px 10px;
-  font-size: 12px; font-weight: 600; border-radius: var(--chip-radius);
-  background: transparent; color: var(--text-muted); border: 1px solid var(--input-border);
-}
-.inv-labor button.paid-toggle:hover { background: var(--surface-2); color: var(--text); }
-.inv-labor button.paid-toggle.on { background: var(--green-tint); color: var(--green); border-color: transparent; }
-.inv-labor button.paid-toggle.on:hover { background: var(--green-tint); color: var(--green-ink); }
+.inv-labor .g-paid { text-align: center; }
+.inv-labor input.paid-check { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
 
 /* ---------- Admin: pending approval ---------- */
 .appr-head {
