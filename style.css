@@ -2465,8 +2465,12 @@ table.inv-labor { table-layout: fixed; }
 .inv-labor.has-paid td.g-pay:nth-child(6), .inv-labor.has-paid th.g-pay:nth-child(6) { border-right: none; }
 .inv-labor.has-paid .g-paid { border-right: 1px solid var(--border-strong); }
 .inv-labor .g-paid { text-align: center; }
-.inv-labor .paid-all-label { display: inline-flex; align-items: center; gap: 5px; margin: 0; cursor: pointer; }
-.inv-labor input.paid-check, .inv-labor input.paid-all { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
+.inv-labor button.paid-all-btn {
+  margin: 0; padding: 2px 8px; min-height: 0; font-size: 11px; font-weight: 600; white-space: nowrap;
+  background: var(--tint); color: var(--primary); border: 1px solid var(--primary); border-radius: var(--chip-radius);
+}
+.inv-labor button.paid-all-btn:hover { background: var(--primary); color: #fff; }
+.inv-labor input.paid-check { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
 
 /* ---------- Admin: pending approval ---------- */
 .appr-head {

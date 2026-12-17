@@ -421,13 +421,13 @@ function peopleHtml(rowKey, entries, fallbackRows, { unbilled = [], staffExps = 
     return `<td class="g-pay g-paid"><input type="checkbox" class="paid-check" data-person="${esc(personId)}" ${on ? "checked" : ""}
       aria-label="${esc(name)} paid" ${date ? `title="Paid ${esc(shortDate(date))}"` : ""} /></td>`;
   };
-  // The Paid header box checks (or clears) everyone on the invoice.
+  // The Paid header's Mark All marks everyone on the invoice paid (Unmark All
+  // once they are). Left out when only one person is on it.
   const allPaidTh = (list) => {
     const ids = list.map((r) => r.personId).filter(Boolean);
-    const n = ids.filter((id) => staffPaidFor(inv, id)).length;
-    const all = ids.length && n === ids.length;
-    return `<th class="g-pay g-paid"><label class="paid-all-label" title="${all ? "Everyone paid" : "Mark everyone paid"}"><input type="checkbox" class="paid-all" ${all ? "checked" : ""} ${n && !all ? "data-some" : ""}
-      aria-label="Everyone paid" /> All</label></th>`;
+    if (ids.length < 2) return '<th class="g-pay g-paid"></th>';
+    const all = ids.every((id) => staffPaidFor(inv, id));
+    return `<th class="g-pay g-paid"><button type="button" class="paid-all-btn" data-action="paid-all" data-all="${all ? 1 : 0}">${all ? "Unmark All" : "Mark All"}</button></th>`;
   };
   return `<table class="inv-people inv-labor ${paidCol ? "has-paid" : ""}">
     <colgroup><col /><col class="c-hours" /><col class="c-rate" /><col class="c-amt" /><col class="c-rate" /><col class="c-amt" /><col class="c-notes" /></colgroup>
@@ -609,7 +609,7 @@ function detailHtml(row) {
       <div class="inv-actions">${canPdf ? '<button type="button" class="secondary" data-action="pdf">View PDF</button>' : ""}</div>`;
   }
   // Paid: client paid us, then staff are paid for it, person by person
-  // (Paid checkboxes; the one in the Paid header does everyone).
+  // (Paid checkboxes; Mark All in the Paid header does everyone).
   // Going back a step (Void, Undo) sits on the left; the next step on the right.
   const st = staffPaidState(row);
   const anyPaid = inv.staffPaid || st.paid > 0;
@@ -680,8 +680,6 @@ function render(force = false) {
 
   paidBody.innerHTML = paid.length ? invTable(paid)
     : `<div class="empty">${paidAll.length ? "None match." : "None yet."}</div>`;
-  // A Paid header box with some people paid shows a dash.
-  paidBody.querySelectorAll("input.paid-all[data-some]").forEach((b) => { b.indeterminate = true; });
 
   voidBody.innerHTML = showVoid && voided.length ? invTable(voided, false) : "";
 }
@@ -876,11 +874,9 @@ invoiceBody.addEventListener("input", (e) => {
 // the redraw doesn't jump the cursor back to the month.
 let lastDateKey = 0;
 invoiceBody.addEventListener("change", (e) => {
-  if (e.target.matches("input.paid-check, input.paid-all")) {
+  if (e.target.matches("input.paid-check")) {
     const row = currentRow();
-    if (!row || !row.inv) return;
-    if (e.target.matches(".paid-all")) return e.target.checked ? markStaffPaid(row.inv) : markStaffUnpaid(row.inv);
-    togglePersonPaid(row, e.target.dataset.person);
+    if (row && row.inv) togglePersonPaid(row, e.target.dataset.person);
     return;
   }
   const field = e.target.dataset.field;
@@ -940,6 +936,7 @@ invoiceBody.addEventListener("click", async (e) => {
   }
   if (action === "record-sub") return subEditor.open(null, { kind: "sub", projectId: row.project.id, subId: btn.dataset.sub });
   if (action === "pdf") return viewPdf(row.inv, btn);
+  if (action === "paid-all") return btn.dataset.all === "1" ? markStaffUnpaid(row.inv) : markStaffPaid(row.inv);
   if (action === "mark-paid") return markPaid(row.inv);
   if (action === "mark-unpaid") return markUnpaid(row.inv);
   if (action === "void") return voidInvoice(row.inv);
