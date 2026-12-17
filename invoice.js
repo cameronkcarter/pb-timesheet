@@ -41,9 +41,10 @@ const invoiceBody = document.getElementById("invoiceBody");
 const nextBody = document.getElementById("nextBody");
 const pastBody = document.getElementById("pastBody");
 const subBody = document.getElementById("subBody");
-const togglePaidBtn = document.getElementById("togglePaid");
+const paidYearSel = document.getElementById("paidYear");
+const paidProjectSel = document.getElementById("paidProject");
+const paidUnpaidBox = document.getElementById("paidStaffUnpaid");
 const paidBody = document.getElementById("paidBody");
-const staffPaidBody = document.getElementById("staffPaidBody");
 const voidCard = document.getElementById("voidCard");
 const voidBody = document.getElementById("voidBody");
 const toggleVoidBtn = document.getElementById("toggleVoid");
@@ -100,7 +101,7 @@ function nextInvoiceNumber() {
 const drafts = {};        // projectId -> { number, from, to } typed over
 let openRow = null;       // "next:<projectId>" or "inv:<invoiceId>"
 let openNotes = null;     // personId whose notes show in the open row
-let showPaid = false;    // staff-paid invoices
+const paidFilter = { year: "", project: "", unpaid: false }; // Client Paid filters
 let showVoid = false;
 let renderDeferred = false;
 
@@ -417,11 +418,19 @@ function peopleHtml(rowKey, entries, fallbackRows, { unbilled = [], staffExps = 
     return `<td class="g-pay g-paid"><input type="checkbox" class="paid-check" data-person="${esc(personId)}" ${on ? "checked" : ""}
       aria-label="${esc(name)} paid" ${date ? `title="Paid ${esc(shortDate(date))}"` : ""} /></td>`;
   };
+  // The Paid header box checks (or clears) everyone on the invoice.
+  const allPaidTh = (list) => {
+    const ids = list.map((r) => r.personId).filter(Boolean);
+    const n = ids.filter((id) => staffPaidFor(inv, id)).length;
+    const all = ids.length && n === ids.length;
+    return `<th class="g-pay g-paid"><input type="checkbox" class="paid-all" ${all ? "checked" : ""} ${n && !all ? "data-some" : ""}
+      aria-label="Everyone paid" title="${all ? "Everyone paid" : "Mark everyone paid"}" /></th>`;
+  };
   return `<table class="inv-people inv-labor ${paidCol ? "has-paid" : ""}">
     <colgroup><col /><col class="c-hours" /><col class="c-rate" /><col class="c-amt" /><col class="c-rate" /><col class="c-amt" /><col class="c-notes" /></colgroup>
     <thead>
       <tr class="inv-col-groups"><th></th><th></th><th colspan="2" class="g-bill">Billed to Client</th><th colspan="${paidCol ? 3 : 2}" class="g-pay">Staff Pay</th>${paidCol ? "" : "<th></th>"}</tr>
-      <tr><th>Person</th><th class="num">Hours</th><th class="num g-bill">Rate</th><th class="num g-bill">Amount</th><th class="num g-pay">Rate</th><th class="num g-pay">Amount</th>${paidCol ? '<th class="g-pay g-paid">Paid</th>' : "<th></th>"}</tr>
+      <tr><th>Person</th><th class="num">Hours</th><th class="num g-bill">Rate</th><th class="num g-bill">Amount</th><th class="num g-pay">Rate</th><th class="num g-pay">Amount</th>${paidCol ? allPaidTh(rows) : "<th></th>"}</tr>
     </thead>
     <tbody>${rows.map((r) => {
       const notes = entries.filter((e) => e.personId === r.personId && e.note)
@@ -597,19 +606,15 @@ function detailHtml(row) {
       <div class="inv-actions">${canPdf ? '<button type="button" class="secondary" data-action="pdf">View PDF</button>' : ""}</div>`;
   }
   // Paid: client paid us, then staff are paid for it, person by person
-  // (Paid / Unpaid) or all at once (Mark All Staff Paid).
+  // (Paid checkboxes; the one in the Paid header does everyone).
   // Going back a step (Void, Undo) sits on the left; the next step on the right.
   const st = staffPaidState(row);
   const anyPaid = inv.staffPaid || st.paid > 0;
   const back = !inv.paid
     ? '<button type="button" class="btn-void" data-action="void">Void Invoice</button>'
-    : anyPaid
-      ? '<button type="button" class="btn-undo" data-action="staff-unpaid">Undo Staff Paid</button>'
+    : anyPaid ? ""
       : '<button type="button" class="btn-undo" data-action="mark-unpaid">Undo Client Paid</button>';
-  const next = !inv.paid
-    ? '<button type="button" data-action="mark-paid">Mark Client Paid</button>'
-    : inv.staffPaid ? ""
-      : '<button type="button" data-action="staff-paid">Mark All Staff Paid</button>';
+  const next = !inv.paid ? '<button type="button" data-action="mark-paid">Mark Client Paid</button>' : "";
   const steps = inv.paid ? [
     `Client paid${inv.paidDate ? " " + shortDate(inv.paidDate) : ""}`,
     inv.staffPaid ? `Staff paid${inv.staffPaidDate ? " " + shortDate(inv.staffPaidDate) : ""}`
@@ -629,7 +634,7 @@ function detailHtml(row) {
 
 function render(force = false) {
   // Don't redraw under someone typing in an invoice # or billing period.
-  if (!force && invoiceBody.contains(document.activeElement) && document.activeElement.matches("input")) {
+  if (!force && invoiceBody.contains(document.activeElement) && document.activeElement.matches("input:not([type=checkbox])")) {
     renderDeferred = true;
     return;
   }
@@ -638,14 +643,14 @@ function render(force = false) {
   renderSubInvoices();
   const next = nextRows();
   const past = invoiceRows();
-  // 2 Sent (waiting on the client) → 3 Client Paid (pay staff) → 4 Staff Paid.
+  // 2 Sent (waiting on the client) → 3 Client Paid (staff paid person by person).
   const sent = past.filter((r) => !r.inv.void && !r.inv.paid);
   const voided = past.filter((r) => r.inv.void);
-  const toPay = past.filter((r) => !r.inv.void && r.inv.paid && !r.inv.staffPaid);
-  const staffPaid = past.filter((r) => !r.inv.void && r.inv.paid && r.inv.staffPaid);
-
-  togglePaidBtn.hidden = !staffPaid.length;
-  togglePaidBtn.textContent = showPaid ? "Hide" : `Show (${staffPaid.length})`;
+  const paidAll = past.filter((r) => !r.inv.void && r.inv.paid);
+  renderPaidFilters(paidAll);
+  const paid = paidAll.filter((r) => (!paidFilter.year || String(r.inv.date || "").startsWith(paidFilter.year))
+    && (!paidFilter.project || r.inv.projectId === paidFilter.project)
+    && (!paidFilter.unpaid || !r.inv.staffPaid));
   voidCard.hidden = !voided.length;
   toggleVoidBtn.textContent = showVoid ? "Hide" : `Show (${voided.length})`;
 
@@ -671,12 +676,10 @@ function render(force = false) {
   pastBody.innerHTML = sent.length ? invTable(sent)
     : `<div class="empty">${past.length ? "Nothing outstanding." : "No invoices yet."}</div>`;
 
-  paidBody.innerHTML = toPay.length ? invTable(toPay)
-    : `<div class="empty">${staffPaid.length ? "Staff are paid for every paid invoice." : "None yet."}</div>`;
-
-  // Staff Paid only grows, so it stays closed unless asked for.
-  staffPaidBody.innerHTML = !staffPaid.length ? '<div class="empty">None yet.</div>'
-    : showPaid ? invTable(staffPaid) : "";
+  paidBody.innerHTML = paid.length ? invTable(paid)
+    : `<div class="empty">${paidAll.length ? "None match." : "None yet."}</div>`;
+  // A Paid header box with some people paid shows a dash.
+  paidBody.querySelectorAll("input.paid-all[data-some]").forEach((b) => { b.indeterminate = true; });
 
   voidBody.innerHTML = showVoid && voided.length ? invTable(voided, false) : "";
 }
@@ -871,9 +874,11 @@ invoiceBody.addEventListener("input", (e) => {
 // the redraw doesn't jump the cursor back to the month.
 let lastDateKey = 0;
 invoiceBody.addEventListener("change", (e) => {
-  if (e.target.matches("input.paid-check")) {
+  if (e.target.matches("input.paid-check, input.paid-all")) {
     const row = currentRow();
-    if (row && row.inv) togglePersonPaid(row, e.target.dataset.person);
+    if (!row || !row.inv) return;
+    if (e.target.matches(".paid-all")) return e.target.checked ? markStaffPaid(row.inv) : markStaffUnpaid(row.inv);
+    togglePersonPaid(row, e.target.dataset.person);
     return;
   }
   const field = e.target.dataset.field;
@@ -916,10 +921,10 @@ invoiceBody.addEventListener("click", async (e) => {
   }
   // A row's own Mark Client Paid / Mark Staff Paid button (works without
   // opening the row).
-  if ((action === "staff-paid" || action === "mark-paid") && btn.dataset.id) {
+  if (action === "mark-paid" && btn.dataset.id) {
     const inv = invoices.find((i) => i.id === btn.dataset.id);
     if (!inv) return;
-    return action === "staff-paid" ? markStaffPaid(inv) : markPaid(inv);
+    return markPaid(inv);
   }
   if (!row) return;
   if (action === "preview" || action === "generate") return generate(row, action === "preview");
@@ -936,14 +941,22 @@ invoiceBody.addEventListener("click", async (e) => {
   if (action === "mark-paid") return markPaid(row.inv);
   if (action === "mark-unpaid") return markUnpaid(row.inv);
   if (action === "void") return voidInvoice(row.inv);
-  if (action === "staff-paid") return markStaffPaid(row.inv);
-  if (action === "staff-unpaid") return markStaffUnpaid(row.inv);
 });
 
-togglePaidBtn.addEventListener("click", () => {
-  showPaid = !showPaid;
-  render();
-});
+// Client Paid filters: year, project, and invoices still owing staff.
+function renderPaidFilters(rows) {
+  const years = [...new Set(rows.map((r) => String(r.inv.date || "").slice(0, 4)).filter(Boolean))].sort().reverse();
+  const projs = [...new Map(rows.filter((r) => r.project).map((r) => [r.project.id, r.project])).values()];
+  if (paidFilter.year && !years.includes(paidFilter.year)) paidFilter.year = "";
+  if (paidFilter.project && !projs.some((p) => p.id === paidFilter.project)) paidFilter.project = "";
+  paidYearSel.innerHTML = `<option value="">All years</option>${years.map((y) => `<option ${y === paidFilter.year ? "selected" : ""}>${y}</option>`).join("")}`;
+  paidProjectSel.innerHTML = `<option value="">All projects</option>${sortProjects(projs).map((p) =>
+    `<option value="${esc(p.id)}" ${p.id === paidFilter.project ? "selected" : ""}>${esc(projectShortName(p))}</option>`).join("")}`;
+  paidUnpaidBox.checked = paidFilter.unpaid;
+}
+paidYearSel.addEventListener("change", () => { paidFilter.year = paidYearSel.value; openRow = null; render(true); });
+paidProjectSel.addEventListener("change", () => { paidFilter.project = paidProjectSel.value; openRow = null; render(true); });
+paidUnpaidBox.addEventListener("change", () => { paidFilter.unpaid = paidUnpaidBox.checked; openRow = null; render(true); });
 
 toggleVoidBtn.addEventListener("click", () => {
   showVoid = !showVoid;
@@ -1696,7 +1709,6 @@ async function markStaffPaid(inv) {
 }
 
 async function markStaffUnpaid(inv) {
-  if (!(await confirmDialog("Everyone on it goes back to unpaid.", { title: "Undo staff paid?", confirmText: "Undo Staff Paid" }))) return;
   return saveStaffPaid(inv, { staffPaidBy: {}, staffPaid: false, staffPaidDate: null }, "Back to staff not paid.");
 }
 

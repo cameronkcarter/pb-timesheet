@@ -40,18 +40,13 @@
     <div class="card inv-card" data-step="clientpaid" id="paid">
       <div class="card-head inv-head">
         <h2><span class="inv-num">3</span>Client Paid</h2>
+        <div class="inv-filters">
+          <select id="paidYear" aria-label="Year"></select>
+          <select id="paidProject" aria-label="Project"></select>
+          <label class="inv-filter-check"><input type="checkbox" id="paidStaffUnpaid" /> Staff unpaid</label>
+        </div>
       </div>
       <div id="paidBody"></div>
-    </div>
-
-    <div class="inv-flow" data-step="staffpaid"></div>
-
-    <div class="card inv-card" data-step="staffpaid" id="staffPaidCard">
-      <div class="card-head inv-head">
-        <h2><span class="inv-num">4</span>Staff Paid</h2>
-        <button type="button" id="togglePaid" class="link-btn" hidden></button>
-      </div>
-      <div id="staffPaidBody"></div>
     </div>
 
     <div class="inv-side">

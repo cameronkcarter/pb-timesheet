@@ -1879,10 +1879,12 @@ table.pay-table {
 .inv-card.inv-compact > .inv-head { min-height: 38px; padding: 5px 20px; }
 .inv-card.inv-compact > .inv-head h2 { font-size: 15px; }
 #voidCard[hidden] { display: none; }
-.inv-card:has(#voidBody:empty) > .inv-head,
-.inv-card:has(#staffPaidBody:empty) > .inv-head { margin-bottom: 0; }
-.inv-card:has(#voidBody:empty),
-.inv-card:has(#staffPaidBody:empty) { padding-bottom: 0; }
+.inv-card:has(#voidBody:empty) > .inv-head { margin-bottom: 0; }
+.inv-filters { display: flex; align-items: center; gap: 8px; }
+.inv-filters select { margin: 0; width: auto; max-width: 200px; padding: 4px 8px; font-size: 13px; }
+.inv-filter-check { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 500; color: var(--step-ink); cursor: pointer; white-space: nowrap; }
+.inv-filter-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.inv-card:has(#voidBody:empty) { padding-bottom: 0; }
 
 /* One grid for every Invoices table: same columns, same widths, with
    light column lines, so everything lines up down the page. */
@@ -2464,7 +2466,7 @@ table.inv-labor { table-layout: fixed; }
 .inv-labor.has-paid td.g-pay:nth-child(6), .inv-labor.has-paid th.g-pay:nth-child(6) { border-right: none; }
 .inv-labor.has-paid .g-paid { border-right: 1px solid var(--border-strong); }
 .inv-labor .g-paid { text-align: center; }
-.inv-labor input.paid-check { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
+.inv-labor input.paid-check, .inv-labor input.paid-all { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
 
 /* ---------- Admin: pending approval ---------- */
 .appr-head {
@@ -4162,9 +4164,9 @@ h3 { font-size: 15px; margin: 0 0 8px; }
 .field-grid.field { margin-top: 14px; }
 .sheet-section.first { margin-top: 0; padding-top: 0; border-top: none; }
 
-/* ---------- Nav: Approvals and the admin tabs in a tinted group ---------- */
-/* Groups: Dashboard, Timesheet, Expenses | Projects, Pursuits, then the
-   manage tabs. Your name and the bell sit at the right. */
+/* ---------- Nav: everyone's tabs | admin tabs ---------- */
+/* Dashboard, Timesheet, Expenses, a line, then Projects through Analytics
+   (admins; Approvals for project managers too). Your name sits at the right. */
 nav .nav-sep {
   width: 1px;
   height: 20px;
@@ -4172,17 +4174,7 @@ nav .nav-sep {
   background: rgba(255, 255, 255, 0.22);
 }
 nav .nav-spacer { flex: 1; }
-nav .nav-manage {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: 12px;
-  padding: 3px;
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
-}
-nav .nav-manage a { padding: 5px 11px; }
+nav .nav-manage { display: flex; align-items: center; gap: 4px; }
 @media (max-width: 1320px) { /* room for every tab */
   nav a { padding: 8px 10px; }
 }
