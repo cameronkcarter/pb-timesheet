@@ -426,8 +426,8 @@ function peopleHtml(rowKey, entries, fallbackRows, { unbilled = [], staffExps = 
     const ids = list.map((r) => r.personId).filter(Boolean);
     const n = ids.filter((id) => staffPaidFor(inv, id)).length;
     const all = ids.length && n === ids.length;
-    return `<th class="g-pay g-paid"><input type="checkbox" class="paid-all" ${all ? "checked" : ""} ${n && !all ? "data-some" : ""}
-      aria-label="Everyone paid" title="${all ? "Everyone paid" : "Mark everyone paid"}" /></th>`;
+    return `<th class="g-pay g-paid"><label class="paid-all-label" title="${all ? "Everyone paid" : "Mark everyone paid"}"><input type="checkbox" class="paid-all" ${all ? "checked" : ""} ${n && !all ? "data-some" : ""}
+      aria-label="Everyone paid" /> All</label></th>`;
   };
   return `<table class="inv-people inv-labor ${paidCol ? "has-paid" : ""}">
     <colgroup><col /><col class="c-hours" /><col class="c-rate" /><col class="c-amt" /><col class="c-rate" /><col class="c-amt" /><col class="c-notes" /></colgroup>
