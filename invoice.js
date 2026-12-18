@@ -1525,7 +1525,7 @@ function downloadCurrent(row) {
 
 function sentHintHtml(row) {
   return downloaded[row.project.id] && !downloadCurrent(row)
-    ? `${WARN} Changed since the download` : "";
+    ? `${WARN} Invoice changed since last download` : "";
 }
 
 // While a field is typed (no redraw yet).
@@ -1568,7 +1568,7 @@ async function markSent(row) {
   const { project, entries, exps } = row;
   if (!project || (entries.length === 0 && exps.length === 0) || generating) return;
   if (!downloadCurrent(row)) {
-    showToast(downloaded[project.id] ? "Changed since the download. Download the PDF again." : "Download the PDF first.");
+    showToast(downloaded[project.id] ? "Invoice changed since last download. Download the PDF again." : "Download the PDF first.");
     return syncSentButton(row);
   }
   const invoiceNumber = row.number.trim() || nextInvoiceNumber();
@@ -1583,7 +1583,7 @@ async function markSent(row) {
     { title: `Mark invoice ${invoiceNumber} sent?`, confirmText: "Mark Sent" },
   ))) return;
   // Something may have changed while the box was open.
-  if (!downloadCurrent(row)) { showToast("Changed since the download. Download the PDF again."); return render(true); }
+  if (!downloadCurrent(row)) { showToast("Invoice changed since last download. Download the PDF again."); return render(true); }
   generating = true;
   try {
     const invoiceDate = new Date(downloaded[project.id].date);

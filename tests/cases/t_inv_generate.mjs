@@ -42,7 +42,7 @@ export default async ({ w, $, $$, click, data, ok, sleep }) => {
   const orig = num.value;
   num.value = orig + "X"; num.dispatchEvent(new w.Event("input", { bubbles: true }));
   await sleep(50);
-  ok(sent().disabled && /Changed since the download/.test($(".inv-sent-hint")?.textContent || ""), "number change needs a new download");
+  ok(sent().disabled && /Invoice changed since last download/.test($(".inv-sent-hint")?.textContent || ""), "number change needs a new download");
   num.value = orig; num.dispatchEvent(new w.Event("input", { bubbles: true }));
   await sleep(50);
   ok(!sent().disabled, "back to the downloaded number: ready again");
