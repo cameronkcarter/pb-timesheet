@@ -599,7 +599,7 @@ function detailHtml(row) {
         ${waiting ? `<a class="entry-status warn inv-warn" href="approvals.html"><span class="entry-status-icon" aria-hidden="true">&#9888;</span>${waiting} awaiting approval won't be included &middot; <u>See approvals</u></a>` : ""}
         <span class="inv-sent-hint" id="invSentHint-${esc(row.project.id)}">${sentHintHtml(row)}</span>
         <button type="button" class="secondary" data-action="download" ${canCreate ? "" : "disabled"}>Download PDF</button>
-        <button type="button" data-action="mark-sent" ${canCreate && downloadCurrent(row) ? "" : "disabled"}>Mark Invoice Sent</button>
+        <span class="inv-sent-wrap" title="${esc(canCreate ? sentTip(row) : "")}"><button type="button" data-action="mark-sent" ${canCreate && downloadCurrent(row) ? "" : "disabled"}>Mark Invoice Sent</button></span>
       </div>`;
   }
   const inv = row.inv;
@@ -1502,16 +1502,14 @@ function showPdfPreview(blob, filename, { title, note }) {
 // and expenses. It works only once the PDF has been downloaded, and only
 // while nothing on it (number, dates, hours, expenses) has changed since,
 // so what's saved is what was sent. The invoice date is the download's.
-const DL_KEY = "pb_inv_downloaded";
-let downloaded = {};
-try { downloaded = JSON.parse(localStorage.getItem(DL_KEY)) || {}; } catch (_) { /* no storage */ }
-const storeDownloaded = () => { try { localStorage.setItem(DL_KEY, JSON.stringify(downloaded)); } catch (_) { /* no storage */ } };
+// Kept in this page only, by project: a reload means downloading again.
+const downloaded = {};
 
 // Everything the PDF shows, as one string, to spot any change.
 function invoiceSig(row) {
   const { project, entries, exps } = row;
   return JSON.stringify({
-    number: row.number.trim() || nextInvoiceNumber(), from: row.from, to: row.to,
+    project: project.id, number: row.number.trim() || nextInvoiceNumber(), from: row.from, to: row.to,
     computed: computeInvoiceData(project, entries, exps),
     ids: [...entries, ...row.unbilled].map((e) => e.id).sort(),
     receipts: exps.map((e) => [e.id, e.receipt || null]),
@@ -1528,10 +1526,18 @@ function sentHintHtml(row) {
     ? `${WARN} Invoice changed since last download` : "";
 }
 
+// Hover text on a greyed-out Mark Invoice Sent.
+function sentTip(row) {
+  if (downloadCurrent(row)) return "";
+  return downloaded[row.project.id] ? "Invoice changed since last download" : "Download PDF first";
+}
+
 // While a field is typed (no redraw yet).
 function syncSentButton(row) {
   const btn = invoiceBody.querySelector('[data-action="mark-sent"]');
-  if (btn) btn.disabled = !(row.entries.length || row.exps.length) || !downloadCurrent(row);
+  const can = row.entries.length || row.exps.length;
+  if (btn) btn.disabled = !can || !downloadCurrent(row);
+  if (btn?.parentElement) btn.parentElement.title = can ? sentTip(row) : "";
   const hint = invoiceBody.querySelector(`#invSentHint-${CSS.escape(row.project.id)}`);
   if (hint) hint.innerHTML = sentHintHtml(row);
 }
@@ -1554,7 +1560,6 @@ async function downloadInvoice(row) {
     }, exps);
     downloadBlob(built.blob, built.filename);
     downloaded[project.id] = { sig: invoiceSig(row), date: invoiceDate.toISOString() };
-    storeDownloaded();
     pdfNotice(built);
   } catch (err) {
     showToast("Error: " + err.message);
@@ -1592,7 +1597,6 @@ async function markSent(row) {
       periodLabel: periodLabelFor(row.from, row.to), computed: computeInvoiceData(project, entries, exps),
     })) {
       delete downloaded[project.id];
-      storeDownloaded();
     }
   } finally {
     generating = false;

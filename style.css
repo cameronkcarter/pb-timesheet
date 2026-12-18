@@ -2399,6 +2399,9 @@ table.inv-people {
   display: none;
 }
 
+.inv-sent-wrap { display: inline-flex; }
+.inv-sent-wrap button:disabled { pointer-events: none; } /* so the hover text shows */
+
 @media (max-width: 640px) {
   .inv-fields input,
   .inv-fields label:first-child input {

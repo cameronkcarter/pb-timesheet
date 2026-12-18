@@ -28,6 +28,7 @@ export default async ({ w, $, $$, click, data, ok, sleep }) => {
   ok(!$('[data-action="generate"]') && !$('[data-action="preview"]'), "no Generate or Preview buttons");
   const sent = () => $('[data-action="mark-sent"]');
   ok(!!sent() && sent().disabled && /Mark Invoice Sent/.test(sent().textContent), "Mark Invoice Sent waits for a download");
+  ok(sent().parentElement.title === "Download PDF first", "hover says to download first: " + sent().parentElement.title);
   const dl = $('[data-action="download"]');
   ok(!!dl && !dl.disabled && dl.textContent.trim() === "Download PDF", "Download PDF button ready");
   const invBefore = data("invoices").length;
@@ -43,6 +44,7 @@ export default async ({ w, $, $$, click, data, ok, sleep }) => {
   num.value = orig + "X"; num.dispatchEvent(new w.Event("input", { bubbles: true }));
   await sleep(50);
   ok(sent().disabled && /Invoice changed since last download/.test($(".inv-sent-hint")?.textContent || ""), "number change needs a new download");
+  ok(sent().parentElement.title === "Invoice changed since last download", "hover says it changed: " + sent().parentElement.title);
   num.value = orig; num.dispatchEvent(new w.Event("input", { bubbles: true }));
   await sleep(50);
   ok(!sent().disabled, "back to the downloaded number: ready again");
