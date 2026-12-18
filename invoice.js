@@ -90,13 +90,13 @@ function nextInvoiceNumber() {
 
 // ---------- Invoices tables ----------
 // "Ready to invoice": a row per billable project for approved hours not invoiced
-// yet (its next invoice). "Sent invoices": ones already generated, newest first,
+// yet (its next invoice). "Sent invoices": ones marked sent, newest first,
 // paid ones hidden unless asked for. Clicking a row shows each person's
 // hours (with their notes). The next invoice's # and billing period can be
-// edited until it's generated; after that they're locked. Start and end
+// edited until it's marked sent; after that they're locked. Start and end
 // dates that differ from the default are also saved on the project
 // (nextInvoiceFrom / nextInvoiceTo), so they stay across reloads and devices
-// until that invoice is generated.
+// until that invoice is marked sent.
 const drafts = {};        // projectId -> { number, from, to } typed over
 let openRow = null;       // "next:<projectId>" or "inv:<invoiceId>"
 let openNotes = null;     // personId whose notes show in the open row
@@ -595,8 +595,9 @@ function detailHtml(row) {
       ${missingSubsHtml(row)}
       <div class="inv-actions">
         ${waiting ? `<a class="entry-status warn inv-warn" href="approvals.html"><span class="entry-status-icon" aria-hidden="true">&#9888;</span>${waiting} awaiting approval won't be included &middot; <u>See approvals</u></a>` : ""}
-        <button type="button" class="secondary" data-action="preview" ${canCreate ? "" : "disabled"}>Preview PDF</button>
-        <button type="button" data-action="generate" ${canCreate ? "" : "disabled"}>Generate Invoice</button>
+        <span class="inv-sent-hint" id="invSentHint-${esc(row.project.id)}">${sentHintHtml(row)}</span>
+        <button type="button" class="secondary" data-action="download" ${canCreate ? "" : "disabled"}>Download PDF</button>
+        <button type="button" data-action="mark-sent" ${canCreate && downloadCurrent(row) ? "" : "disabled"}>Mark Invoice Sent</button>
       </div>`;
   }
   const inv = row.inv;
@@ -688,7 +689,7 @@ function render(force = false) {
 // line up all the way down the page. Projects use their short names.
 const GRID = `<colgroup><col class="g-date" /><col class="g-num" /><col class="g-proj" /><col class="g-hrs" /><col class="g-amt" /><col class="g-pay" /><col class="g-status" /><col class="g-chev" /></colgroup>`;
 const GRID_HEAD = `<thead><tr><th>Date</th><th>Invoice #</th><th>Project</th><th class="num">Hours</th><th class="num">Amount</th><th class="num">Staff Pay</th><th class="num">Status</th><th></th></tr></thead>`;
-// Rows open with this arrow; the buttons (Generate, Mark Paid…) are inside,
+// Rows open with this arrow; the buttons (Mark Invoice Sent, Mark Paid…) are inside,
 // so nothing gets clicked by accident.
 const chevCell = (open) => `<td class="num"><span class="chev ${open ? "up" : ""}">&#9662;</span></td>`;
 const blank = (cls = "") => `<td class="blank ${cls}">—</td>`;
@@ -849,6 +850,7 @@ invoiceBody.addEventListener("input", (e) => {
   drafts[id] = { ...(drafts[id] || {}), [field]: e.target.value };
   const row = currentRow();
   if (!row) return;
+  syncSentButton(row);
   if (field === "number") {
     const numHint = invoiceBody.querySelector(`#invNumHint-${CSS.escape(id)}`);
     if (numHint) numHint.innerHTML = numberHintHtml(row);
@@ -923,7 +925,8 @@ invoiceBody.addEventListener("click", async (e) => {
     return markPaid(inv);
   }
   if (!row) return;
-  if (action === "preview" || action === "generate") return generate(row, action === "preview");
+  if (action === "download") return downloadInvoice(row);
+  if (action === "mark-sent") return markSent(row);
   // Back to the default start date or invoice #; focus goes to that field.
   if (action === "period-earliest" || action === "period-default-end" || action === "number-default") {
     const field = { "period-earliest": "from", "period-default-end": "to", "number-default": "number" }[action];
@@ -1174,10 +1177,10 @@ async function buildPdf(data) {
   doc.setTextColor(...PURPLE);
   doc.text("INVOICE", marginX, 24);
 
-  if (data.isPreview || IS_STAGING) {
+  if (IS_STAGING) {
     doc.setFontSize(10);
     doc.setTextColor(200, 40, 40);
-    doc.text(IS_STAGING ? "STAGING TEST - not a real invoice" : "PREVIEW - not yet invoiced", marginX, 31);
+    doc.text("STAGING TEST - not a real invoice", marginX, 31);
   }
 
   try {
@@ -1398,7 +1401,7 @@ async function buildPdf(data) {
   });
 
   const periodKey = `${data.invoiceDate.getFullYear()}.${String(data.invoiceDate.getMonth() + 1).padStart(2, "0")}`;
-  return { doc, filename: `${IS_STAGING ? "STAGING_" : data.isPreview ? "PREVIEW_" : ""}Place Builders Invoice_${data.project.name}_${periodKey}.pdf` };
+  return { doc, filename: `${IS_STAGING ? "STAGING_" : ""}Place Builders Invoice_${data.project.name}_${periodKey}.pdf` };
 }
 
 // Receipts read while this page is open, by file, so a second View PDF
@@ -1441,7 +1444,7 @@ function pdfNotice({ blob, failed }) {
   else if (blob.size > BIG_PDF) showToast(`This PDF is ${Math.round(blob.size / 1024 / 1024)} MB, which may be too big to email.`, { sticky: true });
 }
 
-// Shows an invoice PDF in a popup on the page (Preview PDF, View PDF), with
+// Shows a past invoice's PDF in a popup on the page (View PDF), with
 // Download and Close.
 function showPdfPreview(blob, filename, { title, note }) {
   const url = URL.createObjectURL(blob);
@@ -1470,47 +1473,105 @@ function showPdfPreview(blob, filename, { title, note }) {
   document.body.appendChild(overlay);
 }
 
-// Preview PDF: the invoice in a popup, marked PREVIEW; nothing is saved.
-// Generate Invoice: saves it (under Awaiting Payment), locks its hours and
-// expenses, and downloads the PDF.
-let generating = false; // one invoice at a time, so a double click can't make two
+// Download PDF: builds the invoice and downloads it; nothing is saved.
+// Mark Invoice Sent: saves it (under Awaiting Payment) and locks its hours
+// and expenses. It works only once the PDF has been downloaded, and only
+// while nothing on it (number, dates, hours, expenses) has changed since,
+// so what's saved is what was sent. The invoice date is the download's.
+const DL_KEY = "pb_inv_downloaded";
+let downloaded = {};
+try { downloaded = JSON.parse(localStorage.getItem(DL_KEY)) || {}; } catch (_) { /* no storage */ }
+const storeDownloaded = () => { try { localStorage.setItem(DL_KEY, JSON.stringify(downloaded)); } catch (_) { /* no storage */ } };
 
-async function generate(row, isPreview) {
+// Everything the PDF shows, as one string, to spot any change.
+function invoiceSig(row) {
   const { project, entries, exps } = row;
-  if (!project || (entries.length === 0 && exps.length === 0)) return;
-  if (!isPreview && generating) return;
-  const periodLabel = periodLabelFor(row.from, row.to);
-  const invoiceNumber = row.number.trim() || nextInvoiceNumber();
-  if (!isPreview && invoices.some((i) => i.invoiceNumber === invoiceNumber) &&
-    !(await confirmDialog(`Invoice # ${invoiceNumber} has already been used.`, { title: "Use this number again?", confirmText: "Use it anyway" }))) return;
-  if (!isPreview) {
-    const what = [
-      entries.length ? `${fmtHrs(sumHours(entries))} hrs` : "",
-      exps.length ? `${formatCurrency(sumAmount(exps))} in expenses` : "",
-    ].filter(Boolean).join(" and ");
-    if (!(await confirmDialog(
-      `Its ${what} will be locked and can't be edited. To change anything later, void the invoice.`,
-      { title: `Generate invoice ${invoiceNumber}?`, confirmText: "Generate Invoice" },
-    ))) return;
-  }
+  return JSON.stringify({
+    number: row.number.trim() || nextInvoiceNumber(), from: row.from, to: row.to,
+    computed: computeInvoiceData(project, entries, exps),
+    ids: [...entries, ...row.unbilled].map((e) => e.id).sort(),
+    receipts: exps.map((e) => [e.id, e.receipt || null]),
+  });
+}
 
+function downloadCurrent(row) {
+  const d = downloaded[row.project.id];
+  return !!d && row.validPeriod && d.sig === invoiceSig(row);
+}
+
+function sentHintHtml(row) {
+  return downloaded[row.project.id] && !downloadCurrent(row)
+    ? `${WARN} Changed since the download` : "";
+}
+
+// While a field is typed (no redraw yet).
+function syncSentButton(row) {
+  const btn = invoiceBody.querySelector('[data-action="mark-sent"]');
+  if (btn) btn.disabled = !(row.entries.length || row.exps.length) || !downloadCurrent(row);
+  const hint = invoiceBody.querySelector(`#invSentHint-${CSS.escape(row.project.id)}`);
+  if (hint) hint.innerHTML = sentHintHtml(row);
+}
+
+let generating = false; // one at a time, so a double click can't make two
+
+async function downloadInvoice(row) {
+  const { project, entries, exps } = row;
+  if (!project || (entries.length === 0 && exps.length === 0) || !row.validPeriod || generating) return;
+  generating = true;
   const buttons = [...invoiceBody.querySelectorAll(".inv-actions button")];
   buttons.forEach((x) => { x.disabled = true; });
-  if (!isPreview) generating = true;
   try {
+    const invoiceNumber = row.number.trim() || nextInvoiceNumber();
     const computed = computeInvoiceData(project, entries, exps);
     const invoiceDate = new Date();
-    const dueDate = lastDayOfMonth(invoiceDate);
-    const built = await invoicePdf({ project, invoiceNumber, invoiceDate, dueDate, periodLabel, isPreview, ...computed }, exps);
-    if (isPreview) showPdfPreview(built.blob, built.filename, { title: "Preview", note: "Not invoiced yet — nothing is saved" });
-    else if (await saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLabel, computed })) downloadBlob(built.blob, built.filename);
-    else return;
+    const built = await invoicePdf({
+      project, invoiceNumber, invoiceDate, dueDate: lastDayOfMonth(invoiceDate),
+      periodLabel: periodLabelFor(row.from, row.to), ...computed,
+    }, exps);
+    downloadBlob(built.blob, built.filename);
+    downloaded[project.id] = { sig: invoiceSig(row), date: invoiceDate.toISOString() };
+    storeDownloaded();
     pdfNotice(built);
   } catch (err) {
     showToast("Error: " + err.message);
   } finally {
-    if (!isPreview) generating = false;
-    buttons.forEach((x) => { x.disabled = false; });
+    generating = false;
+    render(true);
+  }
+}
+
+async function markSent(row) {
+  const { project, entries, exps } = row;
+  if (!project || (entries.length === 0 && exps.length === 0) || generating) return;
+  if (!downloadCurrent(row)) {
+    showToast(downloaded[project.id] ? "Changed since the download. Download the PDF again." : "Download the PDF first.");
+    return syncSentButton(row);
+  }
+  const invoiceNumber = row.number.trim() || nextInvoiceNumber();
+  if (invoices.some((i) => i.invoiceNumber === invoiceNumber) &&
+    !(await confirmDialog(`Invoice # ${invoiceNumber} has already been used.`, { title: "Use this number again?", confirmText: "Use it anyway" }))) return;
+  const what = [
+    entries.length ? `${fmtHrs(sumHours(entries))} hrs` : "",
+    exps.length ? `${formatCurrency(sumAmount(exps))} in expenses` : "",
+  ].filter(Boolean).join(" and ");
+  if (!(await confirmDialog(
+    `Its ${what} will be locked and can't be edited. To change anything later, void the invoice.`,
+    { title: `Mark invoice ${invoiceNumber} sent?`, confirmText: "Mark Sent" },
+  ))) return;
+  // Something may have changed while the box was open.
+  if (!downloadCurrent(row)) { showToast("Changed since the download. Download the PDF again."); return render(true); }
+  generating = true;
+  try {
+    const invoiceDate = new Date(downloaded[project.id].date);
+    if (await saveInvoice(row, {
+      invoiceNumber, invoiceDate, dueDate: lastDayOfMonth(invoiceDate),
+      periodLabel: periodLabelFor(row.from, row.to), computed: computeInvoiceData(project, entries, exps),
+    })) {
+      delete downloaded[project.id];
+      storeDownloaded();
+    }
+  } finally {
+    generating = false;
   }
 }
 
@@ -1554,7 +1615,7 @@ async function saveInvoice(row, { invoiceNumber, invoiceDate, dueDate, periodLab
     delete drafts[project.id];
     ["from", "to"].forEach((f) => clearTimeout(dateSaves[`${project.id}:${f}`]));
     openRow = `inv:${ref.id}`;
-    showToast("Invoice generated.");
+    showToast("Invoice marked sent.");
     sheet.sync();
     render();
     return true;
@@ -1603,7 +1664,7 @@ async function viewPdf(inv, btn) {
 // hours, expenses and sub expenses back to Ready to Invoice.
 async function voidInvoice(inv) {
   if (!(await confirmDialog(
-    "Its hours and expenses go back to Ready to Invoice, unchanged, so you can fix anything and generate a new one. This invoice stays in the list, marked Void.",
+    "Its hours and expenses go back to Ready to Invoice, unchanged, so you can fix anything and make a new one. This invoice stays in the list, marked Void.",
     { title: `Void invoice ${inv.invoiceNumber}?`, confirmText: "Void Invoice" },
   ))) return;
   try {

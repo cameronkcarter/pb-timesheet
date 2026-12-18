@@ -2388,6 +2388,17 @@ table.inv-people {
   display: none;
 }
 
+/* Mark Invoice Sent waits for a fresh download; says so when it's stale. */
+.inv-sent-hint {
+  align-self: center;
+  font-size: 12px;
+  color: var(--accent-ink);
+}
+
+.inv-sent-hint:empty {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .inv-fields input,
   .inv-fields label:first-child input {

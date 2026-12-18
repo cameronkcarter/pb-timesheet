@@ -52,7 +52,8 @@ export default async ({ w, $, $$, click, ok, sleep }) => {
   const people = payCells.filter((td) => td.querySelector(".pb-avatar:not(.pb-company)")).length;
   const company = payCells.filter((td) => td.querySelector(".pb-company svg") && td.textContent.trim() === "Company").length;
   ok(people >= 1 && company === 1 && people + company === payCells.length, `Paid By shows name circles (${people}) and the company icon (${company}) of ${payCells.length}`);
-  await click('[data-action="preview"]');
+  w.HTMLAnchorElement.prototype.click = function () {};
+  await click('[data-action="download"]');
   for (let i = 0; i < 40 && !blobs.some((b) => b?.type === "application/pdf"); i++) await sleep(250);
   const pdf = blobs.filter((b) => b && b.type === "application/pdf").pop();
   ok(!!pdf, "a PDF was made");

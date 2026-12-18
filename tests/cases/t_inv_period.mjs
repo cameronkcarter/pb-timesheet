@@ -6,7 +6,7 @@ import path from "node:path";
 export default async ({ w, $, $$, click, type, data, ok, sleep }) => {
   // jsdom has no CSS.escape; the page uses it to find hint boxes by id.
   if (!w.CSS) w.CSS = globalThis.CSS = { escape: (s) => String(s).replace(/[^\w-]/g, "\\$&") };
-  // The real PDF libraries, so Generate can build the invoice (as in t_inv_generate).
+  // The real PDF libraries, so Download PDF can build the invoice (as in t_inv_generate).
   const copy = process.env.COPY;
   const load = (f) => new Function("globalThis", "self", "window", fs.readFileSync(path.join(copy, "vendor", f), "utf8"))(w, w, w);
   load("jspdf-4.2.1.umd.min.js");
@@ -39,8 +39,12 @@ export default async ({ w, $, $$, click, type, data, ok, sleep }) => {
   await sleep(1000);
   ok(river().nextInvoiceTo === "2030-06-30", "saved again");
   const before = data("invoices").length;
-  await click('[data-action="generate"]'); await sleep(100);
-  await click([...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Generate Invoice").pop());
+  w.HTMLAnchorElement.prototype.click = function () { if (this.download) w.__dl = (w.__dl || 0) + 1; };
+  await click('[data-action="download"]');
+  for (let i = 0; i < 40 && !w.__dl; i++) await sleep(250);
+  await sleep(200);
+  await click('[data-action="mark-sent"]'); await sleep(100);
+  await click([...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Mark Sent").pop());
   for (let i = 0; i < 40 && data("invoices").length === before; i++) await sleep(250);
   await sleep(300);
   ok(data("invoices").length === before + 1, "invoice made");
