@@ -100,7 +100,9 @@ function nextInvoiceNumber() {
 const drafts = {};        // projectId -> { number, from, to } typed over
 let openRow = null;       // "next:<projectId>" or "inv:<invoiceId>"
 let openNotes = null;     // personId whose notes show in the open row
-const paidFilter = { year: "", project: "" }; // Client Paid filters
+// Client Paid filters. when: "6m" or "12m" (recent months), a year, or ""
+// (all). Invoices that still owe staff show whatever the dates.
+const paidFilter = { when: "6m", project: "" };
 let showVoid = false;
 let renderDeferred = false;
 
@@ -650,7 +652,7 @@ function render(force = false) {
   const voided = past.filter((r) => r.inv.void);
   const paidAll = past.filter((r) => !r.inv.void && r.inv.paid);
   renderPaidFilters(paidAll);
-  const paid = paidAll.filter((r) => (!paidFilter.year || String(r.inv.date || "").startsWith(paidFilter.year))
+  const paid = paidAll.filter((r) => (inWhen(r) || staffOwed(r))
     && (!paidFilter.project || r.inv.projectId === paidFilter.project));
   voidCard.hidden = !voided.length;
   toggleVoidBtn.textContent = showVoid ? "Hide" : `Show (${voided.length})`;
@@ -944,16 +946,38 @@ invoiceBody.addEventListener("click", async (e) => {
 });
 
 // Client Paid filters: year and project.
+function monthsAgo(n) {
+  const d = new Date();
+  d.setMonth(d.getMonth() - n);
+  return toISODate(d);
+}
+
+function inWhen(r) {
+  const date = String(r.inv.date || "");
+  const w = paidFilter.when;
+  if (!w) return true;
+  if (w === "6m" || w === "12m") return date >= monthsAgo(parseInt(w, 10));
+  return date.startsWith(w);
+}
+
+function staffOwed(r) {
+  if (r.inv.staffPaid) return false;
+  const st = staffPaidState(r);
+  return st.paid < st.ids.length;
+}
+
 function renderPaidFilters(rows) {
   const years = [...new Set(rows.map((r) => String(r.inv.date || "").slice(0, 4)).filter(Boolean))].sort().reverse();
   const projs = [...new Map(rows.filter((r) => r.project).map((r) => [r.project.id, r.project])).values()];
-  if (paidFilter.year && !years.includes(paidFilter.year)) paidFilter.year = "";
+  if (/^\d{4}$/.test(paidFilter.when) && !years.includes(paidFilter.when)) paidFilter.when = "6m";
   if (paidFilter.project && !projs.some((p) => p.id === paidFilter.project)) paidFilter.project = "";
-  paidYearSel.innerHTML = `<option value="">All years</option>${years.map((y) => `<option ${y === paidFilter.year ? "selected" : ""}>${y}</option>`).join("")}`;
+  const opts = [["6m", "Last 6 months"], ["12m", "Last 12 months"], ...years.map((y) => [y, y]), ["", "All"]];
+  paidYearSel.innerHTML = opts.map(([v, label]) =>
+    `<option value="${v}" ${v === paidFilter.when ? "selected" : ""}>${label}</option>`).join("");
   paidProjectSel.innerHTML = `<option value="">All projects</option>${sortProjects(projs).map((p) =>
     `<option value="${esc(p.id)}" ${p.id === paidFilter.project ? "selected" : ""}>${esc(projectShortName(p))}</option>`).join("")}`;
 }
-paidYearSel.addEventListener("change", () => { paidFilter.year = paidYearSel.value; openRow = null; render(true); });
+paidYearSel.addEventListener("change", () => { paidFilter.when = paidYearSel.value; openRow = null; render(true); });
 paidProjectSel.addEventListener("change", () => { paidFilter.project = paidProjectSel.value; openRow = null; render(true); });
 
 toggleVoidBtn.addEventListener("click", () => {
