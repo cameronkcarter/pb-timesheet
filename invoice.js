@@ -361,9 +361,7 @@ function statusHtml(row) {
     ? '<span class="pay-status invoiced">Outstanding</span>'
     : inv.staffPaid
       ? `<span class="pay-status paid"${tip}>Staff paid</span>`
-      : st.paid
-        ? `<span class="pay-status owed"${tip}>${st.paid} of ${st.ids.length} staff paid</span>`
-        : `<span class="pay-status owed"${tip}>Client paid</span>`) +
+      : `<span class="pay-status owed"${tip}>${st.paid}/${st.ids.length} staff paid</span>`) +
     (sheetSyncEnabled() && !inv.sheetSynced ? ' <span class="pay-status unsynced" title="Not yet logged in the Google Sheet — Sync is on Admin">Not in sheet</span>' : "");
 }
 

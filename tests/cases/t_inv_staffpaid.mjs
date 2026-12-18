@@ -9,6 +9,7 @@ export default async ({ $, $$, click, data, ok, sleep }) => {
   const pick = async (sel, v) => { const s = $(sel); s.value = v; s.dispatchEvent(new s.ownerDocument.defaultView.Event("change", { bubbles: true })); await sleep(100); };
   ok(!$("#staffPaidCard") && !$("#staffPaidBody"), "no separate Staff Paid panel");
   ok(!!row(), "paid invoice under Client Paid");
+  ok(/0\/2 staff paid/.test(row()?.textContent || ""), "status shows 0/2 before anyone is paid");
   const keys = $$("#paidBody tr[data-row]").map((r) => r.dataset.row);
   ok(keys.join(",") === "inv:inv_cc_new,inv:inv1,inv:inv_cc_old", "newest first: " + keys.join(","));
   await open();
@@ -18,7 +19,7 @@ export default async ({ $, $$, click, data, ok, sleep }) => {
   ok(!$('#paidBody [data-action="notes"]') && !$('#paidBody [data-action="staff-paid"]'), "no notes, no Mark All Staff Paid button");
   await click(boxes()[0]); await sleep(300);
   ok(paidKeys().split(",").length === 1 && !inv().staffPaid, "one person paid, invoice not staff paid: " + paidKeys());
-  ok(/1 of 2 staff paid/.test(row()?.textContent || ""), "status shows 1 of 2");
+  ok(/1\/2 staff paid/.test(row()?.textContent || ""), "status shows 1/2");
   await open();
   await click('#paidBody [data-action="paid-all"]'); await sleep(300);
   ok(inv().staffPaid === true && paidKeys() === "p_admin,p_staff", "Mark All marks everyone: " + paidKeys());
