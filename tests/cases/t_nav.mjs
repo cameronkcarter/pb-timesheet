@@ -8,6 +8,8 @@ export default async ({ $, $$, ok, w }) => {
   const active = $$("nav a.active").map((a) => a.getAttribute("href"));
   ok(active.length === 1 && active[0] === page, "only " + page + " is active: " + active);
   ok(!$('nav a[href="analytics.html"]').hidden && !$(".nav-manage").hidden, "admin sees Analytics");
+  const sep = $(".nav-manage .nav-sep");
+  ok(!!sep && !sep.hidden && sep.previousElementSibling?.getAttribute("href") === "pursuits.html" && sep.nextElementSibling?.getAttribute("href") === "approvals.html", "a line between Pursuits and Approvals");
   ok(!!$("#navUserName") && $("#navUserName").textContent.length > 0, "name shown");
   ok(!!$("#logoutLink"), "Sign Out there");
 };

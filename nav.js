@@ -1,9 +1,10 @@
 // The tab bar across the top of every signed-in page, built once here
 // instead of copied into each page's HTML. Each page has an empty <nav>;
 // session.js imports this first, so the tabs are in place before any page
-// code looks for them. Everything after the line (Projects through
-// Analytics) starts hidden; applyAdminNavVisibility (session.js) shows it to
-// admins (Approvals to project managers too).
+// code looks for them. Everything after the first line (Projects, Pursuits,
+// a second line, then Approvals through Analytics) starts hidden;
+// applyAdminNavVisibility (session.js) shows it to admins (Approvals to
+// project managers too).
 const TABS = [
   ["dashboard.html", "Dashboard"],
   ["timesheet.html", "Timesheet"],
@@ -29,7 +30,7 @@ function buildNav() {
   ${TABS.map(tab).join("\n  ")}
   <span class="nav-sep" aria-hidden="true" data-nav="mgr" hidden></span>
   <div class="nav-manage" data-nav="mgr" hidden>
-    ${MANAGE.map(([href, label, who]) => `<a href="${href}"${active(href)} data-nav="${who}" hidden>${label}</a>`).join("\n    ")}
+    ${MANAGE.map(([href, label, who]) => `${href === "approvals.html" ? '<span class="nav-sep" aria-hidden="true" data-nav="admin" hidden></span>\n    ' : ""}<a href="${href}"${active(href)} data-nav="${who}" hidden>${label}</a>`).join("\n    ")}
   </div>
   <span class="nav-spacer"></span>
   <span id="navUserName" class="nav-user-name"></span>

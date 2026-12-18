@@ -4195,8 +4195,9 @@ h3 { font-size: 15px; margin: 0 0 8px; }
 .sheet-section.first { margin-top: 0; padding-top: 0; border-top: none; }
 
 /* ---------- Nav: everyone's tabs | admin tabs ---------- */
-/* Dashboard, Timesheet, Expenses, a line, then Projects through Analytics
-   (admins; Approvals for project managers too). Your name sits at the right. */
+/* Dashboard, Timesheet, Expenses, a line, Projects and Pursuits, a line,
+   then Approvals through Analytics (admins; Approvals for project managers
+   too). Your name sits at the right. */
 nav .nav-sep {
   width: 1px;
   height: 20px;
@@ -4205,6 +4206,7 @@ nav .nav-sep {
 }
 nav .nav-spacer { flex: 1; }
 nav .nav-manage { display: flex; align-items: center; gap: 4px; }
+nav .nav-manage .nav-sep { margin: 0 4px; }
 @media (max-width: 1320px) { /* room for every tab */
   nav a { padding: 8px 10px; }
 }
